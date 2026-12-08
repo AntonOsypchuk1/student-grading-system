@@ -44,6 +44,10 @@ public sealed class SemanticKernelPromptRunner(
             try
             {
                 var response = await function.InvokeAsync(runtime.Kernel, arguments, cancellationToken);
+                
+                var rawResponse = response.GetValue<string>();
+                var metadata = response.Metadata;
+                
                 var value = JsonSerializer.Deserialize<T>(response.GetValue<string>() ?? "", JsonOptions)
                     ?? throw new JsonException("The model returned null.");
                 return new(value, attempt > 0);

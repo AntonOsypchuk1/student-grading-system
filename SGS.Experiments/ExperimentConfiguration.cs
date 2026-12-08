@@ -18,7 +18,7 @@ public static class ExperimentConfiguration
 
     public static bool IsSupportedCommand(string[] args) =>
         args is ["prepare"] or ["prepare", _, _, _]
-            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"];
+            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"];
 
     public static ExperimentSettings Load(
         string[] args,
@@ -26,7 +26,7 @@ public static class ExperimentConfiguration
         IReadOnlyDictionary<string, string?>? environment = null)
     {
         if (!IsSupportedCommand(args))
-            throw new ArgumentException("Expected prepare, run or compare.");
+            throw new ArgumentException("Expected prepare, ablate, run or compare.");
 
         var directory = FindConfigurationDirectory(applicationDirectory);
         var variables = environment ?? Environment.GetEnvironmentVariables()
@@ -100,6 +100,13 @@ public static class ExperimentConfiguration
             return;
         }
 
+        if (command == "ablate")
+        {
+            if (string.IsNullOrWhiteSpace(settings.OutputDirectory))
+                throw new ArgumentException("Experiment:OutputDirectory is required for ablation snapshots.");
+            return;
+        }
+
         if (command == "prepare")
         {
             if (string.IsNullOrWhiteSpace(settings.DatasetPath))
@@ -114,11 +121,12 @@ public static class ExperimentConfiguration
             settings.Chunking.Validate();
             if (settings.ExtractionMode == "ocr" &&
                 (settings.Ocr.PageSegmentationMode is < 0 or > 13 ||
+                 settings.Ocr.ImageScaleFactor is < 1 or > 3 ||
                  string.IsNullOrWhiteSpace(settings.Ocr.Languages) ||
                  string.IsNullOrWhiteSpace(settings.Ocr.TessDataPath)))
             {
                 throw new ArgumentException(
-                    "Invalid Experiment:Ocr settings (languages, tessdata path or page segmentation mode).");
+                    "Invalid Experiment:Ocr settings (languages, tessdata path, page segmentation mode or image scale factor 1–3).");
             }
             return;
         }

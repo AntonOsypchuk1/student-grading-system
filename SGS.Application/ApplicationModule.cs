@@ -93,6 +93,8 @@ public static class ApplicationModule
         services.AddSingleton<IDocumentImageExtractor, DocumentImageExtractor>();
         services.AddSingleton<IImageOcrProvider>(_ => new TesseractImageOcrProvider(
             configuration.GetSection("DocumentOcr").Get<TesseractOcrOptions>() ?? new TesseractOcrOptions()));
+        if (configuration.GetValue<bool>("DocumentDiagramRecognition:Enabled"))
+            services.AddSingleton<IDiagramRecognizer, OpenCvDiagramRecognizer>();
         services.AddSingleton<IDocumentProcessor, DocumentProcessor>();
 
         services.AddScoped<IDocumentService, DocumentService>();

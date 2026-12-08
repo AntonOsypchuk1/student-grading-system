@@ -19,6 +19,8 @@
 
     <ItemGroup>
         <None Update="Documents\Fixtures\*.pdf;Documents\Fixtures\*.docx" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="..\SGS.Experiments\experiments\datasets\submissions\lab2.pdf;..\SGS.Experiments\experiments\datasets\submissions\lab3.pdf;..\SGS.Experiments\experiments\datasets\submissions\lab4.pdf"
+              Link="Documents\Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

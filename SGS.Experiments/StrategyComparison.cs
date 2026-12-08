@@ -14,7 +14,8 @@ public sealed record StrategyComparisonMethod(string Method, IReadOnlyList<Metri
     IReadOnlyList<ComparisonAttempt> Attempts);
 
 public sealed record ComparisonAttempt(string CaseId, int Repetition, double? ReferenceScore, double? Score,
-    bool RequiresReview, double? RiskIndicator, string? Failure);
+    bool RequiresReview, double? RiskIndicator, string? Failure,
+    IReadOnlyList<CriterionComparison>? CriterionComparisons = null);
 
 public static class StrategyComparison
 {
@@ -98,7 +99,7 @@ public static class StrategyComparison
                 : Rescore(p.Attempt, p.Case, p.Evidence, method)).ToArray();
             return new StrategyComparisonMethod(method, ExperimentMetrics.Calculate(rescored),
                 rescored.Select(a => new ComparisonAttempt(a.CaseId, a.Repetition, a.ReferenceScore, a.Score,
-                    a.RequiresReview, a.RiskIndicator, a.Failure)).ToArray());
+                    a.RequiresReview, a.RiskIndicator, a.Failure, a.CriterionComparisons)).ToArray());
         }).ToArray();
         return new(prepared.Dataset.Id, prepared.Dataset.Version, preparedHash, resultsHash, sourceMethod, declaredModel,
             expected.Count, paired.Count(p => p.Evidence is not null), methods);
@@ -110,6 +111,7 @@ public static class StrategyComparison
         var required = GradingStrategies.RequiredSources(method);
         var weightSum = c.Criteria.Sum(x => x.Weight);
         var risk = new List<CriterionRisk>();
+        var taskScores = new List<(string Id, double Score)>();
         var score = 0d;
         foreach (var criterion in c.Criteria)
         {
@@ -122,11 +124,13 @@ public static class StrategyComparison
                 selected.SingleOrDefault(e => e.Source == GradingStrategies.LlmSource)?.NormalizedScore,
                 selected.SingleOrDefault(e => e.Source == GradingStrategies.LexicalSource)?.NormalizedScore);
             score += fused.Score * (criterion.Weight / weightSum);
+            taskScores.Add((criterion.Id, fused.Score));
             risk.Add(new(fused.Disagreement, selected.Any(e => e.MissingRequiredConcepts.Count > 0),
                 selected.Any(e => e.HadRetry)));
         }
         var assessment = GradingStrategies.Assess(method, risk, attempt.ExtractionStatus == ExtractionStatus.Partial);
         return attempt with { Score = score * c.MaxScore, MethodVersion = method, LatencyMs = null, Response = null,
-            RequiresReview = assessment.RequiresReview, RiskIndicator = assessment.Indicator };
+            RequiresReview = assessment.RequiresReview, RiskIndicator = assessment.Indicator,
+            CriterionComparisons = CriterionComparisonBuilder.Build(c, taskScores) };
     }
 }
