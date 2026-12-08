@@ -13,9 +13,20 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
 
 try
 {
+    if (args is ["retrieve", var preparedPath, var annotationPath, var retrievalOutput, var topKText])
+    {
+        if (!int.TryParse(topKText, out var topK) || topK is < 1 or > 100)
+        {
+            throw new ArgumentException("Retrieval topK must be between 1 and 100.");
+        }
+        var report = await RetrievalBenchmark.RunAsync(preparedPath, annotationPath, topK, cancellation.Token);
+        await WriteNewJsonAsync(retrievalOutput, report, cancellation.Token);
+        Console.WriteLine($"Recorded {report.Rows.Count} criterion/retriever rows. No model calls.");
+        return 0;
+    }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  retrieve <prepared.json> <annotations.json> <output.json> <topK>");
         return 1;
     }
 
@@ -89,6 +100,11 @@ try
             var pipeline = settings.Pipeline;
             var modelLabel = settings.ModelLabel;
             var repetitions = settings.Repetitions;
+            var selector = EvidenceContextSelector.Create(settings.RetrievalMode, settings.RetrievalTopK);
+            if (selector is not null)
+            {
+                RetrievalGradingPolicy.ValidatePipeline(pipeline);
+            }
             var key = settings.ApiKey!;
             if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
@@ -123,6 +139,8 @@ try
                 pipeline,
                 modelLabel,
                 repetitions,
+                retrievalMode = settings.RetrievalMode,
+                retrievalTopK = settings.RetrievalTopK,
                 endpoint = uri.GetLeftPart(UriPartial.Path),
                 startedUtc = DateTimeOffset.UtcNow,
                 timeoutSeconds = settings.TimeoutSeconds,
@@ -145,7 +163,7 @@ try
                     request,
                     headers: new Metadata { { "x-api-key", key } },
                     deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds),
-                    cancellationToken: token));
+                    cancellationToken: token), selector);
             
             var attempts = new List<EvaluationAttempt>();
             await using (var stream = new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write))
@@ -162,6 +180,11 @@ try
             }
             
             await WriteNewJsonAsync(Path.Combine(output, "summary.json"), ExperimentMetrics.Calculate(attempts), cancellation.Token);
+            if (selector is not null)
+            {
+                var summary = RetrievalRunSummary.Calculate(attempts);
+                await WriteNewJsonAsync(Path.Combine(output, "retrieval-summary.json"), summary, cancellation.Token);
+            }
             Console.WriteLine($"Recorded {attempts.Count} attempts; {attempts.Count(a => a.Status == AttemptStatus.Scored)} scored.");
             return attempts.Any(a => a.Status == AttemptStatus.Scored) ? 0 : 2;
         }

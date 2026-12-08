@@ -26,7 +26,10 @@ public sealed record EvaluationAttempt(
     string? MethodVersion,
     string? Failure,
     JsonElement? Response,
-    IReadOnlyList<CriterionComparison>? CriterionComparisons = null);
+    IReadOnlyList<CriterionComparison>? CriterionComparisons = null)
+{
+    public RetrievalTrace? Retrieval { get; init; }
+}
 
 public sealed record CriterionComparison(string CriterionId, double MaxScore, double ReferenceScore, double? Score);
 
@@ -48,7 +51,9 @@ public static class CriterionComparisonBuilder
     }
 }
 
-public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationToken, Task<EvaluateDocumentResponse>> evaluate)
+public sealed class ExperimentRunner(
+    Func<EvaluateDocumentRequest, CancellationToken, Task<EvaluateDocumentResponse>> evaluate,
+    EvidenceContextSelector? selector = null)
 {
     public async IAsyncEnumerable<EvaluationAttempt> RunAsync(PreparedDataset prepared, string pipeline, int repetitions,
         [EnumeratorCancellation] CancellationToken cancellationToken = default, int delayBetweenRequestsMs = 0)
@@ -58,6 +63,10 @@ public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationT
         if (string.IsNullOrWhiteSpace(pipeline) || repetitions < 1)
         {
             throw new ArgumentException("A pipeline and positive repetition count are required.");
+        }
+        if (selector is not null)
+        {
+            RetrievalGradingPolicy.ValidatePipeline(pipeline);
         }
         if (delayBetweenRequestsMs is < 0 or > 60000)
             throw new ArgumentOutOfRangeException(nameof(delayBetweenRequestsMs));
@@ -90,23 +99,31 @@ public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationT
     private async Task<EvaluationAttempt> EvaluateOneAsync(BenchmarkCase c, PreparedCase submission,
         string pipeline, int repetition, CancellationToken cancellationToken)
     {
+        var context = selector?.Select(c, submission);
+        var trace = context?.Trace;
         EvaluationAttempt Failed(AttemptStatus status, string reason, double? elapsed = null, JsonElement? response = null) =>
             new(c.Id, c.WorkType, c.Reference.Kind, repetition, status, submission.Status, c.MaxScore,
                 c.Reference.Score, null, true, null, elapsed, null, reason, response,
-                CriterionComparisonBuilder.Build(c, []));
+                CriterionComparisonBuilder.Build(c, [])) { Retrieval = trace };
+
+        if (context is not null && context.Text is null)
+        {
+            return Failed(AttemptStatus.ExtractionUnavailable, context.Trace.FallbackReason ?? "Evidence unavailable.");
+        }
+        var documentText = context?.Text ?? submission.Text;
         if (submission.Status == ExtractionStatus.Unreadable || string.IsNullOrWhiteSpace(submission.Text))
         {
             return Failed(AttemptStatus.ExtractionUnavailable, "Submission has no usable extracted text.");
         }
         
-        if (submission.Text.Length > 100_000)
+        if (documentText.Length > 100_000)
         {
-            return Failed(AttemptStatus.InputTooLong, "Full-document RPC limit exceeded; input was not truncated.");
+            return Failed(AttemptStatus.InputTooLong, "Document context RPC limit exceeded; input was not truncated.");
         }
 
         var request = new EvaluateDocumentRequest
         {
-            DocumentText = submission.Text, Question = c.Question, MaxScore = c.MaxScore, Pipeline = pipeline,
+            DocumentText = documentText, Question = c.Question, MaxScore = c.MaxScore, Pipeline = pipeline,
             PartialExtraction = submission.Status == ExtractionStatus.Partial,
             Criteria = { c.Criteria.Select(criterion => new EvaluationCriterion
             {
@@ -124,6 +141,10 @@ public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationT
         
         try
         {
+            if (trace is not null)
+            {
+                trace = trace with { RpcCalls = 1 };
+            }
             response = await evaluate(request, cancellationToken);
         }
         catch (RpcException ex) when (!cancellationToken.IsCancellationRequested)
@@ -154,9 +175,26 @@ public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationT
                 watch.Elapsed.TotalMilliseconds, raw);
         }
         
+        var requiresReview = response.RequiresTeacherReview;
+        if (context is not null)
+        {
+            if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response))
+            {
+                return Failed(AttemptStatus.InvalidResponse, "Invalid criterion evidence.", watch.Elapsed.TotalMilliseconds, raw);
+            }
+            var quotes = EvidenceContextSelector.ResolveQuotes(response, context, submission);
+            trace = trace! with { Quotes = quotes };
+            if (EvidenceContextSelector.HasUnknownZero(response, context, submission))
+            {
+                return Failed(AttemptStatus.NoScore, "Zero criterion score from incomplete context; correctness unknown.",
+                    watch.Elapsed.TotalMilliseconds, raw) with { MethodVersion = response.MethodVersion, RiskIndicator = response.RiskIndicator };
+            }
+            requiresReview = RetrievalGradingPolicy.RequiresReview(response, context, submission, quotes);
+        }
+
         return new(c.Id, c.WorkType, c.Reference.Kind, repetition, AttemptStatus.Scored, submission.Status, c.MaxScore,
-            c.Reference.Score, response.Score, response.RequiresTeacherReview, response.RiskIndicator,
+            c.Reference.Score, response.Score, requiresReview, response.RiskIndicator,
             watch.Elapsed.TotalMilliseconds, response.MethodVersion, null, raw,
-            CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore))));
+            CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore)))) { Retrieval = trace };
     }
 }
