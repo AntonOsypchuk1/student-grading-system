@@ -20,5 +20,6 @@ public sealed class ExperimentSettings
     public string? Revision { get; set; }
     public string? ApiKey { get; set; }
     public TesseractOcrOptions Ocr { get; set; } = new();
+    public bool EnableDiagramRecognition { get; set; }
     public ChunkingOptions Chunking { get; set; } = new();
 }

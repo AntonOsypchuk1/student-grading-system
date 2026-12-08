@@ -25,7 +25,28 @@ public sealed record EvaluationAttempt(
     double? LatencyMs,
     string? MethodVersion,
     string? Failure,
-    JsonElement? Response);
+    JsonElement? Response,
+    IReadOnlyList<CriterionComparison>? CriterionComparisons = null);
+
+public sealed record CriterionComparison(string CriterionId, double MaxScore, double ReferenceScore, double? Score);
+
+public static class CriterionComparisonBuilder
+{
+    public static IReadOnlyList<CriterionComparison>? Build(BenchmarkCase c, IEnumerable<(string Id, double Score)> results)
+    {
+        if (c.Reference.Criteria is null) return null;
+        var scores = results.ToLookup(r => r.Id, StringComparer.Ordinal);
+        var rubric = c.Criteria.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        return c.Reference.Criteria.Select(label =>
+        {
+            var criterion = rubric[label.CriterionId];
+            var matches = scores[label.CriterionId].ToArray();
+            double? score = matches.Length == 1 && double.IsFinite(matches[0].Score) && matches[0].Score is >= 0 and <= 1
+                ? matches[0].Score * criterion.MaxScore : null;
+            return new CriterionComparison(label.CriterionId, criterion.MaxScore, label.Score, score);
+        }).ToArray();
+    }
+}
 
 public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationToken, Task<EvaluateDocumentResponse>> evaluate)
 {
@@ -71,7 +92,8 @@ public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationT
     {
         EvaluationAttempt Failed(AttemptStatus status, string reason, double? elapsed = null, JsonElement? response = null) =>
             new(c.Id, c.WorkType, c.Reference.Kind, repetition, status, submission.Status, c.MaxScore,
-                c.Reference.Score, null, true, null, elapsed, null, reason, response);
+                c.Reference.Score, null, true, null, elapsed, null, reason, response,
+                CriterionComparisonBuilder.Build(c, []));
         if (submission.Status == ExtractionStatus.Unreadable || string.IsNullOrWhiteSpace(submission.Text))
         {
             return Failed(AttemptStatus.ExtractionUnavailable, "Submission has no usable extracted text.");
@@ -134,6 +156,7 @@ public sealed class ExperimentRunner(Func<EvaluateDocumentRequest, CancellationT
         
         return new(c.Id, c.WorkType, c.Reference.Kind, repetition, AttemptStatus.Scored, submission.Status, c.MaxScore,
             c.Reference.Score, response.Score, response.RequiresTeacherReview, response.RiskIndicator,
-            watch.Elapsed.TotalMilliseconds, response.MethodVersion, null, raw);
+            watch.Elapsed.TotalMilliseconds, response.MethodVersion, null, raw,
+            CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore))));
     }
 }
