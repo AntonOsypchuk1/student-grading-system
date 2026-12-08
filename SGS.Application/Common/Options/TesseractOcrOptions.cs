@@ -11,6 +11,7 @@ public sealed class TesseractOcrOptions
     public int PageSegmentationMode { get; set; } = 6;
     public int ImageScaleFactor { get; set; } = 2;
     public bool ConvertToGrayscale { get; set; }
+    public bool FallbackToSparseText { get; set; } = true;
 
     public int GetEffectiveScaleFactor(int width, int height)
     {

@@ -11,7 +11,8 @@ public enum ReferenceKind
 {
     Unlabeled,
     Synthetic,
-    Teacher
+    Teacher,
+    Provisional
 }
 
 public enum WorkType
@@ -51,7 +52,10 @@ public sealed record BenchmarkConcept(
 public sealed record ReferenceGrade(
     ReferenceKind Kind,
     double? Score,
-    string Note);
+    string Note,
+    IReadOnlyList<CriterionReference>? Criteria = null);
+
+public sealed record CriterionReference(string CriterionId, double Score, string Note, IReadOnlyList<int> Pages);
 
 // Both the full, non-overlapping text and the original chunks are frozen for later retrieval experiments.
 public sealed record PreparedDataset(
@@ -63,7 +67,9 @@ public sealed record PreparedDataset(
     ChunkingOptions? Chunking = null,
     int? OcrPageSegmentationMode = null,
     int? OcrImageScaleFactor = null,
-    bool? OcrConvertToGrayscale = null);
+    bool? OcrConvertToGrayscale = null,
+    bool? OcrFallbackToSparseText = null,
+    string? DiagramRecognitionProfile = null);
 
 public sealed record PreparedCase(
     string CaseId,
@@ -72,7 +78,12 @@ public sealed record PreparedCase(
     ExtractionStatus Status,
     IReadOnlyList<string> Warnings,
     IReadOnlyList<DocumentSource> Sources,
-    IReadOnlyList<DocumentChunk> Chunks);
+    IReadOnlyList<DocumentChunk> Chunks,
+    OcrPreparationSummary? OcrSummary = null,
+    IReadOnlyList<DocumentBlock>? Blocks = null);
+
+public sealed record OcrPreparationSummary(int Detected, int Recognized, int NoText, int Skipped,
+    int Failed, int FallbackAttempts, int FallbackRecovered, IReadOnlyList<string> NoTextImageIds);
 
 public static class BenchmarkJson
 {

@@ -4,7 +4,8 @@ public sealed record MetricGroup(ReferenceKind ReferenceKind, WorkType? WorkType
     int Scored, int Failed, int LabeledScored, double FailureRate, double ReviewRate, double AutomaticCoverage,
     double? Mae, double? Rmse, double? Within10Points, double? Bias, double? OverestimationRate, double? UnderestimationRate,
     double? MeanLatencyMs, double? MeanRepeatedScoreRange, int RepeatedCases,
-    int AutomaticLabeledScored, double? AutomaticMae, int LargeErrors, double? LargeErrorReviewRecall);
+    int AutomaticLabeledScored, double? AutomaticMae, int LargeErrors, double? LargeErrorReviewRecall,
+    int LabeledTaskAttempts = 0, int ComparedTaskAttempts = 0, double? TaskMae = null, double? TaskBias = null);
 
 public static class ExperimentMetrics
 {
@@ -24,6 +25,9 @@ public static class ExperimentMetrics
             .Select(a => Math.Abs(a.Score!.Value - a.ReferenceScore!.Value) / a.MaxScore * 100).ToArray();
         var largeErrors = scored.Where(a => a.ReferenceScore.HasValue &&
             Math.Abs(a.Score!.Value - a.ReferenceScore!.Value) / a.MaxScore * 100 >= 20 - 1e-9).ToArray();
+        var taskLabels = attempts.SelectMany(a => a.CriterionComparisons ?? []).ToArray();
+        var taskErrors = scored.SelectMany(a => a.CriterionComparisons ?? []).Where(t => t.Score.HasValue)
+            .Select(t => (t.Score!.Value - t.ReferenceScore) / t.MaxScore * 100).ToArray();
         return new(kind, workType, attempts.Select(a => a.CaseId).Distinct().Count(), attempts.Length, scored.Length,
             attempts.Length - scored.Length, errors.Length,
             (double)(attempts.Length - scored.Length) / attempts.Length,
@@ -34,7 +38,8 @@ public static class ExperimentMetrics
             Fraction(errors, e => e > 1e-9), Fraction(errors, e => e < -1e-9),
             Mean(attempts.Where(a => a.LatencyMs.HasValue).Select(a => a.LatencyMs!.Value)), Mean(ranges), ranges.Length,
             automaticErrors.Length, Mean(automaticErrors), largeErrors.Length,
-            largeErrors.Length == 0 ? null : (double)largeErrors.Count(a => a.RequiresReview) / largeErrors.Length);
+            largeErrors.Length == 0 ? null : (double)largeErrors.Count(a => a.RequiresReview) / largeErrors.Length,
+            taskLabels.Length, taskErrors.Length, Mean(taskErrors.Select(Math.Abs)), Mean(taskErrors));
     }
 
     private static double? Mean(IEnumerable<double> values) => values.Select(v => (double?)v).Average();
