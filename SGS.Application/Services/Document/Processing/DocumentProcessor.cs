@@ -11,7 +11,8 @@ public sealed class DocumentProcessor(
     IEnumerable<IStructuredDocumentTextExtractor> extractors,
     IDocumentChunker chunker,
     IDocumentImageExtractor? imageExtractor = null,
-    IImageOcrProvider? ocrProvider = null) : IDocumentProcessor, IDisposable
+    IImageOcrProvider? ocrProvider = null,
+    IDiagramRecognizer? diagramRecognizer = null) : IDocumentProcessor, IDisposable
 {
     private const int MaxBytes = 32 * 1024 * 1024;
     private readonly IDocumentImageExtractor _imageExtractor = imageExtractor ?? new DocumentImageExtractor();
@@ -67,11 +68,13 @@ public sealed class DocumentProcessor(
         var warnings = document.Warnings.ToList();
         var results = new List<ImageOcrResult>();
         var cache = new Dictionary<string, OcrRecognition>(StringComparer.Ordinal);
+        var diagramCache = new Dictionary<string, DiagramGraph?>(StringComparer.Ordinal);
 
         foreach (var image in document.Images)
         {
             cancellationToken.ThrowIfCancellationRequested();
             OcrRecognition recognition;
+            string? key = null;
             if (image.IsLikelyDecorative)
             {
                 recognition = new(OcrStatus.Skipped, Reason: "Likely decorative masked PDF image.");
@@ -81,7 +84,7 @@ public sealed class DocumentProcessor(
                 // Reuse OCR for identical image bytes within a submission, but preserve
                 // every occurrence's identity, section and page references.
                 string hash = Convert.ToHexString(SHA256.HashData(image.Bytes));
-                string key = $"{image.ContentType}:{hash}";
+                key = $"{image.ContentType}:{hash}";
                 if (!cache.TryGetValue(key, out var cached))
                 {
                     cached = await _ocrProvider.RecognizeAsync(image, cancellationToken);
@@ -96,20 +99,45 @@ public sealed class DocumentProcessor(
                 ? OcrStatus.NoText : recognition.Status;
             results.Add(new ImageOcrResult(image.ImageId, status, text, recognition.Reason)
             {
-                MeanConfidence = status == OcrStatus.Recognized ? recognition.MeanConfidence : null
+                MeanConfidence = status == OcrStatus.Recognized ? recognition.MeanConfidence : null,
+                FallbackUsed = recognition.FallbackUsed
             });
             if (status != OcrStatus.Recognized)
             {
                 if (status == OcrStatus.Failed)
                     warnings.Add($"OCR failed for {image.ImageId}: {recognition.Reason}");
-                continue;
+            }
+            else
+            {
+                string sourceId = $"ocr-{image.ImageId}";
+                sources.Add(new DocumentSource(sourceId, image.PageNumber, text,
+                    SourceExtractionStatus.Extracted) { ImageId = image.ImageId });
+                blocks.Add(new DocumentBlock(sourceId, DocumentContentKind.OcrText,
+                    text, image.SectionPath, sourceId, 0));
             }
 
-            string sourceId = $"ocr-{image.ImageId}";
-            sources.Add(new DocumentSource(sourceId, image.PageNumber, text,
-                SourceExtractionStatus.Extracted) { ImageId = image.ImageId });
-            blocks.Add(new DocumentBlock($"ocr-{image.ImageId}", DocumentContentKind.OcrText,
-                text, image.SectionPath, sourceId, 0));
+            // A diagram may contain recognizable labels even if whole-image OCR failed.
+            if (diagramRecognizer is null || key is null) continue;
+            try
+            {
+                if (!diagramCache.TryGetValue(key, out var graph))
+                {
+                    graph = await diagramRecognizer.RecognizeAsync(image, cancellationToken);
+                    diagramCache.Add(key, graph);
+                }
+                if (graph is null) continue;
+                var diagramText = graph.ToEvidenceText();
+                var diagramId = $"diagram-{image.ImageId}";
+                sources.Add(new DocumentSource(diagramId, image.PageNumber, diagramText,
+                    SourceExtractionStatus.Extracted) { ImageId = image.ImageId, Diagram = graph });
+                blocks.Add(new DocumentBlock(diagramId, DocumentContentKind.Diagram,
+                    diagramText, image.SectionPath, diagramId, 0));
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                warnings.Add($"Diagram recognition failed for {image.ImageId} ({ex.GetType().Name}).");
+            }
         }
 
         // OCR provides text, not full image understanding; never declare an

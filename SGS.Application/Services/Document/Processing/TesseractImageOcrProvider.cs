@@ -20,8 +20,14 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
     private Engine? _engine;
     private bool _disposed;
 
-    public async Task<OcrRecognition> RecognizeAsync(DocumentImage image,
-        CancellationToken cancellationToken = default)
+    public Task<OcrRecognition> RecognizeAsync(DocumentImage image, CancellationToken cancellationToken = default)
+        => RecognizeCoreAsync(image, false, cancellationToken);
+
+    public Task<OcrRecognition> RecognizeLabelAsync(DocumentImage image, CancellationToken cancellationToken = default)
+        => RecognizeCoreAsync(image, true, cancellationToken);
+
+    private async Task<OcrRecognition> RecognizeCoreAsync(DocumentImage image, bool label,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (image.ContentType is not ("image/png" or "image/jpeg" or "image/tiff" or "image/bmp" or "image/gif" or "image/webp"))
@@ -41,6 +47,7 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
             if (!Directory.Exists(dataPath))
                 return new(OcrStatus.Failed, Reason: "Tesseract language data directory is missing. Check DocumentOcr:TessDataPath.");
 
+            bool fallbackAttempted = false;
             try
             {
                 ConfigureNativeLibraries();
@@ -53,7 +60,7 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
                 }
                 
                 // Preprocess only a temporary native image; never mutate the source bytes.
-                var scale = options.GetEffectiveScaleFactor(pix.Width, pix.Height);
+                var scale = label ? 1 : options.GetEffectiveScaleFactor(pix.Width, pix.Height);
                 
                 using var gray = options.ConvertToGrayscale && pix.Depth == 32
                     ? pix.ConvertRGBToGray()
@@ -63,25 +70,39 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
                 using var scaled = scale > 1 ? input.Scale(scale, scale) : null;
                 cancellationToken.ThrowIfCancellationRequested();
                 
-                using var page = _engine.Process(scaled ?? input, (PageSegMode)options.PageSegmentationMode);
-                var text = ExtractionTextUtilities.Normalize(page.Text).Trim();
+                // Dispose the first page before starting a second recognition on this engine.
+                var result = ReadPage(scaled ?? input, label ? 7 : options.PageSegmentationMode);
                 cancellationToken.ThrowIfCancellationRequested();
-                
-                return string.IsNullOrWhiteSpace(text)
-                    ? new(OcrStatus.NoText)
-                    : new(OcrStatus.Recognized, text) { MeanConfidence = page.MeanConfidence };
+                if (!label && result.Status == OcrStatus.NoText && options.FallbackToSparseText &&
+                    (options.PageSegmentationMode != 11 || scale != 1 || gray is not null))
+                {
+                    fallbackAttempted = true;
+                    result = ReadPage(pix, 11) with { FallbackUsed = true };
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                return result;
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 // Do not include student data or native diagnostic text in warnings.
-                return new(OcrStatus.Failed, Reason: $"Native Tesseract OCR failed ({ex.GetType().Name}). Check native libraries, language data and image format.");
+                return new(OcrStatus.Failed, Reason: $"Native Tesseract OCR failed ({ex.GetType().Name}). Check native libraries, language data and image format.")
+                    { FallbackUsed = fallbackAttempted };
             }
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private OcrRecognition ReadPage(OcrImage image, int mode)
+    {
+        using var page = _engine!.Process(image, (PageSegMode)mode);
+        var text = ExtractionTextUtilities.Normalize(page.Text).Trim();
+        return string.IsNullOrWhiteSpace(text)
+            ? new(OcrStatus.NoText)
+            : new(OcrStatus.Recognized, text) { MeanConfidence = page.MeanConfidence };
     }
 
     private void ConfigureNativeLibraries()

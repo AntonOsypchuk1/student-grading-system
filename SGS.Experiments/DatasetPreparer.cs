@@ -59,13 +59,31 @@ public static class DatasetPreparer
                     throw new InvalidDataException($"Case {c.Id}: invalid criterion or concept definition.");
                 }
             }
+            if (reference.Kind == ReferenceKind.Provisional && reference.Criteria is null)
+                throw new InvalidDataException($"Case {c.Id}: provisional reference requires task scores.");
+            if (reference.Criteria is { } labels)
+            {
+                if (reference.Kind == ReferenceKind.Unlabeled || labels.Count != c.Criteria.Count ||
+                    labels.Any(l => l is null) || !labels.Select(l => l.CriterionId).ToHashSet(StringComparer.Ordinal)
+                        .SetEquals(c.Criteria.Select(x => x.Id)))
+                    throw new InvalidDataException($"Case {c.Id}: reference task IDs must exactly match the rubric.");
+                var rubric = c.Criteria.ToDictionary(x => x.Id, StringComparer.Ordinal);
+                if (labels.Any(l => !double.IsFinite(l.Score) || l.Score < 0 || l.Score > rubric[l.CriterionId].MaxScore ||
+                    string.IsNullOrWhiteSpace(l.Note) || l.Pages is not { Count: > 0 } || l.Pages.Any(p => p < 1)))
+                    throw new InvalidDataException($"Case {c.Id}: invalid reference task score, note or page.");
+                var total = labels.Sum(l => l.Score / rubric[l.CriterionId].MaxScore * rubric[l.CriterionId].Weight)
+                    / c.Criteria.Sum(x => x.Weight) * c.MaxScore;
+                if (Math.Abs(total - reference.Score!.Value) > 1e-8 * c.MaxScore)
+                    throw new InvalidDataException($"Case {c.Id}: reference total disagrees with weighted task scores.");
+            }
         }
     }
 
     public static async Task<PreparedDataset> PrepareAsync(string manifestPath, IDocumentProcessor processor,
         string extractionMode, string ocrLanguages, CancellationToken cancellationToken = default,
         ChunkingOptions? chunking = null, int? ocrPageSegmentationMode = null,
-        int? ocrImageScaleFactor = null, bool? ocrConvertToGrayscale = null)
+        int? ocrImageScaleFactor = null, bool? ocrConvertToGrayscale = null,
+        bool? ocrFallbackToSparseText = null, string? diagramRecognitionProfile = null)
     {
         if (extractionMode is not ("native" or "ocr"))
         {
@@ -117,7 +135,8 @@ public static class DatasetPreparer
                 var document = result.Document;
                 // Use canonical blocks, not concatenated overlapping chunks.
                 submissions.Add(new(c.Id, hash, string.Join("\n\n", document.Blocks.Select(b => b.Text)),
-                    document.Status, document.Warnings, document.Sources, result.Chunks));
+                    document.Status, document.Warnings, document.Sources, result.Chunks,
+                    extractionMode == "ocr" ? SummarizeOcr(document) : null, document.Blocks));
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
             {
@@ -128,7 +147,19 @@ public static class DatasetPreparer
         return new(dataset, Sha256(manifest), extractionMode, ocrLanguages, submissions, chunking,
             extractionMode == "ocr" ? ocrPageSegmentationMode : null,
             extractionMode == "ocr" ? ocrImageScaleFactor : null,
-            extractionMode == "ocr" ? ocrConvertToGrayscale : null);
+            extractionMode == "ocr" ? ocrConvertToGrayscale : null,
+            extractionMode == "ocr" ? ocrFallbackToSparseText : null,
+            extractionMode == "ocr" ? diagramRecognitionProfile : null);
+    }
+
+    private static OcrPreparationSummary SummarizeOcr(ExtractedDocument document)
+    {
+        var results = document.OcrResults;
+        return new(document.Images.Count, results.Count(r => r.Status == OcrStatus.Recognized),
+            results.Count(r => r.Status == OcrStatus.NoText), results.Count(r => r.Status == OcrStatus.Skipped),
+            results.Count(r => r.Status == OcrStatus.Failed), results.Count(r => r.FallbackUsed),
+            results.Count(r => r.FallbackUsed && r.Status == OcrStatus.Recognized),
+            results.Where(r => r.Status == OcrStatus.NoText).Select(r => r.ImageId).ToArray());
     }
 
     private static PreparedCase FromText(string id, string text, string hash, ChunkingOptions chunking)
@@ -142,7 +173,7 @@ public static class DatasetPreparer
         var source = new DocumentSource("text", null, text, SourceExtractionStatus.Extracted);
         var block = new DocumentBlock("b-000001", DocumentContentKind.Paragraph, text, null, source.SourceId, 0);
         var document = new ExtractedDocument(hash, ProcessingFormat.Text, [source], [block], ExtractionStatus.Complete, []);
-        return new(id, hash, text, document.Status, [], document.Sources, new StructureAwareChunker().Chunk(document, chunking));
+        return new(id, hash, text, document.Status, [], document.Sources, new StructureAwareChunker().Chunk(document, chunking), Blocks: document.Blocks);
     }
 
     private static bool Positive(double value) => double.IsFinite(value) && value > 0;

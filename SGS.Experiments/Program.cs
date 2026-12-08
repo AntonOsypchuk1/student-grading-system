@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SemanticAnalysis.Service.Protos;
 using SGS.Application.Services.Document.Extraction;
 using SGS.Application.Services.Document.Processing;
+using SGS.Application.Models.DocumentProcessing;
 using SGS.Experiments;
 
 using var cancellation = new CancellationTokenSource();
@@ -14,13 +15,33 @@ try
 {
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  run\n  compare");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare");
         return 1;
     }
 
     var settings = ExperimentConfiguration.Load(args, AppContext.BaseDirectory);
     switch (args[0])
     {
+        case "ablate":
+        {
+            var bytes = await File.ReadAllBytesAsync(settings.PreparedPath, cancellation.Token);
+            var full = JsonSerializer.Deserialize<PreparedDataset>(bytes, BenchmarkJson.Options)
+                ?? throw new InvalidDataException("Prepared dataset is empty.");
+            var (native, ocr) = EvidenceAblation.Derive(full);
+            var output = settings.OutputDirectory;
+            if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+                throw new IOException("Ablation output directory must be empty.");
+            await WriteNewJsonAsync(Path.Combine(output, "native.json"), native, cancellation.Token);
+            await WriteNewJsonAsync(Path.Combine(output, "ocr.json"), ocr, cancellation.Token);
+            await WriteNewJsonAsync(Path.Combine(output, "ablation.json"), new
+            {
+                full.ManifestSha256, fullPreparedSha256 = DatasetPreparer.Sha256(bytes),
+                nativePreparedSha256 = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(Path.Combine(output, "native.json"), cancellation.Token)),
+                ocrPreparedSha256 = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(Path.Combine(output, "ocr.json"), cancellation.Token))
+            }, cancellation.Token);
+            Console.WriteLine("Derived native and OCR-only snapshots from the exact full snapshot. No model calls.");
+            return 0;
+        }
         case "compare":
         {
             var comparison = await StrategyComparison.CompareAsync(settings.PreparedPath,
@@ -40,16 +61,26 @@ try
             using var processor = new DocumentProcessor(
                 [pdfExtractor, docxExtractor],
                 new StructureAwareChunker(),
-                ocrProvider: provider);
+                ocrProvider: provider,
+                diagramRecognizer: settings.EnableDiagramRecognition ? new OpenCvDiagramRecognizer(provider) : null);
         
             var result = await DatasetPreparer
                 .PrepareAsync(settings.DatasetPath, processor, settings.ExtractionMode, ocrOptions.Languages,
                     cancellation.Token, settings.Chunking, ocrOptions.PageSegmentationMode,
-                    ocrOptions.ImageScaleFactor, ocrOptions.ConvertToGrayscale);
+                    ocrOptions.ImageScaleFactor, ocrOptions.ConvertToGrayscale, ocrOptions.FallbackToSparseText,
+                    settings.EnableDiagramRecognition ? DiagramGraph.Profile : "disabled");
         
             await WriteNewJsonAsync(settings.PreparedPath, result, cancellation.Token);
             Console.WriteLine($"Prepared {result.Submissions.Count} cases; " +
                               $"{result.Submissions.Count(s => s.Status != SGS.Application.Models.DocumentProcessing.ExtractionStatus.Complete)} partial/unreadable. No model calls.");
+            foreach (var submission in result.Submissions.Where(s => s.OcrSummary is not null))
+            {
+                var summary = submission.OcrSummary!;
+                Console.WriteLine($"{submission.CaseId}: {summary.Detected} images; recognized {summary.Recognized}, " +
+                    $"no text {summary.NoText}, skipped {summary.Skipped}, failed {summary.Failed}; " +
+                    $"fallback recovered {summary.FallbackRecovered}/{summary.FallbackAttempts}; " +
+                    $"diagrams {submission.Sources.Count(s => s.Diagram is not null)}.");
+            }
             return 0;
         }
         case "run":
@@ -102,6 +133,8 @@ try
                 dataset.OcrPageSegmentationMode,
                 dataset.OcrImageScaleFactor,
                 dataset.OcrConvertToGrayscale,
+                dataset.OcrFallbackToSparseText,
+                dataset.DiagramRecognitionProfile,
                 revision = string.IsNullOrWhiteSpace(settings.Revision) ? null : settings.Revision
             }, cancellation.Token);
 

@@ -21,6 +21,66 @@ public sealed class ExperimentRunnerTests
             [], [], [])).ToArray());
 
     [Fact]
+    public async Task Provisional_task_labels_are_validated_compared_and_not_sent_to_service()
+    {
+        var c = Case("a") with { Reference = new(ReferenceKind.Provisional, 5, "proposal",
+            [new("mechanism", 5, "PRIVATE_REFERENCE", [1])]) };
+        var prepared = Prepared(c);
+        DatasetPreparer.Validate(prepared.Dataset);
+        Assert.Throws<InvalidDataException>(() => DatasetPreparer.Validate(new("fixture", "1",
+            [c with { Reference = c.Reference with { Score = 7 } }])));
+        Assert.Throws<InvalidDataException>(() => DatasetPreparer.Validate(new("fixture", "1",
+            [c with { Reference = c.Reference with { Criteria = [new("wrong", 5, "note", [1])] } }])));
+        var calls = 0;
+        var runner = new ExperimentRunner((request, _) =>
+        {
+            Assert.DoesNotContain("PRIVATE_REFERENCE", request.ToString());
+            var result = new EvaluateDocumentResponse { Score = 8, MaxScore = 10, RiskIndicator = .2 };
+            if (calls++ == 0) result.Criteria.Add(new HybridCriterionResult { Id = "mechanism", NormalizedScore = .8 });
+            return Task.FromResult(result);
+        });
+        var attempts = new List<EvaluationAttempt>();
+        await foreach (var attempt in runner.RunAsync(prepared, "open-answer-v1", 2)) attempts.Add(attempt);
+        Assert.Equal(8, Assert.Single(attempts[0].CriterionComparisons!).Score);
+        Assert.Null(Assert.Single(attempts[1].CriterionComparisons!).Score);
+        var metrics = ExperimentMetrics.Calculate(attempts)[0];
+        Assert.Equal(2, metrics.LabeledTaskAttempts);
+        Assert.Equal(1, metrics.ComparedTaskAttempts);
+        Assert.Equal(30, metrics.TaskMae!.Value, 8);
+    }
+
+    [Fact]
+    public void Ablation_removes_only_target_sources_and_preserves_original_blocks()
+    {
+        var c = Case("a");
+        var sources = new DocumentSource[]
+        {
+            new("native", 1, "Native text", SourceExtractionStatus.Extracted, true),
+            new("ocr", 1, "OCR text", SourceExtractionStatus.Extracted) { ImageId = "img" },
+            new("diagram", 1, "Diagram text", SourceExtractionStatus.Extracted) { ImageId = "img" }
+        };
+        // The production representation marks diagram blocks and their sources.
+        var blocks = new DocumentBlock[] { new("n", DocumentContentKind.Paragraph, "Native text", null, "native", 0),
+            new("o", DocumentContentKind.OcrText, "OCR text", null, "ocr", 0),
+            new("d", DocumentContentKind.Diagram, "Diagram text", null, "diagram", 0) };
+        // Use a diagram graph fixture from the real recognizer contract.
+        sources[2] = sources[2] with { Diagram = new DiagramGraph([], []) };
+        var full = Prepared(c) with { ExtractionMode = "ocr", DiagramRecognitionProfile = DiagramGraph.Profile,
+            Chunking = new ChunkingOptions(), Submissions = [new(c.Id, "hash", "Native text\n\nOCR text\n\nDiagram text",
+                ExtractionStatus.Partial, [], sources, [], Blocks: blocks)] };
+        var (native, ocr) = EvidenceAblation.Derive(full);
+        Assert.Equal("Native text", native.Submissions[0].Text);
+        Assert.Equal("Native text\n\nOCR text", ocr.Submissions[0].Text);
+        Assert.Equal(sources[..2], ocr.Submissions[0].Sources);
+        Assert.Equal(blocks[..2], ocr.Submissions[0].Blocks);
+        Assert.Equal(ExtractionStatus.Partial, native.Submissions[0].Status);
+        Assert.Equal(full.ManifestSha256, ocr.ManifestSha256);
+        Assert.All(ocr.Submissions[0].Chunks.SelectMany(x => x.Sources), s => Assert.NotEqual("diagram", s.SourceId));
+        Assert.Throws<InvalidDataException>(() => EvidenceAblation.Derive(full with { Submissions =
+            [full.Submissions[0] with { Blocks = null }] }));
+    }
+
+    [Fact]
     public async Task Preparation_freezes_text_and_chunk_source_offsets()
     {
         var dir = Directory.CreateTempSubdirectory("sgs-experiment-");
@@ -59,7 +119,8 @@ public sealed class ExperimentRunnerTests
             var chunking = new ChunkingOptions { MaxEstimatedTokens = 16, OverlapEstimatedTokens = 2 };
             var prepared = await DatasetPreparer.PrepareAsync(manifest, processor.Object, "ocr", "eng",
                 chunking: chunking, ocrPageSegmentationMode: 6, ocrImageScaleFactor: 2,
-                ocrConvertToGrayscale: false);
+                ocrConvertToGrayscale: false, ocrFallbackToSparseText: true,
+                diagramRecognitionProfile: DiagramGraph.Profile);
 
             Assert.Equal(chunking, prepared.Chunking);
             Assert.Equal(6, prepared.OcrPageSegmentationMode);
@@ -69,6 +130,8 @@ public sealed class ExperimentRunnerTests
                 BenchmarkJson.Options), BenchmarkJson.Options);
             Assert.Equal(2, restored!.OcrImageScaleFactor);
             Assert.False(restored.OcrConvertToGrayscale);
+            Assert.True(restored.OcrFallbackToSparseText);
+            Assert.Equal(DiagramGraph.Profile, restored.DiagramRecognitionProfile);
             Assert.True(Assert.Single(prepared.Submissions).Chunks.Count > 1);
             Assert.Equal(answer, Assert.Single(prepared.Submissions).Text);
         }

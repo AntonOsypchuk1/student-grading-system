@@ -2,7 +2,7 @@ namespace SGS.Application.Models.DocumentProcessing;
 
 public enum DocumentFormat { Pdf, Docx, Text }
 
-public enum DocumentContentKind { Heading, Paragraph, Table, OcrText }
+public enum DocumentContentKind { Heading, Paragraph, Table, OcrText, Diagram }
 
 public enum ExtractionStatus
 {
@@ -29,6 +29,7 @@ public sealed record DocumentSource(
 {
     // OCR has its own canonical text source; native text offsets never change.
     public string? ImageId { get; init; }
+    public DiagramGraph? Diagram { get; init; }
 }
 
 public sealed record DocumentBlock(

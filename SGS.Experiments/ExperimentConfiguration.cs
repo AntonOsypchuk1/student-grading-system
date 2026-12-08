@@ -18,7 +18,7 @@ public static class ExperimentConfiguration
 
     public static bool IsSupportedCommand(string[] args) =>
         args is ["prepare"] or ["prepare", _, _, _]
-            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"];
+            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"];
 
     public static ExperimentSettings Load(
         string[] args,
@@ -26,7 +26,7 @@ public static class ExperimentConfiguration
         IReadOnlyDictionary<string, string?>? environment = null)
     {
         if (!IsSupportedCommand(args))
-            throw new ArgumentException("Expected prepare, run or compare.");
+            throw new ArgumentException("Expected prepare, ablate, run or compare.");
 
         var directory = FindConfigurationDirectory(applicationDirectory);
         var variables = environment ?? Environment.GetEnvironmentVariables()
@@ -97,6 +97,13 @@ public static class ExperimentConfiguration
             if (string.IsNullOrWhiteSpace(settings.ComparisonSourceDirectory) ||
                 string.IsNullOrWhiteSpace(settings.ComparisonOutputPath))
                 throw new ArgumentException("ComparisonSourceDirectory and ComparisonOutputPath are required.");
+            return;
+        }
+
+        if (command == "ablate")
+        {
+            if (string.IsNullOrWhiteSpace(settings.OutputDirectory))
+                throw new ArgumentException("Experiment:OutputDirectory is required for ablation snapshots.");
             return;
         }
 
