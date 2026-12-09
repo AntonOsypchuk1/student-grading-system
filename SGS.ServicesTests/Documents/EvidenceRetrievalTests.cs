@@ -2,6 +2,7 @@ using SemanticAnalysis.Service.Protos;
 using SGS.Application.Models.DocumentProcessing;
 using SGS.Application.Services.Document.Processing;
 using SGS.Experiments;
+using SGS.Grading;
 
 namespace SGS.ServicesTests.Documents;
 
@@ -286,6 +287,36 @@ public sealed class EvidenceRetrievalTests
         Assert.Equal(1, summary.Quotes);
         Assert.Equal(0, summary.ResolvedQuotes);
         Assert.Equal(0d, summary.CitationValidity!.Value);
+    }
+
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("unknown")]
+    [InlineData("mismatched")]
+    public async Task Grounded_response_must_reference_the_actual_context(string scenario)
+    {
+        var runner = new ExperimentRunner((request, _) =>
+        {
+            var fragment = EvidenceFragmentCatalog.Create(request.DocumentText)[0];
+            var response = Response(5, scenario == "mismatched" ? "fabricated text" : fragment.Text);
+            response.MethodVersion = GradingStrategies.EvidenceGrounded;
+            var evidence = response.Criteria[0].Evidence[0];
+            evidence.Source = GradingStrategies.EvidenceGroundedSource;
+            evidence.EvidenceIds.Add(scenario == "unknown" ? "E9999" : fragment.Id);
+            return Task.FromResult(response);
+        }, EvidenceContextSelector.Create("lexical-section-v1", 2));
+
+        var results = new List<EvaluationAttempt>();
+        await foreach (var result in runner.RunAsync(Dataset(Submission()), GradingStrategies.EvidenceGrounded, 1))
+            results.Add(result);
+
+        var attempt = Assert.Single(results);
+        Assert.Equal(scenario == "valid" ? AttemptStatus.Scored : AttemptStatus.InvalidResponse, attempt.Status);
+        Assert.True(attempt.RequiresReview);
+        if (scenario == "valid")
+            Assert.NotEmpty(Assert.Single(attempt.Retrieval!.Quotes!).Citations);
+        else
+            Assert.Null(attempt.Score);
     }
 
     [Fact]

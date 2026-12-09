@@ -182,7 +182,7 @@ public sealed class ExperimentRunner(
         IReadOnlyList<string> uncertainZeroCriterionIds = [];
         if (context is not null)
         {
-            if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response))
+            if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response, documentText))
             {
                 return Failed(AttemptStatus.InvalidResponse, "Invalid criterion evidence.", watch.Elapsed.TotalMilliseconds, raw);
             }

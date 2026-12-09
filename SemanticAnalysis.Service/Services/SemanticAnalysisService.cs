@@ -63,7 +63,8 @@ public sealed class SemanticAnalysisService(
                     Quotes = { e.Quotes },
                     MissingRequiredConcepts = { e.MissingRequiredConcepts },
                     Explanation = e.Explanation,
-                    HadRetry = e.HadRetry
+                    HadRetry = e.HadRetry,
+                    EvidenceIds = { e.EvidenceIds }
                 });
                 
                 return new HybridCriterionResult

@@ -3,6 +3,7 @@ using SemanticAnalysis.Service.Evaluation.Models;
 using SGS.Grading;
 using System.Text.Json;
 using Microsoft.SemanticKernel;
+using SemanticAnalysis.Service.Prompts.Models;
 
 namespace SemanticAnalysis.Service.Evaluation;
 
@@ -53,6 +54,7 @@ public sealed class OpenAnswerEvaluationPipeline(
                     {
                         HttpOperationException { StatusCode: { } status } => $"http_{(int)status}",
                         HttpRequestException { StatusCode: { } status } => $"http_{(int)status}",
+                        PromptOutputLimitException => "output_limit",
                         JsonException => "invalid_json",
                         InvalidDataException => "invalid_evidence",
                         OperationCanceledException => "timeout",

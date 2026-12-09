@@ -9,13 +9,14 @@ internal static class RetrievalGradingPolicy
 {
     public static void ValidatePipeline(string pipeline)
     {
-        if (pipeline is not (GradingStrategies.LlmOnly or GradingStrategies.CriterionWise))
+        if (pipeline is not (GradingStrategies.LlmOnly or GradingStrategies.CriterionWise or GradingStrategies.EvidenceGrounded))
         {
             throw new ArgumentException("Retrieval experiments require an LLM-only grading strategy.");
         }
     }
 
-    public static bool IsValidResponse(BenchmarkCase rubric, string pipeline, EvaluateDocumentResponse response)
+    public static bool IsValidResponse(BenchmarkCase rubric, string pipeline, EvaluateDocumentResponse response,
+        string documentText)
     {
         if (response.MethodVersion != pipeline || response.Criteria.Count != rubric.Criteria.Count)
         {
@@ -23,6 +24,9 @@ internal static class RetrievalGradingPolicy
         }
         var expectedSource = GradingStrategies.RequiredSources(pipeline).Single();
         var expectedCriteria = rubric.Criteria.ToDictionary(criterion => criterion.Id, StringComparer.Ordinal);
+        var fragments = pipeline == GradingStrategies.EvidenceGrounded
+            ? EvidenceFragmentCatalog.Create(documentText).ToDictionary(fragment => fragment.Id, fragment => fragment.Text, StringComparer.Ordinal)
+            : null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         double weightedScore = 0;
         foreach (var result in response.Criteria)
@@ -31,7 +35,7 @@ internal static class RetrievalGradingPolicy
             {
                 return false;
             }
-            if (!IsValidCriterion(result, expectedSource))
+            if (!IsValidCriterion(result, expectedSource, fragments))
             {
                 return false;
             }
@@ -41,7 +45,8 @@ internal static class RetrievalGradingPolicy
         return Math.Abs(response.Score - calculatedScore) <= 1e-8 * rubric.MaxScore;
     }
 
-    private static bool IsValidCriterion(HybridCriterionResult result, string expectedSource)
+    private static bool IsValidCriterion(HybridCriterionResult result, string expectedSource,
+        IReadOnlyDictionary<string, string>? fragments)
     {
         if (!IsNormalized(result.NormalizedScore) || result.Evidence.Count != 1)
         {
@@ -52,6 +57,18 @@ internal static class RetrievalGradingPolicy
             Math.Abs(result.NormalizedScore - evidence.NormalizedScore) > 1e-8)
         {
             return false;
+        }
+        if (fragments is not null)
+        {
+            if (evidence.EvidenceIds.Count != evidence.Quotes.Count ||
+                evidence.EvidenceIds.Distinct(StringComparer.Ordinal).Count() != evidence.EvidenceIds.Count)
+                return false;
+
+            for (var index = 0; index < evidence.EvidenceIds.Count; index++)
+            {
+                if (!fragments.TryGetValue(evidence.EvidenceIds[index], out var text) || text != evidence.Quotes[index])
+                    return false;
+            }
         }
         return evidence.NormalizedScore == 0 || evidence.Quotes.Count > 0;
     }

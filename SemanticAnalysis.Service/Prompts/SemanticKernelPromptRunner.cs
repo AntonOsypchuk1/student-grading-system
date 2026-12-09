@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.PromptTemplates.Handlebars;
+using OpenAI.Chat;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 
@@ -21,7 +23,7 @@ public sealed class SemanticKernelPromptRunner(
 
     public async Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
-        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "GenerateSummary"))
+        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary"))
         {
             throw new ArgumentException("Unknown prompt.", nameof(prompt));
         }
@@ -43,6 +45,9 @@ public sealed class SemanticKernelPromptRunner(
             cancellationToken.ThrowIfCancellationRequested();
 
             string? rawResponse = null;
+            string? finishReason = null;
+            string? responseId = null;
+            var watch = Stopwatch.StartNew();
 
             try
             {
@@ -52,6 +57,18 @@ public sealed class SemanticKernelPromptRunner(
                     cancellationToken);
 
                 rawResponse = response.GetValue<string>();
+                var metadata = response.Metadata;
+                var usage = metadata?.GetValueOrDefault("Usage") as ChatTokenUsage;
+                finishReason = metadata?.GetValueOrDefault("FinishReason")?.ToString();
+                responseId = metadata?.GetValueOrDefault("Id")?.ToString();
+                logger.LogInformation(
+                    "Model response: {Prompt} attempt={Attempt} id={ResponseId} finish={FinishReason} input={InputTokens} output={OutputTokens} reasoning={ReasoningTokens} chars={Characters} ms={ElapsedMs}",
+                    prompt, attempt + 1, responseId, finishReason, usage?.InputTokenCount, usage?.OutputTokenCount,
+                    usage?.OutputTokenDetails?.ReasoningTokenCount, rawResponse?.Length ?? 0, watch.ElapsedMilliseconds);
+
+                // Optional local debugging; output can include student evidence.
+                if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
+                    logger.LogDebug("Model output: {ResponseId} {Content}", responseId, rawResponse);
 
                 var value = JsonSerializer.Deserialize<T>(
                                 rawResponse ?? string.Empty,
@@ -65,16 +82,23 @@ public sealed class SemanticKernelPromptRunner(
                 logger.LogWarning(
                     "Invalid JSON for {Prompt}. " +
                     "Attempt: {Attempt}. " +
+                    "Response ID: {ResponseId}. Finish reason: {FinishReason}. " +
                     "Response length: {Length}. " +
                     "JSON path: {Path}. " +
                     "Line: {Line}. " +
                     "Byte position: {Position}.",
                     prompt,
                     attempt + 1,
+                    responseId,
+                    finishReason,
                     rawResponse?.Length ?? 0,
                     ex.Path,
                     ex.LineNumber,
                     ex.BytePositionInLine);
+
+                // Repeating the same request does not resolve an exhausted output budget.
+                if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
+                    throw new PromptOutputLimitException(prompt);
 
                 if (attempt == 1)
                 {

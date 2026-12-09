@@ -16,6 +16,7 @@ public static class EvaluationModule
         services.AddScoped<IGradingEvidenceProvider, LlmRubricEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, LexicalConceptEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, CriterionWiseLlmEvidenceProvider>();
+        services.AddScoped<IGradingEvidenceProvider, GroundedRubricEvidenceProvider>();
         services.AddScoped<IGradeFusionStrategy, AdaptiveGradeFusion>();
         services.AddScoped<IRiskEstimator, HeuristicRiskEstimator>();
         foreach (var method in GradingStrategies.All)
