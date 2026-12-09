@@ -24,21 +24,42 @@ public sealed class LlmRubricEvidenceProvider(
             return new(Source, items);
 
         cancellationToken.ThrowIfCancellationRequested();
-        logger?.LogWarning("Rubric evidence rejected: {Issues}. Requesting one corrective evaluation.",
-            Describe(issues));
+        var repairRequest = SelectCriteriaForRepair(request, items, issues);
+        logger?.LogWarning(
+            "Rubric evidence rejected: {Issues}. Requesting one corrective evaluation for {Count}/{Total} criteria.",
+            Describe(issues), repairRequest.Criteria.Count, request.Criteria.Count);
+
         var repaired = await prompts.RunAsync<RubricResponse>("RepairRubricEvidence", new
         {
-            request.DocumentText, request.Question,
-            Criteria = request.Criteria.Select(c => new { c.Id, c.Description, c.MaxScore }),
+            repairRequest.DocumentText, repairRequest.Question,
+            Criteria = repairRequest.Criteria.Select(c => new { c.Id, c.Description, c.MaxScore }),
             ValidationIssues = issues
         }, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        (items, issues) = Validate(request, repaired.Value, matcher, hadRetry: true);
-        if (issues.Count != 0)
-            throw new InvalidDataException($"LLM evidence failed validation after one repair: {Describe(issues)}.");
+        var (repairedItems, repairIssues) = Validate(repairRequest, repaired.Value, matcher, hadRetry: true);
+        if (repairIssues.Count != 0)
+            throw new InvalidDataException($"LLM evidence failed validation after one repair: {Describe(repairIssues)}.");
 
-        return new(Source, items);
+        var repairedIds = repairRequest.Criteria.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var merged = items.Where(item => !repairedIds.Contains(item.CriterionId))
+            .Concat(repairedItems).ToDictionary(item => item.CriterionId, StringComparer.Ordinal);
+
+        // Keep validated scores unchanged and return exactly one item per rubric criterion.
+        var orderedItems = request.Criteria.Select(c => merged[c.Id]).ToArray();
+        return new(Source, orderedItems);
+    }
+
+    private static EvaluationRequest SelectCriteriaForRepair(EvaluationRequest request,
+        IReadOnlyList<Evidence> validItems, IReadOnlyList<ValidationIssue> issues)
+    {
+        // An untrustworthy response structure requires a complete repair.
+        if (issues.Any(issue => issue.Code is "unknown_criterion" or "null_criterion" or "missing_criterion_set"))
+            return request;
+
+        var validIds = validItems.Select(item => item.CriterionId).ToHashSet(StringComparer.Ordinal);
+        var failedCriteria = request.Criteria.Where(c => !validIds.Contains(c.Id)).ToArray();
+        return failedCriteria.Length == 0 ? request : request with { Criteria = failedCriteria };
     }
 
     private (List<Evidence> Items, List<ValidationIssue> Issues) Validate(

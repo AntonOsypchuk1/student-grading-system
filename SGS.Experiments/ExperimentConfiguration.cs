@@ -45,6 +45,7 @@ public static class ExperimentConfiguration
 
         settings.DatasetPath = ResolvePath(settings.DatasetPath, directory);
         settings.PreparedPath = ResolvePath(settings.PreparedPath, directory);
+        settings.EmbeddingPath = ResolvePath(settings.EmbeddingPath, directory);
         settings.OutputDirectory = ResolvePath(settings.OutputDirectory, directory);
         settings.ComparisonSourceDirectory = ResolvePath(settings.ComparisonSourceDirectory, directory);
         settings.ComparisonOutputPath = ResolvePath(settings.ComparisonOutputPath, directory);

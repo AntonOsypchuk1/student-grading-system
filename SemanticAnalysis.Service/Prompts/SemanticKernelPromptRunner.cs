@@ -38,24 +38,52 @@ public sealed class SemanticKernelPromptRunner(
             ["Language"] = kernels.Language is "ua" or "uk" ? "Ukrainian" : "English"
         };
         
-        for (var attempt = 0; ; attempt++)
+        for (var attempt = 0; attempt < 2; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            string? rawResponse = null;
+
             try
             {
-                var response = await function.InvokeAsync(runtime.Kernel, arguments, cancellationToken);
-                
-                var rawResponse = response.GetValue<string>();
-                var metadata = response.Metadata;
-                
-                var value = JsonSerializer.Deserialize<T>(response.GetValue<string>() ?? "", JsonOptions)
-                    ?? throw new JsonException("The model returned null.");
+                var response = await function.InvokeAsync(
+                    runtime.Kernel,
+                    arguments,
+                    cancellationToken);
+
+                rawResponse = response.GetValue<string>();
+
+                var value = JsonSerializer.Deserialize<T>(
+                                rawResponse ?? string.Empty,
+                                JsonOptions)
+                            ?? throw new JsonException("The model returned null.");
+
                 return new(value, attempt > 0);
             }
-            catch (JsonException) when (attempt == 0)
+            catch (JsonException ex)
             {
-                logger.LogWarning("Invalid JSON for {Prompt}; retrying once", prompt);
+                logger.LogWarning(
+                    "Invalid JSON for {Prompt}. " +
+                    "Attempt: {Attempt}. " +
+                    "Response length: {Length}. " +
+                    "JSON path: {Path}. " +
+                    "Line: {Line}. " +
+                    "Byte position: {Position}.",
+                    prompt,
+                    attempt + 1,
+                    rawResponse?.Length ?? 0,
+                    ex.Path,
+                    ex.LineNumber,
+                    ex.BytePositionInLine);
+
+                if (attempt == 1)
+                {
+                    throw;
+                }
             }
         }
+
+        throw new InvalidOperationException(
+            "Prompt execution completed without a result.");
     }
 }
