@@ -9,6 +9,7 @@ using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts;
+using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Settings;
 
 namespace SGS.SemanticAnalysisTests;
@@ -37,6 +38,15 @@ public sealed class PromptRunnerTests
         var output = await Runner(handler).RunAsync<RubricResponse>("EvaluateRubric", new { DocumentText = "answer" }, default);
         Assert.True(output.HadRetry);
         Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
+    public async Task EmptyOutputAtLengthLimitDoesNotRepeatTheSameRequest()
+    {
+        using var handler = new ModelHandler([""], "length");
+        await Assert.ThrowsAsync<PromptOutputLimitException>(() => Runner(handler).RunAsync<RubricResponse>(
+            "EvaluateRubric", new { DocumentText = "answer" }, default));
+        Assert.Equal(1, handler.Calls);
     }
 
     [Fact]
@@ -114,7 +124,7 @@ public sealed class PromptRunnerTests
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
-    private sealed class ModelHandler(string[] outputs) : HttpMessageHandler
+    private sealed class ModelHandler(string[] outputs, string finishReason = "stop") : HttpMessageHandler
     {
         public int Calls { get; private set; }
         public string LastBody { get; private set; } = "";
@@ -127,7 +137,7 @@ public sealed class PromptRunnerTests
             var response = JsonSerializer.Serialize(new
             {
                 id = "test", @object = "chat.completion", created = 1, model = "test-model",
-                choices = new[] { new { index = 0, message = new { role = "assistant", content }, finish_reason = "stop" } },
+                choices = new[] { new { index = 0, message = new { role = "assistant", content }, finish_reason = finishReason } },
                 usage = new { prompt_tokens = 1, completion_tokens = 1, total_tokens = 2 }
             });
             return new(HttpStatusCode.OK) { Content = new StringContent(response, Encoding.UTF8, "application/json") };

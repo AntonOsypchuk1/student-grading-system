@@ -142,4 +142,5 @@ message GradingEvidence {
   repeated string missing_required_concepts = 4;
   string explanation = 5;
   bool had_retry = 6;
+  repeated string evidence_ids = 7; // Request-local IDs, paired with quotes in the same order.
 }
