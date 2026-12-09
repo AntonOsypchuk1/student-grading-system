@@ -7,10 +7,12 @@ public static class EvidenceRetrievalModes
     public const string Legacy = "legacy";
     public const string FullDocument = "full-document-v1";
     public const string Lexical = "lexical-section-v1";
+    public const string Semantic = "semantic-dense-v1";
     public const string Unavailable = "unavailable";
 }
 
-public sealed record EvidenceQuery(string CriterionId, string Description, IReadOnlyList<string> Alternatives);
+public sealed record EvidenceQuery(string CriterionId, string Description, IReadOnlyList<string> Alternatives,
+    string? CaseId = null);
 
 public enum RetrievalStatus
 {

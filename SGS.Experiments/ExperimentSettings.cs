@@ -17,6 +17,7 @@ public sealed class ExperimentSettings
     public int Repetitions { get; set; } = 3;
     public string RetrievalMode { get; set; } = EvidenceRetrievalModes.Legacy;
     public int RetrievalTopK { get; set; } = 4;
+    public string EmbeddingPath { get; set; } = "";
     public int TimeoutSeconds { get; set; } = 120;
     public int DelayBetweenRequestsMs { get; set; }
     public string? Revision { get; set; }

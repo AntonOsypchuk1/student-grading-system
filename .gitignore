@@ -425,3 +425,7 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Python build directories
+*.venv
+*.venv-embeddings

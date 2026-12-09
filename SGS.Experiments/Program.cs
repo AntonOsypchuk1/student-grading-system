@@ -13,20 +13,25 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
 
 try
 {
-    if (args is ["retrieve", var preparedPath, var annotationPath, var retrievalOutput, var topKText])
+    if ((args.Length is 5 or 6) && args[0] == "retrieve")
     {
+        var preparedPath = args[1];
+        var annotationPath = args[2];
+        var retrievalOutput = args[3];
+        var topKText = args[4];
+        var embeddingPath = args.Length == 6 ? args[5] : null;
         if (!int.TryParse(topKText, out var topK) || topK is < 1 or > 100)
         {
             throw new ArgumentException("Retrieval topK must be between 1 and 100.");
         }
-        var report = await RetrievalBenchmark.RunAsync(preparedPath, annotationPath, topK, cancellation.Token);
+        var report = await RetrievalBenchmark.RunAsync(preparedPath, annotationPath, topK, cancellation.Token, embeddingPath);
         await WriteNewJsonAsync(retrievalOutput, report, cancellation.Token);
-        Console.WriteLine($"Recorded {report.Rows.Count} criterion/retriever rows. No model calls.");
+        Console.WriteLine($"Recorded {report.Rows.Count} criterion/retriever rows. No grading calls or embedding inference.");
         return 0;
     }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  retrieve <prepared.json> <annotations.json> <output.json> <topK>");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
         return 1;
     }
 
@@ -100,8 +105,7 @@ try
             var pipeline = settings.Pipeline;
             var modelLabel = settings.ModelLabel;
             var repetitions = settings.Repetitions;
-            var selector = EvidenceContextSelector.Create(settings.RetrievalMode, settings.RetrievalTopK);
-            if (selector is not null)
+            if (settings.RetrievalMode != EvidenceRetrievalModes.Legacy)
             {
                 RetrievalGradingPolicy.ValidatePipeline(pipeline);
             }
@@ -124,6 +128,17 @@ try
                           ?? throw new InvalidDataException("Prepared dataset is empty.");
             
             DatasetPreparer.Validate(dataset.Dataset);
+            PreparedSemanticRetrieval? semantic = null;
+            if (settings.RetrievalMode == EvidenceRetrievalModes.Semantic)
+            {
+                if (string.IsNullOrWhiteSpace(settings.EmbeddingPath))
+                {
+                    throw new ArgumentException("Experiment:EmbeddingPath is required for semantic retrieval.");
+                }
+                semantic = await SemanticRetrievalPreparation.LoadAsync(dataset, DatasetPreparer.Sha256(bytes),
+                    settings.EmbeddingPath, settings.RetrievalTopK, cancellation.Token);
+            }
+            var selector = EvidenceContextSelector.Create(settings.RetrievalMode, settings.RetrievalTopK, semantic?.Retriever);
             
             if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
             {
@@ -141,6 +156,7 @@ try
                 repetitions,
                 retrievalMode = settings.RetrievalMode,
                 retrievalTopK = settings.RetrievalTopK,
+                semantic = semantic?.Metadata,
                 endpoint = uri.GetLeftPart(UriPartial.Path),
                 startedUtc = DateTimeOffset.UtcNow,
                 timeoutSeconds = settings.TimeoutSeconds,

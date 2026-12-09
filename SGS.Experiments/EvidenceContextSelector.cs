@@ -23,7 +23,7 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
 {
     private readonly Utf8TokenEstimator _estimator = new();
 
-    public static EvidenceContextSelector? Create(string mode, int topK)
+    public static EvidenceContextSelector? Create(string mode, int topK, IEvidenceRetriever? semantic = null)
     {
         if (topK is < 1 or > 100)
         {
@@ -34,6 +34,8 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
             EvidenceRetrievalModes.Legacy => null,
             EvidenceRetrievalModes.FullDocument => new(new FullDocumentEvidenceRetriever(), topK),
             EvidenceRetrievalModes.Lexical => new(new LexicalEvidenceRetriever(), topK),
+            EvidenceRetrievalModes.Semantic when semantic?.Version == EvidenceRetrievalModes.Semantic => new(semantic!, topK),
+            EvidenceRetrievalModes.Semantic => throw new ArgumentException("Semantic embeddings have not been prepared."),
             _ => throw new ArgumentException("Unknown retrieval mode.", nameof(mode))
         };
     }
@@ -99,7 +101,7 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
         foreach (var criterion in rubric.Criteria)
         {
             var alternatives = criterion.Concepts.SelectMany(concept => concept.Alternatives).ToArray();
-            var query = new EvidenceQuery(criterion.Id, criterion.Description, alternatives);
+            var query = new EvidenceQuery(criterion.Id, criterion.Description, alternatives, rubric.Id);
             results.Add(retriever.Retrieve(submission.Chunks, query, topK));
         }
         return results;

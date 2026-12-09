@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SGS.Application.Models.DocumentProcessing;
 using SGS.Application.Services.Document.Processing;
 
@@ -13,12 +14,16 @@ public sealed record RetrievalBenchmarkRow(string CaseId, string CriterionId, st
     double RankedRecall, double EffectiveRecall, int RankedChunks, int ValidRankedChunks,
     RetrievalTrace Context);
 public sealed record RetrievalBenchmarkReport(string PreparedSha256, string AnnotationSha256, string Provenance,
-    IReadOnlyList<RetrievalBenchmarkRow> Rows);
+    IReadOnlyList<RetrievalBenchmarkRow> Rows)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SemanticRetrievalMetadata? Semantic { get; init; }
+}
 
 public static class RetrievalBenchmark
 {
     public static async Task<RetrievalBenchmarkReport> RunAsync(string preparedPath, string annotationPath, int topK,
-        CancellationToken token = default)
+        CancellationToken token = default, string? embeddingPath = null)
     {
         var preparedBytes = await File.ReadAllBytesAsync(preparedPath, token);
         var annotationBytes = await File.ReadAllBytesAsync(annotationPath, token);
@@ -29,11 +34,14 @@ public static class RetrievalBenchmark
         var hash = DatasetPreparer.Sha256(preparedBytes);
         if (annotations.PreparedSha256 != hash)
             throw new InvalidDataException("Annotations must refer to the exact prepared snapshot.");
-        return Run(prepared, annotations, hash, DatasetPreparer.Sha256(annotationBytes), topK, token);
+        var semantic = embeddingPath is null ? null : await SemanticRetrievalPreparation.LoadAsync(
+            prepared, hash, embeddingPath, topK, token);
+        return Run(prepared, annotations, hash, DatasetPreparer.Sha256(annotationBytes), topK, token, semantic);
     }
 
     public static RetrievalBenchmarkReport Run(PreparedDataset prepared, PassageAnnotations annotations,
-        string preparedHash, string annotationHash, int topK, CancellationToken token = default)
+        string preparedHash, string annotationHash, int topK, CancellationToken token = default,
+        PreparedSemanticRetrieval? semantic = null)
     {
         DatasetPreparer.Validate(prepared.Dataset);
         ValidateAnnotations(annotations, preparedHash);
@@ -45,6 +53,11 @@ public static class RetrievalBenchmark
         }
         var submissions = prepared.Submissions.ToDictionary(s => s.CaseId, StringComparer.Ordinal);
         if (topK is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(topK));
+        var modes = new List<string> { EvidenceRetrievalModes.FullDocument, EvidenceRetrievalModes.Lexical };
+        if (semantic is not null)
+        {
+            modes.Add(EvidenceRetrievalModes.Semantic);
+        }
         var rows = new List<RetrievalBenchmarkRow>();
         var contexts = new Dictionary<(string CaseId, string Mode), EvidenceContext>();
         foreach (var annotation in annotations.Criteria)
@@ -56,11 +69,11 @@ public static class RetrievalBenchmark
                 annotation.Passages.Distinct().Count() != annotation.Passages.Count)
                 throw new InvalidDataException("Unknown annotation case/criterion or missing/duplicate passages.");
             ValidatePassages(annotation, submission);
-            foreach (var mode in new[] { EvidenceRetrievalModes.FullDocument, EvidenceRetrievalModes.Lexical })
+            foreach (var mode in modes)
             {
                 if (!contexts.TryGetValue((annotation.CaseId, mode), out var context))
                 {
-                    context = EvidenceContextSelector.Create(mode, topK)!.Select(rubric, submission);
+                    context = EvidenceContextSelector.Create(mode, topK, semantic?.Retriever)!.Select(rubric, submission);
                     contexts.Add((annotation.CaseId, mode), context);
                 }
                 var trace = context.Trace.Criteria.Single(c => c.CriterionId == annotation.CriterionId);
@@ -75,7 +88,7 @@ public static class RetrievalBenchmark
                     ranked.Count(chunk => new EvidenceSourceResolver(submission.Sources, submission.Blocks).IsValid([chunk])), context.Trace));
             }
         }
-        return new(preparedHash, annotationHash, annotations.Provenance, rows);
+        return new(preparedHash, annotationHash, annotations.Provenance, rows) { Semantic = semantic?.Metadata };
     }
 
     private static void ValidateAnnotations(PassageAnnotations annotations, string preparedHash)
