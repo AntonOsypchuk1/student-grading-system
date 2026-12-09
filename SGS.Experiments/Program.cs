@@ -159,6 +159,7 @@ try
                 semantic = semantic?.Metadata,
                 endpoint = uri.GetLeftPart(UriPartial.Path),
                 startedUtc = DateTimeOffset.UtcNow,
+                retrievalReviewPolicy = selector is null ? null : "provisional-zero-v1",
                 timeoutSeconds = settings.TimeoutSeconds,
                 delayBetweenRequestsMs = settings.DelayBetweenRequestsMs,
                 dataset.ExtractionMode,

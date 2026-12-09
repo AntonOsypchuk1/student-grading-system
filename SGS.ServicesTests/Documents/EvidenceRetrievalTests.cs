@@ -131,7 +131,7 @@ public sealed class EvidenceRetrievalTests
     }
 
     [Fact]
-    public async Task Restricted_zero_and_partial_extraction_zero_are_not_grades()
+    public async Task Restricted_and_partial_zeros_are_provisional_predictions()
     {
         foreach (var (mode, status) in new[] { ("lexical-section-v1", ExtractionStatus.Complete),
                      ("full-document-v1", ExtractionStatus.Partial) })
@@ -140,9 +140,11 @@ public sealed class EvidenceRetrievalTests
             var results = new List<EvaluationAttempt>();
             await foreach (var result in runner.RunAsync(Dataset(Submission(status)), Pipeline, 1)) results.Add(result);
             var attempt = Assert.Single(results);
-            Assert.Equal(AttemptStatus.NoScore, attempt.Status);
-            Assert.Null(attempt.Score);
+            Assert.Equal(AttemptStatus.Scored, attempt.Status);
+            Assert.Equal(0d, attempt.Score!.Value);
             Assert.True(attempt.RequiresReview);
+            Assert.Equal("ospf", Assert.Single(attempt.UncertainZeroCriterionIds));
+            Assert.Equal(0d, ExperimentMetrics.Calculate(results).First().AutomaticCoverage);
             Assert.Equal(1, attempt.Retrieval!.RpcCalls);
         }
     }
@@ -157,6 +159,56 @@ public sealed class EvidenceRetrievalTests
         var attempt = Assert.Single(results);
         Assert.Equal(AttemptStatus.Scored, attempt.Status);
         Assert.Equal(0d, attempt.Score!.Value);
+        Assert.Empty(attempt.UncertainZeroCriterionIds);
+        Assert.False(attempt.RequiresReview);
+    }
+
+    [Fact]
+    public async Task Mixed_valid_and_uncertain_zero_scores_are_retained_for_review()
+    {
+        var rubric = Rubric with
+        {
+            MaxScore = 20,
+            Criteria = [Rubric.Criteria[0], Rubric.Criteria[0] with { Id = "reset" }],
+            Reference = new(ReferenceKind.Synthetic, 10, "Synthetic fixture only.")
+        };
+        var response = Response(10, "OSPF");
+        response.MaxScore = 20;
+        response.Criteria.Add(new HybridCriterionResult
+        {
+            Id = "reset",
+            NormalizedScore = 0,
+            Evidence = { new GradingEvidence { Source = "llm-rubric-v1", NormalizedScore = 0 } }
+        });
+        var runner = new ExperimentRunner((_, _) => Task.FromResult(response),
+            EvidenceContextSelector.Create("full-document-v1", 2));
+        var results = new List<EvaluationAttempt>();
+        await foreach (var result in runner.RunAsync(Dataset(Submission(ExtractionStatus.Partial), rubric), Pipeline, 1))
+            results.Add(result);
+
+        var attempt = Assert.Single(results);
+        Assert.Equal(AttemptStatus.Scored, attempt.Status);
+        Assert.Equal(10d, attempt.Score!.Value);
+        Assert.True(attempt.RequiresReview);
+        Assert.Equal("reset", Assert.Single(attempt.UncertainZeroCriterionIds));
+        Assert.Equal(0d, ExperimentMetrics.Calculate(results).First().AutomaticCoverage);
+    }
+
+    [Fact]
+    public async Task Missing_model_grade_still_abstains()
+    {
+        var response = new EvaluateDocumentResponse { MaxScore = 10, MethodVersion = Pipeline };
+        var runner = new ExperimentRunner((_, _) => Task.FromResult(response),
+            EvidenceContextSelector.Create("full-document-v1", 2));
+        var results = new List<EvaluationAttempt>();
+        await foreach (var result in runner.RunAsync(Dataset(Submission(ExtractionStatus.Partial)), Pipeline, 1))
+            results.Add(result);
+
+        var attempt = Assert.Single(results);
+        Assert.Equal(AttemptStatus.NoScore, attempt.Status);
+        Assert.Null(attempt.Score);
+        Assert.True(attempt.RequiresReview);
+        Assert.Empty(attempt.UncertainZeroCriterionIds);
     }
 
     [Fact]
