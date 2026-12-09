@@ -29,6 +29,9 @@ public sealed record EvaluationAttempt(
     IReadOnlyList<CriterionComparison>? CriterionComparisons = null)
 {
     public RetrievalTrace? Retrieval { get; init; }
+
+    // A zero predicted from incomplete evidence is not a confirmed absence of credit.
+    public IReadOnlyList<string> UncertainZeroCriterionIds { get; init; } = [];
 }
 
 public sealed record CriterionComparison(string CriterionId, double MaxScore, double ReferenceScore, double? Score);
@@ -176,6 +179,7 @@ public sealed class ExperimentRunner(
         }
         
         var requiresReview = response.RequiresTeacherReview;
+        IReadOnlyList<string> uncertainZeroCriterionIds = [];
         if (context is not null)
         {
             if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response))
@@ -184,17 +188,25 @@ public sealed class ExperimentRunner(
             }
             var quotes = EvidenceContextSelector.ResolveQuotes(response, context, submission);
             trace = trace! with { Quotes = quotes };
-            if (EvidenceContextSelector.HasUnknownZero(response, context, submission))
+            // Keep a validated prediction for analysis, but never accept an uncertain zero automatically.
+            var hasUnknownZero = EvidenceContextSelector.HasUnknownZero(response, context, submission);
+            if (hasUnknownZero)
             {
-                return Failed(AttemptStatus.NoScore, "Zero criterion score from incomplete context; correctness unknown.",
-                    watch.Elapsed.TotalMilliseconds, raw) with { MethodVersion = response.MethodVersion, RiskIndicator = response.RiskIndicator };
+                uncertainZeroCriterionIds = response.Criteria
+                    .Where(criterion => criterion.NormalizedScore == 0)
+                    .Select(criterion => criterion.Id)
+                    .ToArray();
             }
-            requiresReview = RetrievalGradingPolicy.RequiresReview(response, context, submission, quotes);
+            requiresReview = hasUnknownZero || RetrievalGradingPolicy.RequiresReview(response, context, submission, quotes);
         }
 
         return new(c.Id, c.WorkType, c.Reference.Kind, repetition, AttemptStatus.Scored, submission.Status, c.MaxScore,
             c.Reference.Score, response.Score, requiresReview, response.RiskIndicator,
             watch.Elapsed.TotalMilliseconds, response.MethodVersion, null, raw,
-            CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore)))) { Retrieval = trace };
+            CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore))))
+        {
+            Retrieval = trace,
+            UncertainZeroCriterionIds = uncertainZeroCriterionIds
+        };
     }
 }
