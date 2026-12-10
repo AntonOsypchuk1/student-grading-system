@@ -6,4 +6,8 @@ public sealed record EvaluationRequest(
     IReadOnlyList<RubricCriterion> Criteria,
     double MaxScore = 100,
     string Pipeline = "open-answer-v1",
-    bool PartialExtraction = false);
+    bool PartialExtraction = false)
+{
+    public byte[]? PdfContent { get; init; }
+    public int PageCount { get; init; }
+}

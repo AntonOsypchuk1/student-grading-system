@@ -189,6 +189,19 @@ internal sealed class FakePromptRunner(double score) : IStructuredPromptRunner
                 Summary = "Deterministic summary.", Strengths = ["Clear explanation"], Improvements = []
             }, HadRetry));
         var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+        if (prompt == "EvaluateGroundedRubric")
+        {
+            var criterionId = json.GetProperty("Criteria")[0].GetProperty("Id").GetString()!;
+            var fragmentId = json.GetProperty("EvidenceFragments").EnumerateObject().First().Name;
+            return Task.FromResult(new PromptOutput<T>((T)(object)new GroundedRubricResponse
+            {
+                Criteria = [new GroundedRubricRow
+                {
+                    Id = criterionId, Score = score, Explanation = "Deterministic test response.",
+                    EvidenceIds = score > 0 ? [fragmentId] : []
+                }]
+            }, HadRetry));
+        }
         var document = json.GetProperty("DocumentText").GetString()!;
         var id = json.GetProperty("Criteria")[0].GetProperty("Id").GetString()!;
         var quote = Quote ?? document;

@@ -19,6 +19,7 @@ public sealed class GrpcEvaluationTests
     [InlineData("fixed-hybrid-v1")]
     [InlineData("agreement-hybrid-v1")]
     [InlineData("llm-criterionwise-v1")]
+    [InlineData("llm-evidence-grounded-v1")]
     public async Task NewStrategiesAreDispatchedThroughGrpc(string method)
     {
         using var factory = Factory(new FakePromptRunner(10));
@@ -31,6 +32,12 @@ public sealed class GrpcEvaluationTests
         Assert.Equal(100, response.Score);
         Assert.True(response.RequiresTeacherReview);
         Assert.Contains("partial_extraction", response.RiskFactors);
+        if (method == "llm-evidence-grounded-v1")
+        {
+            var evidence = Assert.Single(Assert.Single(response.Criteria).Evidence);
+            Assert.Equal("E0001", Assert.Single(evidence.EvidenceIds));
+            Assert.Equal(request.DocumentText, Assert.Single(evidence.Quotes));
+        }
     }
 
     [Fact]

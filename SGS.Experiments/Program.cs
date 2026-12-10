@@ -13,15 +13,33 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
 
 try
 {
+    if ((args.Length is 5 or 6) && args[0] == "retrieve")
+    {
+        var preparedPath = args[1];
+        var annotationPath = args[2];
+        var retrievalOutput = args[3];
+        var topKText = args[4];
+        var embeddingPath = args.Length == 6 ? args[5] : null;
+        if (!int.TryParse(topKText, out var topK) || topK is < 1 or > 100)
+        {
+            throw new ArgumentException("Retrieval topK must be between 1 and 100.");
+        }
+        var report = await RetrievalBenchmark.RunAsync(preparedPath, annotationPath, topK, cancellation.Token, embeddingPath);
+        await WriteNewJsonAsync(retrievalOutput, report, cancellation.Token);
+        Console.WriteLine($"Recorded {report.Rows.Count} criterion/retriever rows. No grading calls or embedding inference.");
+        return 0;
+    }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
         return 1;
     }
 
     var settings = ExperimentConfiguration.Load(args, AppContext.BaseDirectory);
     switch (args[0])
     {
+        case "compare-input":
+            return await PageInputComparison.RunAsync(settings, cancellation.Token);
         case "ablate":
         {
             var bytes = await File.ReadAllBytesAsync(settings.PreparedPath, cancellation.Token);
@@ -89,6 +107,10 @@ try
             var pipeline = settings.Pipeline;
             var modelLabel = settings.ModelLabel;
             var repetitions = settings.Repetitions;
+            if (settings.RetrievalMode != EvidenceRetrievalModes.Legacy)
+            {
+                RetrievalGradingPolicy.ValidatePipeline(pipeline);
+            }
             var key = settings.ApiKey!;
             if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
@@ -108,6 +130,17 @@ try
                           ?? throw new InvalidDataException("Prepared dataset is empty.");
             
             DatasetPreparer.Validate(dataset.Dataset);
+            PreparedSemanticRetrieval? semantic = null;
+            if (settings.RetrievalMode == EvidenceRetrievalModes.Semantic)
+            {
+                if (string.IsNullOrWhiteSpace(settings.EmbeddingPath))
+                {
+                    throw new ArgumentException("Experiment:EmbeddingPath is required for semantic retrieval.");
+                }
+                semantic = await SemanticRetrievalPreparation.LoadAsync(dataset, DatasetPreparer.Sha256(bytes),
+                    settings.EmbeddingPath, settings.RetrievalTopK, cancellation.Token);
+            }
+            var selector = EvidenceContextSelector.Create(settings.RetrievalMode, settings.RetrievalTopK, semantic?.Retriever);
             
             if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
             {
@@ -123,8 +156,12 @@ try
                 pipeline,
                 modelLabel,
                 repetitions,
+                retrievalMode = settings.RetrievalMode,
+                retrievalTopK = settings.RetrievalTopK,
+                semantic = semantic?.Metadata,
                 endpoint = uri.GetLeftPart(UriPartial.Path),
                 startedUtc = DateTimeOffset.UtcNow,
+                retrievalReviewPolicy = selector is null ? null : "provisional-zero-v1",
                 timeoutSeconds = settings.TimeoutSeconds,
                 delayBetweenRequestsMs = settings.DelayBetweenRequestsMs,
                 dataset.ExtractionMode,
@@ -145,7 +182,7 @@ try
                     request,
                     headers: new Metadata { { "x-api-key", key } },
                     deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds),
-                    cancellationToken: token));
+                    cancellationToken: token), selector);
             
             var attempts = new List<EvaluationAttempt>();
             await using (var stream = new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write))
@@ -162,6 +199,11 @@ try
             }
             
             await WriteNewJsonAsync(Path.Combine(output, "summary.json"), ExperimentMetrics.Calculate(attempts), cancellation.Token);
+            if (selector is not null)
+            {
+                var summary = RetrievalRunSummary.Calculate(attempts);
+                await WriteNewJsonAsync(Path.Combine(output, "retrieval-summary.json"), summary, cancellation.Token);
+            }
             Console.WriteLine($"Recorded {attempts.Count} attempts; {attempts.Count(a => a.Status == AttemptStatus.Scored)} scored.");
             return attempts.Any(a => a.Status == AttemptStatus.Scored) ? 0 : 2;
         }

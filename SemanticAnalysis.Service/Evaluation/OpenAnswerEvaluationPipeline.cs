@@ -3,6 +3,7 @@ using SemanticAnalysis.Service.Evaluation.Models;
 using SGS.Grading;
 using System.Text.Json;
 using Microsoft.SemanticKernel;
+using SemanticAnalysis.Service.Prompts.Models;
 
 namespace SemanticAnalysis.Service.Evaluation;
 
@@ -53,6 +54,7 @@ public sealed class OpenAnswerEvaluationPipeline(
                     {
                         HttpOperationException { StatusCode: { } status } => $"http_{(int)status}",
                         HttpRequestException { StatusCode: { } status } => $"http_{(int)status}",
+                        PromptOutputLimitException => "output_limit",
                         JsonException => "invalid_json",
                         InvalidDataException => "invalid_evidence",
                         OperationCanceledException => "timeout",
@@ -107,6 +109,12 @@ public sealed class OpenAnswerEvaluationPipeline(
         var assessment = Name == GradingStrategies.LegacyHybrid
             ? risk.Estimate(criteria)
             : AssessRisk(criteria, request.PartialExtraction);
+        if (Name == GradingStrategies.PageEvidence &&
+            criteria.Any(c => c.Evidence.Any(e => e.CitationIssues.Count > 0)))
+        {
+            assessment = new RiskAssessment(Math.Max(assessment.Indicator, 0.4), true,
+                [.. assessment.Factors, "page_evidence_format_issue"]);
+        }
         return new EvaluationResult(score, request.MaxScore, criteria, assessment, Name);
     }
 
