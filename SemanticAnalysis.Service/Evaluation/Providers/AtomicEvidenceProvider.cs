@@ -35,17 +35,20 @@ public sealed class AtomicEvidenceProvider(IStructuredPromptRunner prompts)
         // A retry would invalidate the single-invocation research protocol.
         if (output.HadRetry)
             throw new InvalidDataException("Atomic evaluation unexpectedly retried.");
-        if (output.Value?.Items is null || output.Value.Items.Any(row => row is null))
+        // Scoring validates the complete set and all evidence references before awarding credit.
+        return new AtomicEvidenceBatch(rubric.Sha256, Array.AsReadOnly(fragments), ParseJudgments(output.Value));
+    }
+
+    internal static IReadOnlyList<AtomicEvidence> ParseJudgments(AtomicRubricResponse? response)
+    {
+        if (response?.Items is null || response.Items.Any(row => row is null))
             throw new InvalidDataException("Missing or null atomic judgments.");
 
-        var judgments = output.Value.Items.Select(row => new AtomicEvidence(
+        var judgments = response.Items.Select(row => new AtomicEvidence(
             row.Id, ParseState(row.State),
             Array.AsReadOnly(row.EvidenceIds?.ToArray() ?? throw new InvalidDataException("Missing evidence IDs.")),
             row.Explanation)).ToArray();
-
-        // AtomicRubricScorer validates the complete set and all evidence references before
-        // producing any candidate. These raw judgments must not be treated as a grade.
-        return new AtomicEvidenceBatch(rubric.Sha256, Array.AsReadOnly(fragments), Array.AsReadOnly(judgments));
+        return Array.AsReadOnly(judgments);
     }
 
     private static AtomicEvidenceState ParseState(string state) => state switch

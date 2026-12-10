@@ -23,7 +23,7 @@ public sealed class SemanticKernelPromptRunner(
 
     public async Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
-        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary" or "EvaluateAtomicRubric"))
+        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary" or "EvaluateAtomicRubric" or "VerifyAtomicRubric"))
         {
             throw new ArgumentException("Unknown prompt.", nameof(prompt));
         }
@@ -41,7 +41,8 @@ public sealed class SemanticKernelPromptRunner(
         };
         
         // Atomic evaluation is budgeted as a single application-level invocation.
-        var maxAttempts = prompt == "EvaluateAtomicRubric" ? 1 : 2;
+        var isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric";
+        var maxAttempts = isAtomic ? 1 : 2;
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -72,7 +73,7 @@ public sealed class SemanticKernelPromptRunner(
                 if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
                     logger.LogDebug("Model output: {ResponseId} {Content}", responseId, rawResponse);
 
-                if (prompt == "EvaluateAtomicRubric" &&
+                if (isAtomic &&
                     string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
                     throw new PromptOutputLimitException(prompt);
 
