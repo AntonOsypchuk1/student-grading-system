@@ -31,13 +31,15 @@ try
     }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
         return 1;
     }
 
     var settings = ExperimentConfiguration.Load(args, AppContext.BaseDirectory);
     switch (args[0])
     {
+        case "compare-input":
+            return await PageInputComparison.RunAsync(settings, cancellation.Token);
         case "ablate":
         {
             var bytes = await File.ReadAllBytesAsync(settings.PreparedPath, cancellation.Token);

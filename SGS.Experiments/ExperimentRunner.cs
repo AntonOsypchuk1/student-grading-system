@@ -5,6 +5,7 @@ using Google.Protobuf;
 using Grpc.Core;
 using SemanticAnalysis.Service.Protos;
 using SGS.Application.Models.DocumentProcessing;
+using SGS.Grading;
 
 namespace SGS.Experiments;
 
@@ -29,6 +30,8 @@ public sealed record EvaluationAttempt(
     IReadOnlyList<CriterionComparison>? CriterionComparisons = null)
 {
     public RetrievalTrace? Retrieval { get; init; }
+    public string? InputMode { get; init; }
+    public int? PageCount { get; init; }
 
     // A zero predicted from incomplete evidence is not a confirmed absence of credit.
     public IReadOnlyList<string> UncertainZeroCriterionIds { get; init; } = [];
@@ -99,22 +102,34 @@ public sealed class ExperimentRunner(
         }
     }
 
+    public Task<EvaluationAttempt> EvaluatePageInputAsync(BenchmarkCase c, PreparedCase submission,
+        PageComparisonInput input, int repetition, CancellationToken cancellationToken = default)
+    {
+        if (selector is not null)
+            throw new InvalidOperationException("The full-input comparison must not use retrieval.");
+        return EvaluateOneAsync(c, submission, GradingStrategies.PageEvidence, repetition, cancellationToken, input);
+    }
+
     private async Task<EvaluationAttempt> EvaluateOneAsync(BenchmarkCase c, PreparedCase submission,
-        string pipeline, int repetition, CancellationToken cancellationToken)
+        string pipeline, int repetition, CancellationToken cancellationToken, PageComparisonInput? pageInput = null)
     {
         var context = selector?.Select(c, submission);
         var trace = context?.Trace;
         EvaluationAttempt Failed(AttemptStatus status, string reason, double? elapsed = null, JsonElement? response = null) =>
             new(c.Id, c.WorkType, c.Reference.Kind, repetition, status, submission.Status, c.MaxScore,
                 c.Reference.Score, null, true, null, elapsed, null, reason, response,
-                CriterionComparisonBuilder.Build(c, [])) { Retrieval = trace };
+                CriterionComparisonBuilder.Build(c, []))
+            { Retrieval = trace, InputMode = pageInput?.Mode, PageCount = pageInput?.PageCount };
 
         if (context is not null && context.Text is null)
         {
             return Failed(AttemptStatus.ExtractionUnavailable, context.Trace.FallbackReason ?? "Evidence unavailable.");
         }
-        var documentText = context?.Text ?? submission.Text;
-        if (submission.Status == ExtractionStatus.Unreadable || string.IsNullOrWhiteSpace(submission.Text))
+        var nativePdf = pageInput?.Mode == PageInputContract.NativePdf;
+        var documentText = pageInput?.Text ?? context?.Text ?? submission.Text;
+        if (pageInput?.Failure is not null)
+            return Failed(AttemptStatus.ExtractionUnavailable, pageInput.Failure);
+        if (!nativePdf && (submission.Status == ExtractionStatus.Unreadable || string.IsNullOrWhiteSpace(documentText)))
         {
             return Failed(AttemptStatus.ExtractionUnavailable, "Submission has no usable extracted text.");
         }
@@ -127,7 +142,9 @@ public sealed class ExperimentRunner(
         var request = new EvaluateDocumentRequest
         {
             DocumentText = documentText, Question = c.Question, MaxScore = c.MaxScore, Pipeline = pipeline,
-            PartialExtraction = submission.Status == ExtractionStatus.Partial,
+            PartialExtraction = !nativePdf && submission.Status == ExtractionStatus.Partial,
+            PageCount = pageInput?.PageCount ?? 0,
+            PdfContent = pageInput?.Pdf ?? ByteString.Empty,
             Criteria = { c.Criteria.Select(criterion => new EvaluationCriterion
             {
                 Id = criterion.Id, Description = criterion.Description, MaxScore = criterion.MaxScore, Weight = criterion.Weight,
@@ -180,6 +197,16 @@ public sealed class ExperimentRunner(
         
         var requiresReview = response.RequiresTeacherReview;
         IReadOnlyList<string> uncertainZeroCriterionIds = [];
+        if (pageInput is not null)
+        {
+            if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response, documentText) ||
+                !response.RequiresTeacherReview || response.ModelCall?.TransportComparable != true ||
+                response.Criteria.SelectMany(row => row.Evidence).SelectMany(e => e.PageObservations)
+                    .Any(p => p.Page < 1 || p.Page > pageInput.PageCount || string.IsNullOrWhiteSpace(p.Observation)))
+                return Failed(AttemptStatus.InvalidResponse, "Invalid page-evidence response or model routing.", watch.Elapsed.TotalMilliseconds, raw);
+            if (!nativePdf && submission.Status == ExtractionStatus.Partial)
+                uncertainZeroCriterionIds = response.Criteria.Where(row => row.NormalizedScore == 0).Select(row => row.Id).ToArray();
+        }
         if (context is not null)
         {
             if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response, documentText))
@@ -206,6 +233,8 @@ public sealed class ExperimentRunner(
             CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore))))
         {
             Retrieval = trace,
+            InputMode = pageInput?.Mode,
+            PageCount = pageInput?.PageCount,
             UncertainZeroCriterionIds = uncertainZeroCriterionIds
         };
     }

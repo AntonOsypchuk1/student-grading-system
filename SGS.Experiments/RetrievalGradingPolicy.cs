@@ -70,7 +70,7 @@ internal static class RetrievalGradingPolicy
                     return false;
             }
         }
-        return evidence.NormalizedScore == 0 || evidence.Quotes.Count > 0;
+        return expectedSource == GradingStrategies.PageSource || evidence.NormalizedScore == 0 || evidence.Quotes.Count > 0;
     }
 
     private static bool IsNormalized(double score) => double.IsFinite(score) && score is >= 0 and <= 1;

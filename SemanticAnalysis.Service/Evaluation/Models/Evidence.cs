@@ -6,4 +6,8 @@ public sealed record Evidence(string CriterionId, string Source, double Normaliz
 {
     // Request-local fragment IDs; empty for quotation-based providers.
     public IReadOnlyList<string> EvidenceIds { get; init; } = [];
+    public IReadOnlyList<PageEvidenceObservation> PageObservations { get; init; } = [];
+    public IReadOnlyList<string> CitationIssues { get; init; } = [];
 }
+
+public sealed record PageEvidenceObservation(int Page, string Observation);

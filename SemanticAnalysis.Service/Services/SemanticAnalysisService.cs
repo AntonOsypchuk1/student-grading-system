@@ -14,7 +14,8 @@ namespace SemanticAnalysis.Service.Services;
 public sealed class SemanticAnalysisService(
     EvaluationDispatcher dispatcher,
     IStructuredPromptRunner prompts,
-    ILogger<SemanticAnalysisService> logger)
+    ILogger<SemanticAnalysisService> logger,
+    PageModelCall pageModelCall)
     : Protos.SemanticAnalysisService.SemanticAnalysisServiceBase
 {
     public override Task<EvaluateDocumentResponse> EvaluateDocument(EvaluateDocumentRequest request, ServerCallContext context)
@@ -36,7 +37,11 @@ public sealed class SemanticAnalysisService(
                 criteria,
                 request.HasMaxScore ? request.MaxScore : 100,
                 string.IsNullOrEmpty(request.Pipeline) ? "open-answer-v1" : request.Pipeline,
-                request.PartialExtraction);
+                request.PartialExtraction)
+            {
+                PdfContent = request.PdfContent.IsEmpty ? null : request.PdfContent.ToByteArray(),
+                PageCount = request.PageCount
+            };
             
             var result = await dispatcher.EvaluateAsync(input, context.CancellationToken);
             
@@ -49,6 +54,9 @@ public sealed class SemanticAnalysisService(
                 MethodVersion = result.MethodVersion
             };
             
+            if (pageModelCall.Value is not null)
+                response.ModelCall = pageModelCall.Value;
+
             if (result.Score.HasValue)
             {
                 response.Score = result.Score.Value;
@@ -64,7 +72,10 @@ public sealed class SemanticAnalysisService(
                     MissingRequiredConcepts = { e.MissingRequiredConcepts },
                     Explanation = e.Explanation,
                     HadRetry = e.HadRetry,
-                    EvidenceIds = { e.EvidenceIds }
+                    EvidenceIds = { e.EvidenceIds },
+                    PageObservations = { e.PageObservations.Select(p => new Protos.PageObservation
+                    { Page = p.Page, Observation = p.Observation }) },
+                    CitationIssues = { e.CitationIssues }
                 });
                 
                 return new HybridCriterionResult
