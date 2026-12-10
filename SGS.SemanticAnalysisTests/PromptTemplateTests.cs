@@ -9,6 +9,7 @@ public sealed class PromptTemplateTests
     [Theory]
     [InlineData("EvaluateRubric")]
     [InlineData("RepairRubricEvidence")]
+    [InlineData("EvaluateGroundedRubric")]
     [InlineData("GenerateSummary")]
     public async Task PackagedYamlRendersSerializedInputAndLanguage(string prompt)
     {

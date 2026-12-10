@@ -18,7 +18,7 @@ public static class ExperimentConfiguration
 
     public static bool IsSupportedCommand(string[] args) =>
         args is ["prepare"] or ["prepare", _, _, _]
-            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"];
+            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"] or ["compare-input"];
 
     public static ExperimentSettings Load(
         string[] args,
@@ -26,7 +26,7 @@ public static class ExperimentConfiguration
         IReadOnlyDictionary<string, string?>? environment = null)
     {
         if (!IsSupportedCommand(args))
-            throw new ArgumentException("Expected prepare, ablate, run or compare.");
+            throw new ArgumentException("Expected prepare, ablate, run, compare or compare-input.");
 
         var directory = FindConfigurationDirectory(applicationDirectory);
         var variables = environment ?? Environment.GetEnvironmentVariables()
@@ -45,6 +45,7 @@ public static class ExperimentConfiguration
 
         settings.DatasetPath = ResolvePath(settings.DatasetPath, directory);
         settings.PreparedPath = ResolvePath(settings.PreparedPath, directory);
+        settings.EmbeddingPath = ResolvePath(settings.EmbeddingPath, directory);
         settings.OutputDirectory = ResolvePath(settings.OutputDirectory, directory);
         settings.ComparisonSourceDirectory = ResolvePath(settings.ComparisonSourceDirectory, directory);
         settings.ComparisonOutputPath = ResolvePath(settings.ComparisonOutputPath, directory);
@@ -131,6 +132,8 @@ public static class ExperimentConfiguration
             return;
         }
 
+        if (command == "compare-input" && string.IsNullOrWhiteSpace(settings.DatasetPath))
+            throw new ArgumentException("Experiment:DatasetPath is required for the real PDF comparison.");
         if (string.IsNullOrWhiteSpace(settings.OutputDirectory))
         {
             throw new ArgumentException("Experiment:OutputDirectory is required.");

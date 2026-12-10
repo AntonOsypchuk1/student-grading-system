@@ -9,6 +9,10 @@ public static class GradingStrategies
     public const string LegacyHybrid = "open-answer-v1";
     public const string AgreementHybrid = "agreement-hybrid-v1";
     public const string CriterionWise = "llm-criterionwise-v1";
+    public const string EvidenceGrounded = "llm-evidence-grounded-v1";
+    public const string EvidenceGroundedSource = "llm-evidence-ids-v1";
+    public const string PageEvidence = "llm-page-evidence-v1";
+    public const string PageSource = "llm-page-observations-v1";
     public const string LlmSource = "llm-rubric-v1";
     public const string CriterionWiseSource = "llm-criterionwise-evidence-v1";
     public const string LexicalSource = "lexical-concepts-v1";
@@ -16,12 +20,14 @@ public static class GradingStrategies
     public static IReadOnlyList<string> ReplayMethods { get; } =
         Array.AsReadOnly([LlmOnly, LexicalOnly, FixedHybrid, LegacyHybrid, AgreementHybrid]);
     public static IReadOnlyList<string> All { get; } =
-        Array.AsReadOnly([.. ReplayMethods, CriterionWise]);
+        Array.AsReadOnly([.. ReplayMethods, CriterionWise, EvidenceGrounded, PageEvidence]);
 
     public static IReadOnlyList<string> RequiredSources(string method) => method switch
     {
         LlmOnly => [LlmSource],
         CriterionWise => [CriterionWiseSource],
+        EvidenceGrounded => [EvidenceGroundedSource],
+        PageEvidence => [PageSource],
         LexicalOnly => [LexicalSource],
         FixedHybrid or LegacyHybrid or AgreementHybrid => [LlmSource, LexicalSource],
         _ => throw new ArgumentException("Unsupported grading strategy.", nameof(method))
@@ -30,9 +36,9 @@ public static class GradingStrategies
     public static FusionResult Fuse(string method, double? llm, double? lexical)
     {
         var sources = RequiredSources(method);
-        Validate(llm, sources.Contains(LlmSource) || sources.Contains(CriterionWiseSource), nameof(llm));
+        Validate(llm, sources.Contains(LlmSource) || sources.Contains(CriterionWiseSource) || sources.Contains(EvidenceGroundedSource) || sources.Contains(PageSource), nameof(llm));
         Validate(lexical, sources.Contains(LexicalSource), nameof(lexical));
-        if (method is LlmOnly or CriterionWise) return new(llm!.Value, 1, 0);
+        if (method is LlmOnly or CriterionWise or EvidenceGrounded or PageEvidence) return new(llm!.Value, 1, 0);
         if (method == LexicalOnly) return new(lexical!.Value, 0, 0);
 
         var difference = Math.Abs(llm!.Value - lexical!.Value);
@@ -96,6 +102,12 @@ public static class GradingStrategies
             {
                 factors.Add("lexical_only_not_semantically_verified");
                 indicator = Math.Max(indicator, 0.4);
+                review = true;
+            }
+            if (method == PageEvidence)
+            {
+                factors.Add("page_observations_unverified");
+                indicator = Math.Max(indicator, 0.3);
                 review = true;
             }
             if (retry) indicator = Math.Max(indicator, 0.3);

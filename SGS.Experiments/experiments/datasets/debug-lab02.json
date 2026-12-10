@@ -1,0 +1,199 @@
+{
+  "id": "sgs-routeros-pilot",
+  "version": "2",
+  "cases": [
+    {
+      "id": "routeros-lab02-static",
+      "workType": "laboratory",
+      "question": "Оцінити виконання лабораторної роботи №2 «Статична маршрутизація в RouterOS». Варіант G=251, N=13: LAN1 193.251.13.0/25, LAN2 194.251.13.0/25, між роутерами 172.16.1.0/30, WAN 10.1.1.2/30, шлюз 10.1.1.1. Потрібні зв’язок між LAN та доступ до Інтернету. Оцінювати фактичні команди, налаштування та результати перевірок, а не заголовки завдань. Відокремлювати конфігурацію від доказу працездатності, не вигадувати нерозпізнані дані.",
+      "maxScore": 100,
+      "submissionFile": "submissions/lab2.pdf",
+      "criteria": [
+        {
+          "id": "task01-topology",
+          "description": "15 балів: 5 за два CHR-роутери, 5 за два LAN із клієнтами, 5 за коректний міжроутерний зв’язок та зовнішнє підключення. Еталонний рисунок з умови не підтверджує створення власної схеми.",
+          "maxScore": 15,
+          "weight": 15,
+          "concepts": [
+            {
+              "id": "routers",
+              "alternatives": [
+                "MikroTik",
+                "CHR",
+                "R1",
+                "R2"
+              ],
+              "required": false
+            },
+            {
+              "id": "uplink",
+              "alternatives": [
+                "NAT1",
+                "Cloud1"
+              ],
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "task02-reset",
+          "description": "10 балів: по 5 за скидання конфігурації без стандартної конфігурації на кожному з двох роутерів. Допускаються WinBox і еквівалентна команда CLI. Назва роутера без доказу скидання не достатня.",
+          "maxScore": 10,
+          "weight": 10,
+          "concepts": [
+            {
+              "id": "reset",
+              "alternatives": [
+                "no-defaults=yes",
+                "No Default Configuration",
+                "reset-configuration"
+              ],
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "task03-addressing",
+          "description": "25 балів: 10 за адресацію LAN1 і LAN2 з правильними префіксами, 10 за обидві адреси міжроутерного /30-з’єднання, 5 за WAN-адресу. Оцінювати відповідність інтерфейсам і остаточну конфігурацію. Відхилену команду не зараховувати як успішну; виправлена команда може бути зарахована.",
+          "maxScore": 25,
+          "weight": 25,
+          "concepts": [
+            {
+              "id": "lan",
+              "alternatives": [
+                "193.251.13.1/25",
+                "194.251.13.1/25"
+              ],
+              "required": false
+            },
+            {
+              "id": "transit",
+              "alternatives": [
+                "172.16.1.1/30",
+                "172.16.1.2/30"
+              ],
+              "required": false
+            },
+            {
+              "id": "wan",
+              "alternatives": [
+                "10.1.1.2/30"
+              ],
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "task04-static-routes",
+          "description": "30 балів: 10 за маршрути, що забезпечують прямий і зворотний шлях між LAN; 10 за маршрут до зовнішнього шлюзу та вихідний NAT або обґрунтований еквівалент; 10 за коректну конфігурацію адрес і шлюзів клієнтів. Коректний маршрут за замовчуванням може забезпечувати зворотний шлях. Наявність тексту команди не доводить успішного тестування.",
+          "maxScore": 30,
+          "weight": 30,
+          "concepts": [
+            {
+              "id": "route",
+              "alternatives": [
+                "ip route add",
+                "dst-address=194.251.13.0/25",
+                "gateway=172.16.1.1"
+              ],
+              "required": false
+            },
+            {
+              "id": "nat",
+              "alternatives": [
+                "masquerade",
+                "srcnat"
+              ],
+              "required": false
+            },
+            {
+              "id": "client",
+              "alternatives": [
+                "gateway 193.251.13.1",
+                "gateway 194.251.13.1"
+              ],
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "task05-connectivity",
+          "description": "20 балів: 5 за перевірку між роутерами або локальними шлюзами, 10 за успішні перевірки між клієнтами різних LAN, 5 за доказ доступу до зовнішнього вузла. Врахувати фактичні результати ping; команда без результату або лише конфігурація NAT не доводить доступу до Інтернету.",
+          "maxScore": 20,
+          "weight": 20,
+          "concepts": [
+            {
+              "id": "ping",
+              "alternatives": [
+                "packet-loss",
+                "bytes from",
+                "icmp_seq"
+              ],
+              "required": false
+            },
+            {
+              "id": "external",
+              "alternatives": [
+                "8.8.8.8",
+                "1.1.1.1"
+              ],
+              "required": false
+            }
+          ]
+        }
+      ],
+      "reference": {
+        "kind": "provisional",
+        "score": 100,
+        "note": "Попередня оцінка повноти виконання на основі оригінального PDF та рубрики v1; AI-assisted reviewer proposal, не оцінка викладача. Потребує підтвердження автором/незалежним рецензентом до запуску.",
+        "criteria": [
+          {
+            "criterionId": "task01-topology",
+            "score": 15,
+            "note": "5+5+5: власна схема GNS3 містить два CHR, два LAN з PC та NAT1.",
+            "pages": [
+              2
+            ]
+          },
+          {
+            "criterionId": "task02-reset",
+            "score": 10,
+            "note": "5+5: No Default Configuration у WinBox для першого, явна команда no-defaults=yes для другого; обидва консолі після скидання показано. Не незалежна перевірка факту.",
+            "pages": [
+              2,
+              3
+            ]
+          },
+          {
+            "criterionId": "task03-addressing",
+            "score": 25,
+            "note": "10+10+5: правильні /25 LAN, 172.16.1.1/30 і .2/30 та 10.1.1.2/30 на ether1; спроба ether0 відхилена, попередня ether1 успішна.",
+            "pages": [
+              4,
+              6
+            ]
+          },
+          {
+            "criterionId": "task04-static-routes",
+            "score": 30,
+            "note": "10+10+10: R1 маршрут до LAN2, R2 default через R1, WAN default і masquerade; PC1–PC3 мають відповідні адреси та шлюзи.",
+            "pages": [
+              4,
+              5,
+              7
+            ]
+          },
+          {
+            "criterionId": "task05-connectivity",
+            "score": 20,
+            "note": "5+10+5: міжроутерні ping, успішні між LAN у двох напрямках та відповіді 8.8.8.8; один початковий timeout не скасовує наступні відповіді.",
+            "pages": [
+              6,
+              7
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
