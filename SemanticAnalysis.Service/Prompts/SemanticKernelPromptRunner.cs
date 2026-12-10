@@ -23,7 +23,7 @@ public sealed class SemanticKernelPromptRunner(
 
     public async Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
-        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary"))
+        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary" or "EvaluateAtomicRubric"))
         {
             throw new ArgumentException("Unknown prompt.", nameof(prompt));
         }
@@ -40,7 +40,9 @@ public sealed class SemanticKernelPromptRunner(
             ["Language"] = kernels.Language is "ua" or "uk" ? "Ukrainian" : "English"
         };
         
-        for (var attempt = 0; attempt < 2; attempt++)
+        // Atomic evaluation is budgeted as a single application-level invocation.
+        var maxAttempts = prompt == "EvaluateAtomicRubric" ? 1 : 2;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -69,6 +71,10 @@ public sealed class SemanticKernelPromptRunner(
                 // Optional local debugging; output can include student evidence.
                 if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
                     logger.LogDebug("Model output: {ResponseId} {Content}", responseId, rawResponse);
+
+                if (prompt == "EvaluateAtomicRubric" &&
+                    string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
+                    throw new PromptOutputLimitException(prompt);
 
                 var value = JsonSerializer.Deserialize<T>(
                                 rawResponse ?? string.Empty,
@@ -100,7 +106,7 @@ public sealed class SemanticKernelPromptRunner(
                 if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
                     throw new PromptOutputLimitException(prompt);
 
-                if (attempt == 1)
+                if (attempt + 1 == maxAttempts)
                 {
                     throw;
                 }

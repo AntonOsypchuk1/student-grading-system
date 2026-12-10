@@ -3,6 +3,7 @@ using SemanticAnalysis.Service.Evaluation.Abstractions;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts;
 using SGS.Grading;
+using SemanticAnalysis.Service.Evaluation.Scoring;
 
 namespace SemanticAnalysis.Service.Evaluation;
 
@@ -21,6 +22,8 @@ public static class EvaluationModule
         services.AddScoped<IGradingEvidenceProvider, CriterionWiseLlmEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, GroundedRubricEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, PageRubricEvidenceProvider>();
+        services.AddScoped<AtomicEvidenceProvider>();
+        services.AddScoped<AtomicRubricScorer>();
         services.AddScoped<IGradeFusionStrategy, AdaptiveGradeFusion>();
         services.AddScoped<IRiskEstimator, HeuristicRiskEstimator>();
         foreach (var method in GradingStrategies.All)

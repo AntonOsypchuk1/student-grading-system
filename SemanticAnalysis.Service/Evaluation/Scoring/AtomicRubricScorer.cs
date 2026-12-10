@@ -4,6 +4,16 @@ namespace SemanticAnalysis.Service.Evaluation.Scoring;
 
 public sealed class AtomicRubricScorer
 {
+    public AtomicScoreResult Score(AtomicRubric rubric, AtomicEvidenceBatch batch)
+    {
+        ArgumentNullException.ThrowIfNull(rubric);
+        ArgumentNullException.ThrowIfNull(batch);
+        if (!string.Equals(rubric.Sha256, batch.RubricSha256, StringComparison.Ordinal))
+            throw new InvalidDataException("Evidence batch belongs to a different rubric version.");
+
+        return Score(rubric, batch.Judgments, batch.Fragments.Select(f => f.Id));
+    }
+
     public AtomicScoreResult Score(AtomicRubric rubric, IReadOnlyList<AtomicEvidence> judgments,
         IEnumerable<string> availableEvidenceIds)
     {
