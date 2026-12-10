@@ -90,6 +90,41 @@ public sealed class PromptRunnerTests
         Assert.Equal(2, handler.Calls);
     }
 
+    [Fact]
+    public async Task AtomicProviderUsesActualYamlAndConnectorInOneInvocation()
+    {
+        using var handler = new ModelHandler([AtomicOutput]);
+        var rubric = new AtomicRubric("a", "v1", 10,
+            [new AtomicRubricCriterion("c", 10, 1, [new AtomicRubricItem("a1", 10, "Reset router", "Actual reset result")])]);
+        var batch = await new AtomicEvidenceProvider(Runner(handler)).CollectAsync("Reset.", "Reset result.", rubric);
+        Assert.Equal(AtomicEvidenceState.Supported, Assert.Single(batch.Judgments).State);
+        Assert.Equal(1, handler.Calls);
+        Assert.Contains("Reset result.", handler.LastBody);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    [InlineData("""{"items":[{"id":"a1","state":"Supported","evidenceIds":["E0001"],"explanation":"proof","score":10}]}""")]
+    public async Task AtomicInvalidJsonOrExtraScoreFieldDoesNotRetry(string json)
+    {
+        using var handler = new ModelHandler([json, AtomicOutput]);
+        await Assert.ThrowsAsync<JsonException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "EvaluateAtomicRubric", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task AtomicLengthLimitRejectsEvenParseableOutput()
+    {
+        using var handler = new ModelHandler([AtomicOutput], "length");
+        await Assert.ThrowsAsync<PromptOutputLimitException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "EvaluateAtomicRubric", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    private const string AtomicOutput = """{"items":[{"id":"a1","state":"Supported","evidenceIds":["E0001"],"explanation":"Proof."}]}""";
+
     private const string ValidOutput = "{\"criteria\":[{\"id\":\"x\",\"score\":8,\"explanation\":\"Good explanation.\",\"quotes\":[\"Independent encoding.\"]}]}";
     private static SemanticKernelPromptRunner Runner(ModelHandler handler, bool useOpenRouter = false)
     {
