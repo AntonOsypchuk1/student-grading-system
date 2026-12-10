@@ -11,12 +11,16 @@ public static class EvaluationModule
     public static IServiceCollection AddEvaluation(this IServiceCollection services)
     {
         services.AddHttpClient("GradingModel", client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddHttpClient("PageGradingModel", client => client.Timeout = TimeSpan.FromSeconds(180))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<PageModelCall>();
         services.AddSingleton<ISemanticKernelFactory, SemanticKernelFactory>();
         services.AddScoped<IStructuredPromptRunner, SemanticKernelPromptRunner>();
         services.AddScoped<IGradingEvidenceProvider, LlmRubricEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, LexicalConceptEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, CriterionWiseLlmEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, GroundedRubricEvidenceProvider>();
+        services.AddScoped<IGradingEvidenceProvider, PageRubricEvidenceProvider>();
         services.AddScoped<IGradeFusionStrategy, AdaptiveGradeFusion>();
         services.AddScoped<IRiskEstimator, HeuristicRiskEstimator>();
         foreach (var method in GradingStrategies.All)

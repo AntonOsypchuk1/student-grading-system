@@ -1,4 +1,5 @@
 using SemanticAnalysis.Service.Evaluation.Models;
+using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Evaluation;
 
@@ -6,9 +7,22 @@ public static class EvaluationValidator
 {
     public static void Validate(EvaluationRequest request, bool requireConcepts = true)
     {
-        if (string.IsNullOrWhiteSpace(request.DocumentText) || string.IsNullOrWhiteSpace(request.Question))
+        var nativePdf = request.PdfContent is { Length: > 0 };
+        if (request.Pipeline == GradingStrategies.PageEvidence)
         {
-            throw new ArgumentException("Document text and question are required.");
+            if (request.PageCount <= 0 || nativePdf == !string.IsNullOrWhiteSpace(request.DocumentText))
+                throw new ArgumentException("Supply exactly one PDF or page-tagged text and a positive page count.");
+            if (nativePdf && (request.PdfContent!.Length > PageInputContract.MaxPdfBytes ||
+                !request.PdfContent.AsSpan().StartsWith("%PDF-"u8) || request.PartialExtraction))
+                throw new ArgumentException("Invalid native PDF input or extraction status.");
+        }
+        else if (nativePdf || request.PageCount != 0)
+        {
+            throw new ArgumentException("Page input is only supported by the page-evidence strategy.");
+        }
+        if ((!nativePdf && string.IsNullOrWhiteSpace(request.DocumentText)) || string.IsNullOrWhiteSpace(request.Question))
+        {
+            throw new ArgumentException("Document input and question are required.");
         }
         if (request.DocumentText.Length > 100_000 || request.Question.Length > 10_000)
         {

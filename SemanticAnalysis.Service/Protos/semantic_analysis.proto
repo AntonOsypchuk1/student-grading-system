@@ -106,6 +106,8 @@ message EvaluateDocumentRequest {
   optional double max_score = 4; // Defaults to 100 when omitted.
   string pipeline = 5; // Empty selects open-answer-v1.
   bool partial_extraction = 6; // Extraction was incomplete; informs review in newer strategies.
+  bytes pdf_content = 7; // Native PDF; mutually exclusive with document_text for page-evidence strategy.
+  int32 page_count = 8; // Physical PDF pages, supplied for both arms.
 }
 message EvaluationCriterion {
   string id = 1;
@@ -127,6 +129,7 @@ message EvaluateDocumentResponse {
   bool requires_teacher_review = 5;
   repeated string risk_factors = 6;
   string method_version = 7;
+  ModelCallDiagnostics model_call = 8; // Page-evidence strategy only, also present on provider failures.
 }
 message HybridCriterionResult {
   string id = 1;
@@ -143,4 +146,27 @@ message GradingEvidence {
   string explanation = 5;
   bool had_retry = 6;
   repeated string evidence_ids = 7; // Request-local IDs, paired with quotes in the same order.
+  repeated PageObservation page_observations = 8;
+  repeated string citation_issues = 9;
+}
+message PageObservation {
+  int32 page = 1;
+  string observation = 2;
+}
+message ModelCallDiagnostics {
+  string requested_model = 1;
+  string model = 2;
+  string provider = 3;
+  string response_id = 4;
+  string finish_reason = 5;
+  optional int32 prompt_tokens = 6;
+  optional int32 completion_tokens = 7;
+  optional int32 total_tokens = 8;
+  optional double cost_usd = 9;
+  double latency_ms = 10;
+  int32 http_status = 11;
+  int32 file_annotation_count = 12;
+  bool transport_comparable = 13;
+  string raw_output = 14; // Private experiment data, never a verified citation.
+  int32 requests = 15;
 }

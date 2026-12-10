@@ -109,6 +109,12 @@ public sealed class OpenAnswerEvaluationPipeline(
         var assessment = Name == GradingStrategies.LegacyHybrid
             ? risk.Estimate(criteria)
             : AssessRisk(criteria, request.PartialExtraction);
+        if (Name == GradingStrategies.PageEvidence &&
+            criteria.Any(c => c.Evidence.Any(e => e.CitationIssues.Count > 0)))
+        {
+            assessment = new RiskAssessment(Math.Max(assessment.Indicator, 0.4), true,
+                [.. assessment.Factors, "page_evidence_format_issue"]);
+        }
         return new EvaluationResult(score, request.MaxScore, criteria, assessment, Name);
     }
 
