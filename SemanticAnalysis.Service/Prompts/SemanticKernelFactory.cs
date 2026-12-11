@@ -4,12 +4,15 @@ using Microsoft.SemanticKernel.Connectors.OpenAI;
 using SemanticAnalysis.Service.Settings;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Prompts.Transport;
 
 namespace SemanticAnalysis.Service.Prompts;
 
 public sealed class SemanticKernelFactory(
     IOptions<SemanticKernelSettings> settings,
-    IHttpClientFactory httpClients) : ISemanticKernelFactory
+    IHttpClientFactory httpClients,
+    AtomicModelCalls? atomicCalls = null,
+    IHttpMessageHandlerFactory? handlers = null) : ISemanticKernelFactory
 {
     public string Language => settings.Value.Language;
 
@@ -19,7 +22,9 @@ public sealed class SemanticKernelFactory(
         var config = GetProviderSettings(root);
 
         var builder = Kernel.CreateBuilder();
-        var client = httpClients.CreateClient("GradingModel");
+        var client = atomicCalls?.Current is not null
+            ? CreateAtomicClient(atomicCalls)
+            : httpClients.CreateClient("GradingModel");
 
         switch (root.Provider)
         {
@@ -52,6 +57,15 @@ public sealed class SemanticKernelFactory(
                 ResponseFormat = config.RequireJsonObject ? "json_object" : null,
                 MaxTokens = config.MaxTokens
             });
+    }
+
+    private HttpClient CreateAtomicClient(AtomicModelCalls calls)
+    {
+        if (handlers is null) throw new InvalidOperationException("Atomic transport handler factory is unavailable.");
+        var client = new HttpClient(new AtomicOpenRouterHandler(handlers.CreateHandler("PageGradingModel"), calls))
+        { Timeout = TimeSpan.FromSeconds(180) };
+        calls.OwnClient(client);
+        return client;
     }
 
     private static ModelProviderSettings GetProviderSettings(SemanticKernelSettings settings)

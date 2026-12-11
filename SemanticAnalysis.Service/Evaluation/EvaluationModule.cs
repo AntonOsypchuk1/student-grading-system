@@ -6,6 +6,8 @@ using SGS.Grading;
 using SemanticAnalysis.Service.Evaluation.Scoring;
 using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Evaluation.Verification;
+using SemanticAnalysis.Service.Evaluation.Pipelines;
+using SemanticAnalysis.Service.Prompts.Transport;
 
 namespace SemanticAnalysis.Service.Evaluation;
 
@@ -17,7 +19,8 @@ public static class EvaluationModule
         services.AddHttpClient("PageGradingModel", client => client.Timeout = TimeSpan.FromSeconds(180))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<PageModelCall>();
-        services.AddSingleton<ISemanticKernelFactory, SemanticKernelFactory>();
+        services.AddScoped<AtomicModelCalls>();
+        services.AddScoped<ISemanticKernelFactory, SemanticKernelFactory>();
         services.AddScoped<IStructuredPromptRunner, SemanticKernelPromptRunner>();
         services.AddScoped<IGradingEvidenceProvider, LlmRubricEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, LexicalConceptEvidenceProvider>();
@@ -29,6 +32,7 @@ public static class EvaluationModule
         services.AddScoped<CreditRiskEstimator>();
         services.AddScoped<AdaptiveVerificationPolicy>();
         services.AddScoped<AtomicEvidenceVerifier>();
+        services.AddScoped<AdaptiveEvaluationPipeline>();
         services.AddScoped<IGradeFusionStrategy, AdaptiveGradeFusion>();
         services.AddScoped<IRiskEstimator, HeuristicRiskEstimator>();
         foreach (var method in GradingStrategies.All)

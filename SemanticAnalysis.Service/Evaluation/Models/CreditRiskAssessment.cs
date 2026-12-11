@@ -9,6 +9,9 @@ public sealed record AtomicItemRisk(
     IReadOnlyList<string> Factors)
 {
     public double Priority => EffectiveCredit * Uncertainty;
+    public double SemanticUncertainty { get; init; }
+    public double ExtractionUncertainty { get; init; }
+    public string? DistinctEvidenceGroup { get; init; }
 }
 
 // A scheduling/review indicator, not a calibrated probability of grading error.

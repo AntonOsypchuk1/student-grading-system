@@ -1,0 +1,607 @@
+[
+  {
+    "assignmentId": "routeros-lab01-console",
+    "version": "routeros-atomic-v2-draft",
+    "maxScore": 100,
+    "criteria": [
+      {
+        "id": "task01-hypervisor",
+        "maxScore": 10,
+        "weight": 10,
+        "items": [
+          {
+            "id": "task01-hypervisor-01",
+            "points": 5,
+            "requirement": "Встановлене середовище віртуалізації",
+            "evidenceRule": "Доказ інсталяції VMware Workstation Player або функціонально еквівалентного VirtualBox; помилка завантаження VMware не є доказом."
+          },
+          {
+            "id": "task01-hypervisor-02",
+            "points": 5,
+            "requirement": "Середовище може запускати ВМ",
+            "evidenceRule": "Доказ фактично запущеної ВМ або працездатності середовища; VirtualBox дозволений."
+          }
+        ]
+      },
+      {
+        "id": "task02-gns3-vm",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task02-gns3-vm-01",
+            "points": 5,
+            "requirement": "GNS3 VM імпортовано або встановлено",
+            "evidenceRule": "Доказ встановленого образу ВМ, не лише назва завдання."
+          },
+          {
+            "id": "task02-gns3-vm-02",
+            "points": 5,
+            "requirement": "GNS3 VM запущено",
+            "evidenceRule": "Показано стан запуску або працездатний сервер у ВМ."
+          },
+          {
+            "id": "task02-gns3-vm-03",
+            "points": 5,
+            "requirement": "GNS3 VM доступна в GNS3",
+            "evidenceRule": "Доказ доступності GNS3 VM/сервера з GNS3, не лише встановлення."
+          }
+        ]
+      },
+      {
+        "id": "task03-chr",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task03-chr-01",
+            "points": 5,
+            "requirement": "Імпортовано образ MikroTik CHR",
+            "evidenceRule": "Доказ імпорту або робочого образу CHR."
+          },
+          {
+            "id": "task03-chr-02",
+            "points": 5,
+            "requirement": "Налаштовано шаблон CHR або розміщено вузол",
+            "evidenceRule": "Доказ конфігурації шаблону або вузла в GNS3."
+          },
+          {
+            "id": "task03-chr-03",
+            "points": 5,
+            "requirement": "Вузол CHR запущено або доступний RouterOS",
+            "evidenceRule": "Доказ запуску вузла чи входу в RouterOS."
+          }
+        ]
+      },
+      {
+        "id": "task04-console",
+        "maxScore": 20,
+        "weight": 20,
+        "items": [
+          {
+            "id": "task04-console-01",
+            "points": 5,
+            "requirement": "Доступ до консолі RouterOS",
+            "evidenceRule": "Фактичний вхід або доступ до консолі."
+          },
+          {
+            "id": "task04-console-02",
+            "points": 10,
+            "requirement": "Коректні команди з результатами",
+            "evidenceRule": "Приклади довідки, меню, налаштувань або керування користувачами з фактичним результатом; перелік Linux-команд у висновку не зараховується."
+          },
+          {
+            "id": "task04-console-03",
+            "points": 5,
+            "requirement": "Результати узгоджені з виконаними командами",
+            "evidenceRule": "Зіставити наведені дії та результати; не припускати успішність відхилених команд."
+          }
+        ]
+      },
+      {
+        "id": "task05-winbox",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task05-winbox-01",
+            "points": 5,
+            "requirement": "Вузол RouterOS підключено до мережі хоста у GNS3",
+            "evidenceRule": "Власна конфігурація мережевого підключення."
+          },
+          {
+            "id": "task05-winbox-02",
+            "points": 5,
+            "requirement": "Роутер виявлено або доступний для керування",
+            "evidenceRule": "Доказ WinBox або іншого обґрунтованого способу керування."
+          },
+          {
+            "id": "task05-winbox-03",
+            "points": 5,
+            "requirement": "Сесію керування встановлено",
+            "evidenceRule": "Підтвердження відкритої сесії; схема сама по собі недостатня."
+          }
+        ]
+      },
+      {
+        "id": "task06-romon",
+        "maxScore": 10,
+        "weight": 10,
+        "items": [
+          {
+            "id": "task06-romon-01",
+            "points": 5,
+            "requirement": "RoMON налаштовано та увімкнено",
+            "evidenceRule": "Команда або фактичний стан увімкненого RoMON."
+          },
+          {
+            "id": "task06-romon-02",
+            "points": 5,
+            "requirement": "Виявлено віддалений RouterOS через RoMON або встановлено підключення",
+            "evidenceRule": "Доказ віддаленого виявлення або сесії; згадування RoMON недостатньо."
+          }
+        ]
+      },
+      {
+        "id": "task07-ip-address",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task07-ip-address-01",
+            "points": 5,
+            "requirement": "Визначено потрібний інтерфейс",
+            "evidenceRule": "Наведено фактичний список або стан потрібного інтерфейсу."
+          },
+          {
+            "id": "task07-ip-address-02",
+            "points": 5,
+            "requirement": "Коректно призначено IPv4-адресу та префікс",
+            "evidenceRule": "Доказ успішного налаштування конкретного інтерфейсу."
+          },
+          {
+            "id": "task07-ip-address-03",
+            "points": 5,
+            "requirement": "Призначену адресу підтверджено",
+            "evidenceRule": "Фактична адреса у виводі команди або таблиці відповідає призначенню; опис або сама команда не достатні."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "assignmentId": "routeros-lab02-static",
+    "version": "routeros-atomic-v2-draft",
+    "maxScore": 100,
+    "criteria": [
+      {
+        "id": "task01-topology",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task01-topology-01",
+            "points": 5,
+            "requirement": "Два CHR-роутери у власній схемі",
+            "evidenceRule": "Власна топологія, а не еталонний рисунок."
+          },
+          {
+            "id": "task01-topology-02",
+            "points": 5,
+            "requirement": "Два LAN із клієнтами",
+            "evidenceRule": "Клієнти в обох LAN у власній топології."
+          },
+          {
+            "id": "task01-topology-03",
+            "points": 5,
+            "requirement": "Міжроутерний зв’язок та зовнішнє підключення коректні",
+            "evidenceRule": "Власна схема з обома необхідними зв’язками."
+          }
+        ]
+      },
+      {
+        "id": "task02-reset",
+        "maxScore": 10,
+        "weight": 10,
+        "items": [
+          {
+            "id": "task02-reset-01",
+            "points": 5,
+            "requirement": "Скинуто конфігурацію першого з двох роутерів без стандартної конфігурації",
+            "evidenceRule": "Окремий доказ WinBox No Default Configuration або еквівалентної CLI-команди/результату; назва роутера недостатня.",
+            "distinctEvidenceGroup": "reset-two"
+          },
+          {
+            "id": "task02-reset-02",
+            "points": 5,
+            "requirement": "Скинуто конфігурацію другого, відмінного роутера без стандартної конфігурації",
+            "evidenceRule": "Окремий доказ для іншого роутера; не повторювати той самий випадок скидання.",
+            "distinctEvidenceGroup": "reset-two"
+          }
+        ]
+      },
+      {
+        "id": "task03-addressing",
+        "maxScore": 25,
+        "weight": 25,
+        "items": [
+          {
+            "id": "task03-addressing-01",
+            "points": 10,
+            "requirement": "Коректна адресація обох LAN",
+            "evidenceRule": "Фактичні LAN1 193.251.13.0/25 і LAN2 194.251.13.0/25 з відповідністю інтерфейсам; відхилені команди не підтверджують налаштування."
+          },
+          {
+            "id": "task03-addressing-02",
+            "points": 10,
+            "requirement": "Коректні обидві адреси міжроутерного /30-з’єднання",
+            "evidenceRule": "Успішно призначені адреси 172.16.1.1/30 і 172.16.1.2/30 на відповідних інтерфейсах."
+          },
+          {
+            "id": "task03-addressing-03",
+            "points": 5,
+            "requirement": "Коректна WAN-адреса",
+            "evidenceRule": "Успішне призначення 10.1.1.2/30 на WAN; виправлена команда дозволена, відхилена не є доказом."
+          }
+        ]
+      },
+      {
+        "id": "task04-static-routes",
+        "maxScore": 30,
+        "weight": 30,
+        "items": [
+          {
+            "id": "task04-static-routes-01",
+            "points": 10,
+            "requirement": "Прямий та зворотний маршрут між LAN",
+            "evidenceRule": "Доказ налаштувань, які забезпечують обидва напрямки; маршрут за замовчуванням може забезпечити зворотний шлях."
+          },
+          {
+            "id": "task04-static-routes-02",
+            "points": 10,
+            "requirement": "Зовнішній шлюз та вихідний NAT або обґрунтований еквівалент",
+            "evidenceRule": "Фактичний маршрут через 10.1.1.1 і NAT або обґрунтований еквівалент; конфігурація не доводить тест."
+          },
+          {
+            "id": "task04-static-routes-03",
+            "points": 10,
+            "requirement": "Коректні адреси і шлюзи клієнтів",
+            "evidenceRule": "Наведено коректні IP/префікси та шлюзи клієнтів для обох LAN."
+          }
+        ]
+      },
+      {
+        "id": "task05-connectivity",
+        "maxScore": 20,
+        "weight": 20,
+        "items": [
+          {
+            "id": "task05-connectivity-01",
+            "points": 5,
+            "requirement": "Перевірено зв’язок між роутерами або локальними шлюзами",
+            "evidenceRule": "Фактичний успішний результат ping відповідного вузла."
+          },
+          {
+            "id": "task05-connectivity-02",
+            "points": 10,
+            "requirement": "Успішні перевірки між клієнтами різних LAN",
+            "evidenceRule": "Фактичні результати з коректними адресами призначення."
+          },
+          {
+            "id": "task05-connectivity-03",
+            "points": 5,
+            "requirement": "Підтверджено доступ до зовнішнього вузла",
+            "evidenceRule": "Успішна перевірка саме зовнішнього вузла; локальний або між-LAN ping, команда без результату чи NAT не підтверджують Інтернет.",
+            "critical": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "assignmentId": "routeros-lab03-ospf",
+    "version": "routeros-atomic-v2-draft",
+    "maxScore": 100,
+    "criteria": [
+      {
+        "id": "task01-topology",
+        "maxScore": 10,
+        "weight": 10,
+        "items": [
+          {
+            "id": "task01-topology-01",
+            "points": 5,
+            "requirement": "Чотири CHR-роутери з потрібними з’єднаннями R1–R4",
+            "evidenceRule": "Власна топологія з необхідними міжроутерними зв’язками, не рисунок умови."
+          },
+          {
+            "id": "task01-topology-02",
+            "points": 5,
+            "requirement": "Клієнтські мережі та зовнішній сегмент",
+            "evidenceRule": "Власна схема з потрібними клієнтами і зовнішнім підключенням."
+          }
+        ]
+      },
+      {
+        "id": "task02-reset",
+        "maxScore": 10,
+        "weight": 10,
+        "items": [
+          {
+            "id": "task02-reset-01",
+            "points": 2.5,
+            "requirement": "Документовано скидання конфігурації 1-го окремого роутера",
+            "evidenceRule": "Окремий доказ скидання без стандартної конфігурації; якщо ідентичність невідома, один документований випадок може підтвердити лише перший слот без вигадування імені.",
+            "distinctEvidenceGroup": "reset-four"
+          },
+          {
+            "id": "task02-reset-02",
+            "points": 2.5,
+            "requirement": "Документовано скидання конфігурації 2-го окремого роутера",
+            "evidenceRule": "Доказ скидання без стандартної конфігурації ще одного відмінного роутера; загальне твердження, той самий приклад або його дублікат не підтверджують додаткові роутери.",
+            "distinctEvidenceGroup": "reset-four"
+          },
+          {
+            "id": "task02-reset-03",
+            "points": 2.5,
+            "requirement": "Документовано скидання конфігурації 3-го окремого роутера",
+            "evidenceRule": "Доказ скидання без стандартної конфігурації ще одного відмінного роутера; загальне твердження, той самий приклад або його дублікат не підтверджують додаткові роутери.",
+            "distinctEvidenceGroup": "reset-four"
+          },
+          {
+            "id": "task02-reset-04",
+            "points": 2.5,
+            "requirement": "Документовано скидання конфігурації 4-го окремого роутера",
+            "evidenceRule": "Доказ скидання без стандартної конфігурації ще одного відмінного роутера; загальне твердження, той самий приклад або його дублікат не підтверджують додаткові роутери.",
+            "distinctEvidenceGroup": "reset-four"
+          }
+        ]
+      },
+      {
+        "id": "task03-addressing",
+        "maxScore": 25,
+        "weight": 25,
+        "items": [
+          {
+            "id": "task03-addressing-01",
+            "points": 5,
+            "requirement": "Узгоджена адресація зовнішнього сегмента",
+            "evidenceRule": "Перевірити фактичну конфігурацію відносно Net_A 193.251.13.0/24 та зовнішнього підключення."
+          },
+          {
+            "id": "task03-addressing-02",
+            "points": 10,
+            "requirement": "Коректні три міжроутерні /30-лінки",
+            "evidenceRule": "Перевірити відповідність адрес, інтерфейсів та кінцевої конфігурації мереж 194.252.13.0/30, 194.253.13.0/30, 194.254.13.0/30."
+          },
+          {
+            "id": "task03-addressing-03",
+            "points": 10,
+            "requirement": "Дві неперекривні LAN з коректними адресами та шлюзами",
+            "evidenceRule": "Таблиця умови повторює Net_E/F; допускаються різні діючі неперекривні підмережі з обґрунтуванням. Не припускати конкретне виправлення як офіційну вимогу."
+          }
+        ]
+      },
+      {
+        "id": "task04-ospf",
+        "maxScore": 35,
+        "weight": 35,
+        "items": [
+          {
+            "id": "task04-ospf-01",
+            "points": 10,
+            "requirement": "OSPF instance/area та участь потрібних інтерфейсів",
+            "evidenceRule": "Фактичні параметри OSPF та участь потрібних інтерфейсів, не назва протоколу."
+          },
+          {
+            "id": "task04-ospf-02",
+            "points": 10,
+            "requirement": "Підтверджені Full-сусідства суміжних роутерів",
+            "evidenceRule": "Вивід стану сусідства Full для потрібних суміжних роутерів."
+          },
+          {
+            "id": "task04-ospf-03",
+            "points": 10,
+            "requirement": "Динамічно вивчені маршрути до віддалених LAN",
+            "evidenceRule": "Таблиці маршрутів з ознаками динамічного OSPF до віддалених LAN; статичні записи не підтверджують OSPF."
+          },
+          {
+            "id": "task04-ospf-04",
+            "points": 5,
+            "requirement": "Узгоджений шлях до зовнішньої мережі",
+            "evidenceRule": "Доказ маршруту до зовнішньої мережі та його узгодженості для потрібних сегментів; наявність одного default-маршруту не підтверджує весь шлях."
+          }
+        ]
+      },
+      {
+        "id": "task05-connectivity",
+        "maxScore": 20,
+        "weight": 20,
+        "items": [
+          {
+            "id": "task05-connectivity-01",
+            "points": 5,
+            "requirement": "Локальні перевірки виконано успішно",
+            "evidenceRule": "Фактичні результати локальних ping/перевірок шлюзів."
+          },
+          {
+            "id": "task05-connectivity-02",
+            "points": 10,
+            "requirement": "Успішні ping між різними LAN",
+            "evidenceRule": "Фактичні відповіді та адреси призначення у різних LAN."
+          },
+          {
+            "id": "task05-connectivity-03",
+            "points": 5,
+            "requirement": "Підтверджено доступ до зовнішнього вузла",
+            "evidenceRule": "Фактична успішна перевірка зовнішньої адреси; локальні/міжмережеві ping та маршрути не є доказом зовнішнього доступу.",
+            "critical": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "assignmentId": "routeros-lab04-firewall",
+    "version": "routeros-atomic-v2-draft",
+    "maxScore": 100,
+    "criteria": [
+      {
+        "id": "task01-topology",
+        "maxScore": 10,
+        "weight": 10,
+        "items": [
+          {
+            "id": "task01-topology-01",
+            "points": 5,
+            "requirement": "Чотири CHR-роутери з потрібними зв’язками",
+            "evidenceRule": "Власна топологія; повторне використання попередньої дозволено за наявності доказу."
+          },
+          {
+            "id": "task01-topology-02",
+            "points": 5,
+            "requirement": "Клієнтські мережі та зовнішнє підключення",
+            "evidenceRule": "Власна або підтверджена повторно використана схема."
+          }
+        ]
+      },
+      {
+        "id": "task02-addressing",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task02-addressing-01",
+            "points": 5,
+            "requirement": "Коректні три міжроутерні лінки",
+            "evidenceRule": "Перевірити відповідність адрес та інтерфейсів фінальної конфігурації."
+          },
+          {
+            "id": "task02-addressing-02",
+            "points": 5,
+            "requirement": "Неперекривні мережі клієнтів та шлюзи",
+            "evidenceRule": "Фактичні клієнтські налаштування; врахувати неоднозначність повтореної Net_E/F."
+          },
+          {
+            "id": "task02-addressing-03",
+            "points": 5,
+            "requirement": "Адресація узгоджена із зовнішнім сегментом",
+            "evidenceRule": "Фактичні адреси зовнішнього сегмента й узгодженість конфігурації."
+          }
+        ]
+      },
+      {
+        "id": "task03-ospf",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task03-ospf-01",
+            "points": 5,
+            "requirement": "OSPF сконфігуровано",
+            "evidenceRule": "Фактична конфігурація OSPF, не назва протоколу."
+          },
+          {
+            "id": "task03-ospf-02",
+            "points": 5,
+            "requirement": "Доведені Full-сусідства",
+            "evidenceRule": "Фактичний стан Full потрібних сусідств."
+          },
+          {
+            "id": "task03-ospf-03",
+            "points": 5,
+            "requirement": "Динамічно вивчені маршрути до віддалених підмереж",
+            "evidenceRule": "Доказ OSPF-маршрутів, не лише статичні маршрути."
+          }
+        ]
+      },
+      {
+        "id": "task04-connectivity",
+        "maxScore": 10,
+        "weight": 10,
+        "items": [
+          {
+            "id": "task04-connectivity-01",
+            "points": 3,
+            "requirement": "Виконано локальну перевірку",
+            "evidenceRule": "Фактичні успішні локальні результати."
+          },
+          {
+            "id": "task04-connectivity-02",
+            "points": 5,
+            "requirement": "Успішний міжмережевий ping до firewall",
+            "evidenceRule": "Відповіді між різними мережами до налаштування правил."
+          },
+          {
+            "id": "task04-connectivity-03",
+            "points": 2,
+            "requirement": "Підтверджено доступ до зовнішнього вузла",
+            "evidenceRule": "Успішна перевірка зовнішнього вузла; схема або маршрут недостатні.",
+            "critical": true
+          }
+        ]
+      },
+      {
+        "id": "task05-firewall-rules",
+        "maxScore": 35,
+        "weight": 35,
+        "items": [
+          {
+            "id": "task05-firewall-rules-01",
+            "points": 10,
+            "requirement": "Коректна логіка input",
+            "evidenceRule": "Доведений порядок та логіка дозволів established/related, потрібного керування, OSPF/ICMP і обмеження решти; коментар не доказ дії.",
+            "critical": true
+          },
+          {
+            "id": "task05-firewall-rules-02",
+            "points": 5,
+            "requirement": "Відповідні address-list",
+            "evidenceRule": "Фактичні записи списків адрес відповідають вимогам."
+          },
+          {
+            "id": "task05-firewall-rules-03",
+            "points": 10,
+            "requirement": "Коректна обробка established/related та invalid у forward",
+            "evidenceRule": "Перевірити фактичні правила та їх порядок для цих станів."
+          },
+          {
+            "id": "task05-firewall-rules-04",
+            "points": 10,
+            "requirement": "Обмежено новий forward-трафік з дієвим порядком правил",
+            "evidenceRule": "Перевірити порядок активних правил. Безумовний accept перед наступними drop робить їх недосяжними. Якщо фінальний порядок не встановлено, позначити невизначеність; коментар до правила не доказ поведінки.",
+            "critical": true,
+            "deterministicCheck": "routeros-forward-shadowing-v1"
+          }
+        ]
+      },
+      {
+        "id": "task06-firewall-test",
+        "maxScore": 15,
+        "weight": 15,
+        "items": [
+          {
+            "id": "task06-firewall-test-01",
+            "points": 5,
+            "requirement": "Визначено конкретне тестове правило",
+            "evidenceRule": "Доказ правила з напрямком, мережами та протоколом."
+          },
+          {
+            "id": "task06-firewall-test-02",
+            "points": 5,
+            "requirement": "Показано результати до та після застосування",
+            "evidenceRule": "Фактичні порівнювані результати перевірок; timeout без контексту недостатній."
+          },
+          {
+            "id": "task06-firewall-test-03",
+            "points": 5,
+            "requirement": "Контрольний дозволений або зворотний тест узгоджений із порядком правил",
+            "evidenceRule": "Показано контрольний тест і узгодженість з активним порядком правил; якщо заявлений ефект суперечить конфігурації, потрібна перевірка порядку, не робити причинного висновку.",
+            "critical": true,
+            "deterministicCheck": "routeros-forward-shadowing-v1"
+          }
+        ]
+      }
+    ]
+  }
+]

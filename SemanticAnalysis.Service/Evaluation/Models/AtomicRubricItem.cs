@@ -6,4 +6,5 @@ public sealed record AtomicRubricItem(
     string Requirement,
     string EvidenceRule,
     bool Critical = false,
-    string? DistinctEvidenceGroup = null);
+    string? DistinctEvidenceGroup = null,
+    string? DeterministicCheck = null);

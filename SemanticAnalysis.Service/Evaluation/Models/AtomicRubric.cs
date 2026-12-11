@@ -44,8 +44,9 @@ public sealed class AtomicRubric
                 if (item is null || string.IsNullOrWhiteSpace(item.Id) || !itemIds.Add(item.Id) ||
                     !IsPositive(item.Points) || string.IsNullOrWhiteSpace(item.Requirement) ||
                     string.IsNullOrWhiteSpace(item.EvidenceRule) ||
-                    (item.DistinctEvidenceGroup is not null && string.IsNullOrWhiteSpace(item.DistinctEvidenceGroup)))
-                    throw new ArgumentException("Scoring items require globally unique IDs, positive points and explicit requirements/evidence rules.");
+                    (item.DistinctEvidenceGroup is not null && string.IsNullOrWhiteSpace(item.DistinctEvidenceGroup)) ||
+                    (item.DeterministicCheck is not null && item.DeterministicCheck != "routeros-forward-shadowing-v1"))
+                    throw new ArgumentException("Scoring items require globally unique IDs, positive points, explicit requirements/evidence rules and a recognized optional deterministic check.");
             }
 
             var points = criterion.Items.Sum(item => item.Points);
@@ -62,7 +63,7 @@ public sealed class AtomicRubric
         // Fixed schema and property order; list order is deliberately significant.
         var canonical = new
         {
-            schema = "atomic-rubric-v1",
+            schema = "atomic-rubric-v2",
             assignmentId = AssignmentId,
             version = Version,
             maxScore = MaxScore,
@@ -78,7 +79,8 @@ public sealed class AtomicRubric
                     requirement = i.Requirement,
                     evidenceRule = i.EvidenceRule,
                     critical = i.Critical,
-                    distinctEvidenceGroup = i.DistinctEvidenceGroup
+                    distinctEvidenceGroup = i.DistinctEvidenceGroup,
+                    deterministicCheck = i.DeterministicCheck
                 })
             })
         };
