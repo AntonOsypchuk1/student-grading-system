@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Moq;
-using SGS.Application.Interfaces;
-using SGS.Application.Services.Document.Extraction;
+using SGS.DocumentProcessing.Interfaces;
+using SGS.DocumentProcessing.Services.Extraction;
 
 namespace SGS.ServicesTests.Documents;
 

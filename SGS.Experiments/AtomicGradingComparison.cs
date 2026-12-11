@@ -189,7 +189,7 @@ public static class AtomicGradingComparison
                 var response = await client.EvaluateAtomicDocumentAsync(new AtomicDocumentRequest
                 {
                     Question = i.Case.Question, DocumentText = i.Text.Text, Rubric = i.Rubric,
-                    PartialExtraction = i.Submission.Status == SGS.Application.Models.DocumentProcessing.ExtractionStatus.Partial,
+                    PartialExtraction = i.Submission.Status == SGS.DocumentProcessing.Models.ExtractionStatus.Partial,
                     Verify = true, CompactVerificationContext = settings.CompactVerificationContext, ExpectedModel = PageInputContract.Model, ExpectedProvider = PageInputContract.Provider,
                     ExpectedMaxTokens = PageInputContract.MaxTokens
                 }, headers: Headers(), deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: token);

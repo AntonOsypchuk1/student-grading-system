@@ -7,6 +7,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\SGS.DocumentProcessing\SGS.DocumentProcessing.csproj" />
         <ProjectReference Include="..\SGS.Domain\SGS.Domain.csproj"/>
         <ProjectReference Include="..\SGS.DbContext\SGS.DbContext.csproj" />
         <ProjectReference Include="..\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj" />
@@ -16,21 +17,10 @@
         <PackageReference Include="AutoMapper"/>
         <PackageReference Include="Azure.Storage.Blobs" />
         <PackageReference Include="BCrypt.Net-Next"/>
-        <PackageReference Include="itext7" />
-        <PackageReference Include="DocumentFormat.OpenXml" />
         <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
         <PackageReference Include="Microsoft.Extensions.Localization" />
-        <PackageReference Include="TesseractOCR" />
-        <PackageReference Include="OpenCvSharp4" />
-        <PackageReference Include="OpenCvSharp4.runtime.win.slim" />
-        <PackageReference Include="OpenCvSharp4.official.runtime.linux-x64.slim" />
     </ItemGroup>
 
-    <ItemGroup>
-        <None Update="tessdata/**/*.traineddata"
-              CopyToOutputDirectory="PreserveNewest"
-              CopyToPublishDirectory="PreserveNewest" />
-    </ItemGroup>
 
     <ItemGroup>
       <EmbeddedResource Update="Resources\EvaluationFormatter.en.resx">

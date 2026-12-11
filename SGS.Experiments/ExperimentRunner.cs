@@ -4,7 +4,7 @@ using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
 using SemanticAnalysis.Service.Protos;
-using SGS.Application.Models.DocumentProcessing;
+using SGS.DocumentProcessing.Models;
 using SGS.Grading;
 
 namespace SGS.Experiments;

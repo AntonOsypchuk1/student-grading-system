@@ -2,9 +2,9 @@ using System.Text.Json;
 using Grpc.Core;
 using Moq;
 using SemanticAnalysis.Service.Protos;
-using SGS.Application.Interfaces;
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Interfaces;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Processing;
 using SGS.Experiments;
 
 namespace SGS.ServicesTests.Documents;

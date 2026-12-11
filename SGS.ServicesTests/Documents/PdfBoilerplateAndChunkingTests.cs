@@ -3,9 +3,9 @@ using iText.Kernel.Font;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas;
 using Microsoft.Extensions.Logging.Abstractions;
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Extraction;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Extraction;
+using SGS.DocumentProcessing.Services.Processing;
 
 namespace SGS.ServicesTests.Documents;
 
