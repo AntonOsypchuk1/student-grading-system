@@ -24,6 +24,11 @@ public sealed class AtomicGrpcIntegrationTests
         Assert.Equal(2, handler.Bodies.Count);
         Assert.True(response.Initial.HasCandidateScore);
         Assert.Equal(100, response.Initial.CandidateScore, 8);
+        var criterionRisk = Assert.Single(response.Initial.Criteria).Risk;
+        Assert.NotNull(criterionRisk);
+        Assert.Equal(response.Initial.RiskIndicator, criterionRisk.Indicator, 8);
+        Assert.Equal(response.Initial.RiskIndicator, criterionRisk.Contribution, 8);
+        Assert.Equal(100, criterionRisk.EffectiveCredit, 8);
         Assert.Equal(50, response.Verified.CandidateScore, 8);
         Assert.Equal(50, response.Verified.UnresolvedCredit, 8);
         Assert.True(response.Initial.RequiresTeacherReview);

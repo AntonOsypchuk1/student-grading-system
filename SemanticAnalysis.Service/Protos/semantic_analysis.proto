@@ -244,6 +244,16 @@ message AtomicCriterionResult {
   double confirmed_points = 3;
   double unresolved_points = 4;
   repeated AtomicItemResult items = 5;
+  AtomicCriterionRisk risk = 6; // Absent in historical responses; not a probability.
+}
+message AtomicCriterionRisk {
+  double indicator = 1;
+  double contribution = 2;
+  double effective_credit = 3;
+  double unresolved_credit = 4;
+  double maximum_item_uncertainty = 5;
+  bool has_critical_conflict = 6;
+  repeated string factors = 7;
 }
 message AtomicItemResult {
   AtomicItemJudgment judgment = 1;

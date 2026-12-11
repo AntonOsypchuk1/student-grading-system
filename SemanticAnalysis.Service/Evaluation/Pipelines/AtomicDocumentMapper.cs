@@ -75,9 +75,11 @@ internal static class AtomicDocumentMapper
         result.UnresolvedCredit = score.UnresolvedCredit;
         result.ConditionalUpperScore = score.ConditionalUpperScore;
         var risks = risk.Items.ToDictionary(i => i.ItemId, StringComparer.Ordinal);
+        var criterionRisks = risk.Criteria.ToDictionary(c => c.CriterionId, StringComparer.Ordinal);
         result.Criteria.AddRange(score.Criteria.Select(c => new AtomicCriterionResult
         {
             Id = c.CriterionId, MaxScore = c.MaxScore, ConfirmedPoints = c.ConfirmedPoints, UnresolvedPoints = c.UnresolvedPoints,
+            Risk = MapRisk(criterionRisks[c.CriterionId]),
             Items = { c.Items.Select(i => new AtomicItemResult
             {
                 Judgment = Judgment(i.Judgment), EffectiveState = i.State.ToString(), EffectiveCredit = i.EffectiveCredit,
@@ -89,6 +91,17 @@ internal static class AtomicDocumentMapper
         }));
         return result;
     }
+
+    private static AtomicCriterionRisk MapRisk(CriterionRiskAssessment risk) => new()
+    {
+        Indicator = risk.Indicator,
+        Contribution = risk.Contribution,
+        EffectiveCredit = risk.EffectiveCredit,
+        UnresolvedCredit = risk.UnresolvedCredit,
+        MaximumItemUncertainty = risk.MaximumItemUncertainty,
+        HasCriticalConflict = risk.HasCriticalConflict,
+        Factors = { risk.Factors }
+    };
 
     private static AtomicItemJudgment Judgment(AtomicEvidence e)
     {

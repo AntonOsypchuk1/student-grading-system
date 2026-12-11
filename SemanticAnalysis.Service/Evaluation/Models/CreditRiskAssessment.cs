@@ -14,8 +14,21 @@ public sealed record AtomicItemRisk(
     public string? DistinctEvidenceGroup { get; init; }
 }
 
+// Indicator is local to this criterion; Contribution is on the document risk scale.
+// EffectiveCredit and UnresolvedCredit are measured in document-grade points.
+public sealed record CriterionRiskAssessment(
+    string CriterionId,
+    double Indicator,
+    double Contribution,
+    double EffectiveCredit,
+    double UnresolvedCredit,
+    double MaximumItemUncertainty,
+    bool HasCriticalConflict,
+    IReadOnlyList<string> Factors);
+
 // A scheduling/review indicator, not a calibrated probability of grading error.
 public sealed record CreditRiskAssessment(double Indicator, IReadOnlyList<AtomicItemRisk> Items)
 {
+    public IReadOnlyList<CriterionRiskAssessment> Criteria { get; init; } = [];
     public bool RequiresReview => true;
 }

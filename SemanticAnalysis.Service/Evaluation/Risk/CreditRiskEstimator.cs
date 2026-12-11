@@ -15,7 +15,28 @@ public sealed class CreditRiskEstimator
         // EffectiveCredit already includes the criterion weight and submission scale.
         // Dividing each contribution first avoids overflow for large valid scales.
         var risk = items.Sum(i => (i.EffectiveCredit / score.MaxScore) * i.Uncertainty);
-        return new CreditRiskAssessment(Math.Clamp(risk, 0, 1), Array.AsReadOnly(items));
+        var byId = items.ToDictionary(i => i.ItemId, StringComparer.Ordinal);
+        var criteria = score.Criteria.Select(c => AssessCriterion(c, byId, score.MaxScore)).ToArray();
+        return new CreditRiskAssessment(Math.Clamp(risk, 0, 1), Array.AsReadOnly(items))
+        {
+            Criteria = Array.AsReadOnly(criteria)
+        };
+    }
+
+    private static CriterionRiskAssessment AssessCriterion(AtomicCriterionScore criterion,
+        IReadOnlyDictionary<string, AtomicItemRisk> byId, double documentMaxScore)
+    {
+        var items = criterion.Items.Select(i => byId[i.Item.Id]).ToArray();
+        // Local normalization uses rubric points; criterion weight cancels out.
+        // Keep it distinct from contribution to the document-wide indicator.
+        var local = criterion.Items.Sum(i => (i.Item.Points / criterion.MaxScore) * byId[i.Item.Id].Uncertainty);
+        return new CriterionRiskAssessment(criterion.CriterionId, Math.Clamp(local, 0, 1),
+            items.Sum(i => (i.EffectiveCredit / documentMaxScore) * i.Uncertainty),
+            items.Sum(i => i.EffectiveCredit),
+            items.Where(i => i.State == AtomicEvidenceState.InsufficientEvidence).Sum(i => i.EffectiveCredit),
+            items.Max(i => i.Uncertainty),
+            items.Any(i => i.Critical && i.Uncertainty == 1),
+            Array.AsReadOnly(items.SelectMany(i => i.Factors).Distinct(StringComparer.Ordinal).ToArray()));
     }
 
     private static AtomicItemRisk AssessItem(AtomicItemScore item, bool partialExtraction, bool agreed)
