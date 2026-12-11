@@ -60,21 +60,32 @@ public static class DatasetPreparer
                 }
             }
             if (reference.Kind == ReferenceKind.Provisional && reference.Criteria is null)
+            {
                 throw new InvalidDataException($"Case {c.Id}: provisional reference requires task scores.");
+            }
+
             if (reference.Criteria is { } labels)
             {
                 if (reference.Kind == ReferenceKind.Unlabeled || labels.Count != c.Criteria.Count ||
                     labels.Any(l => l is null) || !labels.Select(l => l.CriterionId).ToHashSet(StringComparer.Ordinal)
                         .SetEquals(c.Criteria.Select(x => x.Id)))
+                {
                     throw new InvalidDataException($"Case {c.Id}: reference task IDs must exactly match the rubric.");
+                }
+
                 var rubric = c.Criteria.ToDictionary(x => x.Id, StringComparer.Ordinal);
                 if (labels.Any(l => !double.IsFinite(l.Score) || l.Score < 0 || l.Score > rubric[l.CriterionId].MaxScore ||
                     string.IsNullOrWhiteSpace(l.Note) || l.Pages is not { Count: > 0 } || l.Pages.Any(p => p < 1)))
+                {
                     throw new InvalidDataException($"Case {c.Id}: invalid reference task score, note or page.");
-                var total = labels.Sum(l => l.Score / rubric[l.CriterionId].MaxScore * rubric[l.CriterionId].Weight)
+                }
+
+                double total = labels.Sum(l => l.Score / rubric[l.CriterionId].MaxScore * rubric[l.CriterionId].Weight)
                     / c.Criteria.Sum(x => x.Weight) * c.MaxScore;
                 if (Math.Abs(total - reference.Score!.Value) > 1e-8 * c.MaxScore)
+                {
                     throw new InvalidDataException($"Case {c.Id}: reference total disagrees with weighted task scores.");
+                }
             }
         }
     }
@@ -92,12 +103,12 @@ public static class DatasetPreparer
         
         chunking ??= new ChunkingOptions();
         chunking.Validate();
-        var manifest = await File.ReadAllBytesAsync(manifestPath, cancellationToken);
+        byte[] manifest = await File.ReadAllBytesAsync(manifestPath, cancellationToken);
         var dataset = JsonSerializer.Deserialize<BenchmarkDataset>(manifest, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Dataset is empty.");
         
         Validate(dataset);
-        var directory = Path.GetDirectoryName(Path.GetFullPath(manifestPath))!;
+        string directory = Path.GetDirectoryName(Path.GetFullPath(manifestPath))!;
         var submissions = new List<PreparedCase>();
         foreach (var c in dataset.Cases)
         {
@@ -108,7 +119,7 @@ public static class DatasetPreparer
                 continue;
             }
             
-            var path = Path.GetFullPath(c.SubmissionFile!, directory);
+            string path = Path.GetFullPath(c.SubmissionFile!, directory);
             if (new FileInfo(path).Length > 32 * 1024 * 1024)
             {
                 throw new InvalidDataException($"Case {c.Id}: source exceeds 32 MiB.");

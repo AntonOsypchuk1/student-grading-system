@@ -23,7 +23,10 @@ public sealed class AdaptiveEvaluationPipeline(AtomicEvidenceProvider provider, 
         if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000 ||
             string.IsNullOrWhiteSpace(documentText) || documentText.Length > 100_000 ||
             rubric.Criteria.Count > 50 || rubric.Criteria.Sum(c => c.Items.Count) > 100)
+        {
             throw new ArgumentException("Invalid atomic evaluation input or size.");
+        }
+
         token.ThrowIfCancellationRequested();
         AtomicEvidenceBatch? batch = null;
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -38,13 +41,17 @@ public sealed class AdaptiveEvaluationPipeline(AtomicEvidenceProvider provider, 
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            var failure = Failure(ex);
+            string failure = Failure(ex);
             logger.LogWarning("Initial atomic grading failed: {Reason} ({Type})", failure, ex.GetType().Name);
             return new(batch, null, null, null, failure, watch.Elapsed.TotalMilliseconds, 0);
         }
-        var elapsed = watch.Elapsed.TotalMilliseconds;
+        double elapsed = watch.Elapsed.TotalMilliseconds;
         token.ThrowIfCancellationRequested();
-        if (!verify) return new(batch, initial, initialRisk, null, null, elapsed, 0);
+        if (!verify)
+        {
+            return new(batch, initial, initialRisk, null, null, elapsed, 0);
+        }
+
         watch.Restart();
         try
         {
@@ -55,7 +62,7 @@ public sealed class AdaptiveEvaluationPipeline(AtomicEvidenceProvider provider, 
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Preserve the valid E1 candidate; E2 must abstain if its pipeline cannot finish.
-            var failure = Failure(ex);
+            string failure = Failure(ex);
             logger.LogWarning("Adaptive pipeline failed: {Reason} ({Type})", failure, ex.GetType().Name);
             return new(batch, initial, initialRisk, null, failure, elapsed, watch.Elapsed.TotalMilliseconds);
         }

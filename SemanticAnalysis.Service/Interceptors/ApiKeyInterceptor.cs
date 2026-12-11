@@ -12,8 +12,8 @@ public class ApiKeyInterceptor(IConfiguration configuration, ILogger<ApiKeyInter
         ServerCallContext context,
         UnaryServerMethod<TRequest, TResponse> continuation)
     {
-        var apiKey = context.RequestHeaders.GetValue(ApiKeyHeaderName);
-        var validKey = configuration["Auth:ApiKey"];
+        string? apiKey = context.RequestHeaders.GetValue(ApiKeyHeaderName);
+        string? validKey = configuration["Auth:ApiKey"];
 
         if (string.IsNullOrEmpty(apiKey) || apiKey != validKey)
         {

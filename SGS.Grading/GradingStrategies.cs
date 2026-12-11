@@ -38,11 +38,18 @@ public static class GradingStrategies
         var sources = RequiredSources(method);
         Validate(llm, sources.Contains(LlmSource) || sources.Contains(CriterionWiseSource) || sources.Contains(EvidenceGroundedSource) || sources.Contains(PageSource), nameof(llm));
         Validate(lexical, sources.Contains(LexicalSource), nameof(lexical));
-        if (method is LlmOnly or CriterionWise or EvidenceGrounded or PageEvidence) return new(llm!.Value, 1, 0);
-        if (method == LexicalOnly) return new(lexical!.Value, 0, 0);
+        if (method is LlmOnly or CriterionWise or EvidenceGrounded or PageEvidence)
+        {
+            return new(llm!.Value, 1, 0);
+        }
 
-        var difference = Math.Abs(llm!.Value - lexical!.Value);
-        var weight = method switch
+        if (method == LexicalOnly)
+        {
+            return new(lexical!.Value, 0, 0);
+        }
+
+        double difference = Math.Abs(llm!.Value - lexical!.Value);
+        double weight = method switch
         {
             FixedHybrid => 0.8,
             LegacyHybrid => 0.8 - 0.3 * difference,
@@ -63,10 +70,10 @@ public static class GradingStrategies
             throw new ArgumentException("Criteria are required.");
         }
         
-        var disagreement = criteria.Average(c => c.Disagreement);
-        var missing = criteria.Any(c => c.MissingRequiredConcept);
-        var retry = criteria.Any(c => c.HadRetry);
-        var severe = criteria.Any(c => c.Disagreement >= 0.5);
+        double disagreement = criteria.Average(c => c.Disagreement);
+        bool missing = criteria.Any(c => c.MissingRequiredConcept);
+        bool retry = criteria.Any(c => c.HadRetry);
+        bool severe = criteria.Any(c => c.Disagreement >= 0.5);
         var factors = new List<string>();
         
         if (disagreement > 0.25)
@@ -82,8 +89,8 @@ public static class GradingStrategies
             factors.Add("prompt_retry");
         }
         
-        var indicator = Math.Clamp(0.6 * disagreement + (missing ? 0.4 : 0), 0, 1);
-        var review = missing || retry || indicator >= 0.3 || severe;
+        double indicator = Math.Clamp(0.6 * disagreement + (missing ? 0.4 : 0), 0, 1);
+        bool review = missing || retry || indicator >= 0.3 || severe;
         if (severe && !factors.Contains("signal_disagreement"))
         {
             factors.Add("signal_disagreement");
@@ -110,7 +117,11 @@ public static class GradingStrategies
                 indicator = Math.Max(indicator, 0.3);
                 review = true;
             }
-            if (retry) indicator = Math.Max(indicator, 0.3);
+            if (retry)
+            {
+                indicator = Math.Max(indicator, 0.3);
+            }
+
             if (method == AgreementHybrid && criteria.Any(c => c.Disagreement >= 0.25))
             {
                 factors.Add("agreement_gate");

@@ -76,8 +76,8 @@ public sealed class StrategyComparisonTests
         var dir = Directory.CreateTempSubdirectory("sgs-comparison-");
         try
         {
-            var path = Path.Combine(dir.FullName, "prepared.json");
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(Prepared(), BenchmarkJson.Options);
+            string path = Path.Combine(dir.FullName, "prepared.json");
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(Prepared(), BenchmarkJson.Options);
             await File.WriteAllBytesAsync(path, bytes);
             var run = new { id = "comparison", version = "1", preparedSha256 = DatasetPreparer.Sha256(bytes),
                 pipeline = GradingStrategies.LegacyHybrid, modelLabel = "model", repetitions = 1 };

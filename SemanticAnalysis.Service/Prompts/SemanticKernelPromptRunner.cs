@@ -31,16 +31,19 @@ public sealed class SemanticKernelPromptRunner(
             throw new ArgumentException("Unknown prompt.", nameof(prompt));
         }
         
-        var isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact";
+        bool isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact";
         using var invocation = isAtomic ? atomicCalls?.Begin(prompt) : null;
         var runtime = kernels.Create();
-        var yamlPath = Path.Combine(environment.ContentRootPath, "Prompts", prompt + ".prompt.yaml");
-        var yamlBytes = await File.ReadAllBytesAsync(yamlPath, cancellationToken);
+        string yamlPath = Path.Combine(environment.ContentRootPath, "Prompts", prompt + ".prompt.yaml");
+        byte[] yamlBytes = await File.ReadAllBytesAsync(yamlPath, cancellationToken);
         // Match the BOM handling of File.ReadAllTextAsync for the existing YAML files.
         using var yamlReader = new StreamReader(new MemoryStream(yamlBytes), detectEncodingFromByteOrderMarks: true);
-        var yaml = await yamlReader.ReadToEndAsync(cancellationToken);
+        string yaml = await yamlReader.ReadToEndAsync(cancellationToken);
         if (invocation is not null && atomicCalls?.Current is { } call)
+        {
             call.PromptSha256 = Convert.ToHexString(SHA256.HashData(yamlBytes)).ToLowerInvariant();
+        }
+
         var function = runtime.Kernel.CreateFunctionFromPromptYaml(yaml, new HandlebarsPromptTemplateFactory());
         
         var arguments = new KernelArguments(runtime.ExecutionSettings)
@@ -50,8 +53,8 @@ public sealed class SemanticKernelPromptRunner(
         };
         
         // Atomic evaluation is budgeted as a single application-level invocation.
-        var maxAttempts = isAtomic ? 1 : 2;
-        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        int maxAttempts = isAtomic ? 1 : 2;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -79,11 +82,15 @@ public sealed class SemanticKernelPromptRunner(
 
                 // Optional local debugging; output can include student evidence.
                 if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
+                {
                     logger.LogDebug("Model output: {ResponseId} {Content}", responseId, rawResponse);
+                }
 
                 if (isAtomic &&
                     string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
+                {
                     throw new PromptOutputLimitException(prompt);
+                }
 
                 var value = JsonSerializer.Deserialize<T>(
                                 rawResponse ?? string.Empty,
@@ -113,7 +120,9 @@ public sealed class SemanticKernelPromptRunner(
 
                 // Repeating the same request does not resolve an exhausted output budget.
                 if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
+                {
                     throw new PromptOutputLimitException(prompt);
+                }
 
                 if (attempt + 1 == maxAttempts)
                 {

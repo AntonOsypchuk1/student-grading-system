@@ -43,7 +43,11 @@ public static class CriterionComparisonBuilder
 {
     public static IReadOnlyList<CriterionComparison>? Build(BenchmarkCase c, IEnumerable<(string Id, double Score)> results)
     {
-        if (c.Reference.Criteria is null) return null;
+        if (c.Reference.Criteria is null)
+        {
+            return null;
+        }
+
         var scores = results.ToLookup(r => r.Id, StringComparer.Ordinal);
         var rubric = c.Criteria.ToDictionary(x => x.Id, StringComparer.Ordinal);
         return c.Reference.Criteria.Select(label =>
@@ -75,8 +79,10 @@ public sealed class ExperimentRunner(
             RetrievalGradingPolicy.ValidatePipeline(pipeline);
         }
         if (delayBetweenRequestsMs is < 0 or > 60000)
+        {
             throw new ArgumentOutOfRangeException(nameof(delayBetweenRequestsMs));
-        
+        }
+
         if (prepared.Submissions.Count != prepared.Dataset.Cases.Count ||
             prepared.Submissions.Select(s => s.CaseId).Distinct(StringComparer.Ordinal).Count() != prepared.Submissions.Count ||
             !prepared.Dataset.Cases.Select(c => c.Id).ToHashSet(StringComparer.Ordinal)
@@ -86,7 +92,7 @@ public sealed class ExperimentRunner(
         }
         
         var submissions = prepared.Submissions.ToDictionary(s => s.CaseId, StringComparer.Ordinal);
-        var firstAttempt = true;
+        bool firstAttempt = true;
         
         // Interleave cases by repetition instead of running all repetitions per case consecutively.
         for (int repetition = 1; repetition <= repetitions; repetition++)
@@ -95,7 +101,10 @@ public sealed class ExperimentRunner(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!firstAttempt && delayBetweenRequestsMs > 0)
+                {
                     await Task.Delay(delayBetweenRequestsMs, cancellationToken);
+                }
+
                 firstAttempt = false;
                 yield return await EvaluateOneAsync(c, submissions[c.Id], pipeline, repetition, cancellationToken);
             }
@@ -106,7 +115,10 @@ public sealed class ExperimentRunner(
         PageComparisonInput input, int repetition, CancellationToken cancellationToken = default)
     {
         if (selector is not null)
+        {
             throw new InvalidOperationException("The full-input comparison must not use retrieval.");
+        }
+
         return EvaluateOneAsync(c, submission, GradingStrategies.PageEvidence, repetition, cancellationToken, input);
     }
 
@@ -125,10 +137,13 @@ public sealed class ExperimentRunner(
         {
             return Failed(AttemptStatus.ExtractionUnavailable, context.Trace.FallbackReason ?? "Evidence unavailable.");
         }
-        var nativePdf = pageInput?.Mode == PageInputContract.NativePdf;
-        var documentText = pageInput?.Text ?? context?.Text ?? submission.Text;
+        bool nativePdf = pageInput?.Mode == PageInputContract.NativePdf;
+        string documentText = pageInput?.Text ?? context?.Text ?? submission.Text;
         if (pageInput?.Failure is not null)
+        {
             return Failed(AttemptStatus.ExtractionUnavailable, pageInput.Failure);
+        }
+
         if (!nativePdf && (submission.Status == ExtractionStatus.Unreadable || string.IsNullOrWhiteSpace(documentText)))
         {
             return Failed(AttemptStatus.ExtractionUnavailable, "Submission has no usable extracted text.");
@@ -195,7 +210,7 @@ public sealed class ExperimentRunner(
                 watch.Elapsed.TotalMilliseconds, raw);
         }
         
-        var requiresReview = response.RequiresTeacherReview;
+        bool requiresReview = response.RequiresTeacherReview;
         IReadOnlyList<string> uncertainZeroCriterionIds = [];
         if (pageInput is not null)
         {
@@ -203,9 +218,14 @@ public sealed class ExperimentRunner(
                 !response.RequiresTeacherReview || response.ModelCall?.TransportComparable != true ||
                 response.Criteria.SelectMany(row => row.Evidence).SelectMany(e => e.PageObservations)
                     .Any(p => p.Page < 1 || p.Page > pageInput.PageCount || string.IsNullOrWhiteSpace(p.Observation)))
+            {
                 return Failed(AttemptStatus.InvalidResponse, "Invalid page-evidence response or model routing.", watch.Elapsed.TotalMilliseconds, raw);
+            }
+
             if (!nativePdf && submission.Status == ExtractionStatus.Partial)
+            {
                 uncertainZeroCriterionIds = response.Criteria.Where(row => row.NormalizedScore == 0).Select(row => row.Id).ToArray();
+            }
         }
         if (context is not null)
         {
@@ -216,7 +236,7 @@ public sealed class ExperimentRunner(
             var quotes = EvidenceContextSelector.ResolveQuotes(response, context, submission);
             trace = trace! with { Quotes = quotes };
             // Keep a validated prediction for analysis, but never accept an uncertain zero automatically.
-            var hasUnknownZero = EvidenceContextSelector.HasUnknownZero(response, context, submission);
+            bool hasUnknownZero = EvidenceContextSelector.HasUnknownZero(response, context, submission);
             if (hasUnknownZero)
             {
                 uncertainZeroCriterionIds = response.Criteria

@@ -64,8 +64,8 @@ public sealed class PdfBoilerplateAndChunkingTests
     [Fact]
     public async Task Lab1_fixture_has_no_page_stamp_in_chunks_and_retains_task_sections()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Documents", "Fixtures", "lab1.pdf");
-        var pdf = await File.ReadAllBytesAsync(path);
+        string path = Path.Combine(AppContext.BaseDirectory, "Documents", "Fixtures", "lab1.pdf");
+        byte[] pdf = await File.ReadAllBytesAsync(path);
         var extractor = new PdfDocumentTextExtractor(NullLogger<PdfDocumentTextExtractor>.Instance);
         var doc = await extractor.ExtractStructuredAsync(pdf);
         var chunks = new StructureAwareChunker().Chunk(doc);

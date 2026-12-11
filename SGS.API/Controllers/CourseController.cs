@@ -22,7 +22,9 @@ public class CourseController(ICourseService courseService) : BaseApiController
     public async Task<IActionResult> CreateCourse([FromBody] CreateCourseCommand command)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         var result = await courseService.CreateCourseAsync(command);
         return HandleCreatedResult(result, nameof(GetCourseById), new { id = result.Data?.Id });
@@ -48,7 +50,9 @@ public class CourseController(ICourseService courseService) : BaseApiController
     public async Task<IActionResult> GetCourseById([FromRoute] Guid id)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await courseService.GetCourseByIdAsync(id);
         return HandleResult(result);
@@ -65,7 +69,9 @@ public class CourseController(ICourseService courseService) : BaseApiController
     public async Task<IActionResult> GetCoursesByTeacher([FromRoute] Guid teacherId)
     {
         if (!this.IsValidGuid(teacherId, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await courseService.GetCoursesByTeacherAsync(teacherId);
         return HandleCollectionResult(result);
@@ -81,7 +87,9 @@ public class CourseController(ICourseService courseService) : BaseApiController
     public async Task<IActionResult> GetCoursesByStudent([FromRoute] Guid studentId)
     {
         if (!this.IsValidGuid(studentId, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await courseService.GetCoursesByStudentAsync(studentId);
         return HandleCollectionResult(result);
@@ -97,10 +105,14 @@ public class CourseController(ICourseService courseService) : BaseApiController
     public async Task<IActionResult> AssignTeacherToCourse([FromRoute] Guid courseId, [FromRoute] Guid teacherId)
     {
         if (!this.IsValidGuid(courseId, out var courseErrorResult))
+        {
             return courseErrorResult;
+        }
 
         if (!this.IsValidGuid(teacherId, out var teacherErrorResult))
+        {
             return teacherErrorResult;
+        }
 
         var result = await courseService.AssignTeacherToCourseAsync(teacherId, courseId);
         return HandleResult(result);
@@ -135,10 +147,14 @@ public class CourseController(ICourseService courseService) : BaseApiController
     public async Task<IActionResult> AssignGroupToCourse([FromRoute] Guid courseId, [FromRoute] Guid groupId)
     {
         if (!this.IsValidGuid(courseId, out var courseErrorResult))
+        {
             return courseErrorResult;
+        }
 
         if (!this.IsValidGuid(groupId, out var groupErrorResult))
+        {
             return groupErrorResult;
+        }
 
         var result = await courseService.AssignGroupToCourseAsync(groupId, courseId);
         return HandleResult(result);

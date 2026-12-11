@@ -17,27 +17,42 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         cancellationToken.ThrowIfCancellationRequested();
         if (image.IsLikelyDecorative || image.ContentType is not ("image/png" or "image/jpeg") ||
             image.PixelWidth is < 160 or > MaxSide || image.PixelHeight is < 90 or > MaxSide)
+        {
             return null;
+        }
 
         using var raster = Cv2.ImDecode(image.Bytes, ImreadModes.Color);
         if (raster.Empty() || raster.Width is < 160 or > MaxSide || raster.Height is < 90 or > MaxSide)
+        {
             return null;
+        }
 
         var background = EstimateBackground(raster);
         if (Math.Min(background.Val0, Math.Min(background.Val1, background.Val2)) < 175 ||
             Math.Max(background.Val0, Math.Max(background.Val1, background.Val2)) -
             Math.Min(background.Val0, Math.Min(background.Val1, background.Val2)) > 35)
+        {
             return null;
+        }
 
         using var canvas = new Mat();
         Cv2.InRange(raster, Offset(background, -8), Offset(background, 8), canvas);
-        if (Cv2.CountNonZero(canvas) < .62 * raster.Width * raster.Height) return null;
+        if (Cv2.CountNonZero(canvas) < .62 * raster.Width * raster.Height)
+        {
+            return null;
+        }
 
         var badges = FindInterfaceBadges(raster);
-        if (badges.Length < 2 || badges.Length > 2 * MaxNodes) return null;
+        if (badges.Length < 2 || badges.Length > 2 * MaxNodes)
+        {
+            return null;
+        }
 
         var shapes = FindNodes(raster, background, badges);
-        if (shapes.Length is < 2 or > MaxNodes) return null;
+        if (shapes.Length is < 2 or > MaxNodes)
+        {
+            return null;
+        }
 
         using var gray = new Mat();
         Cv2.CvtColor(raster, gray, ColorConversionCodes.BGR2GRAY);
@@ -46,22 +61,30 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(9, 9));
         Cv2.Dilate(dark, dark, kernel);
         var edges = new List<DiagramEdge>();
-        for (var i = 0; i < shapes.Length; i++)
-        for (var j = i + 1; j < shapes.Length; j++)
+        for (int i = 0; i < shapes.Length; i++)
+        for (int j = i + 1; j < shapes.Length; j++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var coverage = MeasureLine(dark, shapes, badges, i, j);
+            double coverage = MeasureLine(dark, shapes, badges, i, j);
             if (coverage >= MinLineCoverage)
+            {
                 edges.Add(new(NodeId(i), NodeId(j), Math.Round(coverage, 3)));
+            }
         }
 
         // Reject unrelated UI shapes and disconnected/ambiguous candidates rather than inventing edges.
-        if (!IsConnected(shapes.Length, edges)) return null;
+        if (!IsConnected(shapes.Length, edges))
+        {
+            return null;
+        }
 
         foreach (var badge in badges)
+        {
             Cv2.Rectangle(gray, badge, Scalar.All(236), -1);
+        }
+
         var nodes = new List<DiagramNode>(shapes.Length);
-        for (var i = 0; i < shapes.Length; i++)
+        for (int i = 0; i < shapes.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var shape = shapes[i];
@@ -79,13 +102,17 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         // Bounded sampling, robust to the minority of pixels occupied by icons, lines and text.
         var channels = new[] { new List<byte>(), new List<byte>(), new List<byte>() };
         int height = raster.Height, width = raster.Width;
-        for (var y = 0; y < height; y += 8)
-        for (var x = 0; x < width; x += 8)
+        for (int y = 0; y < height; y += 8)
+        for (int x = 0; x < width; x += 8)
         {
             var bgr = raster.At<Vec3b>(y, x);
             channels[0].Add(bgr.Item0); channels[1].Add(bgr.Item1); channels[2].Add(bgr.Item2);
         }
-        foreach (var channel in channels) channel.Sort();
+        foreach (var channel in channels)
+        {
+            channel.Sort();
+        }
+
         return new(channels[0][channels[0].Count / 2], channels[1][channels[1].Count / 2],
             channels[2][channels[2].Count / 2]);
     }
@@ -112,7 +139,10 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         Cv2.InRange(raster, Offset(background, -20), Offset(background, 20), foreground);
         Cv2.BitwiseNot(foreground, foreground);
         foreach (var badge in badges)
+        {
             Cv2.Rectangle(foreground, new Rect(badge.X - 1, badge.Y - 1, badge.Width + 2, badge.Height + 2), Scalar.Black, -1);
+        }
+
         // Opening removes thin connection strokes and text; closing reconnects icon interiors.
         using var open = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(5, 5));
         using var close = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(7, 7));
@@ -133,23 +163,43 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
     private static double MeasureLine(Mat dark, Rect[] nodes, Rect[] badges, int from, int to)
     {
         var a = Center(nodes[from]); var b = Center(nodes[to]);
-        var length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
-        var steps = (int)Math.Ceiling(length);
-        var samples = 0; var hits = 0;
-        for (var step = 0; step <= steps; step++)
+        double length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
+        int steps = (int)Math.Ceiling(length);
+        int samples = 0; int hits = 0;
+        for (int step = 0; step <= steps; step++)
         {
-            var t = step / (double)Math.Max(steps, 1);
+            double t = step / (double)Math.Max(steps, 1);
             var p = new Point((int)Math.Round(a.X + (b.X - a.X) * t), (int)Math.Round(a.Y + (b.Y - a.Y) * t));
-            if (Contains(nodes[from], p, 2) || Contains(nodes[to], p, 2)) continue;
+            if (Contains(nodes[from], p, 2) || Contains(nodes[to], p, 2))
+            {
+                continue;
+            }
+
             // A straight line through a third icon is not an edge between its end nodes.
-            for (var i = 0; i < nodes.Length; i++)
-                if (i != from && i != to && Contains(nodes[i], p, 2)) return 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (i != from && i != to && Contains(nodes[i], p, 2))
+                {
+                    return 0;
+                }
+            }
+
             bool obscured = false;
             foreach (var badge in badges)
+            {
                 if (Contains(badge, p, 3)) { obscured = true; break; }
-            if (obscured) continue;
+            }
+
+            if (obscured)
+            {
+                continue;
+            }
+
             samples++;
-            if (dark.At<byte>(p.Y, p.X) != 0) hits++;
+            if (dark.At<byte>(p.Y, p.X) != 0)
+            {
+                hits++;
+            }
         }
         return samples >= 15 ? hits / (double)samples : 0;
     }
@@ -178,8 +228,15 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
             changed = false;
             foreach (var edge in edges)
             {
-                if (visited.Contains(edge.From)) changed |= visited.Add(edge.To);
-                if (visited.Contains(edge.To)) changed |= visited.Add(edge.From);
+                if (visited.Contains(edge.From))
+                {
+                    changed |= visited.Add(edge.To);
+                }
+
+                if (visited.Contains(edge.To))
+                {
+                    changed |= visited.Add(edge.From);
+                }
             }
         } while (changed);
         return visited.Count == count;
@@ -193,14 +250,22 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         int right = Math.Min(gray.Width, shape.X + shape.Width / 2 + width / 2);
         int y = Math.Max(0, shape.Y - 24);
         int bottom = shape.Y - 1;
-        if (right <= x || bottom <= y) return (null, null);
+        if (right <= x || bottom <= y)
+        {
+            return (null, null);
+        }
+
         using var crop = new Mat(gray, new Rect(x, y, right - x, bottom - y));
         // Find aligned text-sized components to crop tightly around the label, excluding
         // nearby connection strokes. Keep the original grayscale pixels and punctuation.
         var tightBounds = FindLabelBounds(crop);
         using var tight = tightBounds is not null ? new Mat(crop, tightBounds.Value) : null;
         var preferred = await ReadCropAsync(original, tight ?? crop, tight is null ? 3 : 4, cancellationToken);
-        if (tight is null || preferred.Confidence is >= .75f) return preferred;
+        if (tight is null || preferred.Confidence is >= .75f)
+        {
+            return preferred;
+        }
+
         // A crop can omit an occluded character; try the less constrained region once.
         var alternate = await ReadCropAsync(original, crop, 3, cancellationToken);
         return (alternate.Confidence ?? 0) > (preferred.Confidence ?? 0) ? alternate : preferred;
@@ -213,23 +278,33 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         using var labels = new Mat();
         using var stats = new Mat();
         using var centroids = new Mat();
-        var count = Cv2.ConnectedComponentsWithStats(mask, labels, stats, centroids, PixelConnectivity.Connectivity8);
+        int count = Cv2.ConnectedComponentsWithStats(mask, labels, stats, centroids);
         var letters = new List<(Rect Bounds, double CenterY)>();
-        for (var i = 1; i < count; i++)
+        for (int i = 1; i < count; i++)
         {
             var r = new Rect(stats.At<int>(i, 0), stats.At<int>(i, 1), stats.At<int>(i, 2), stats.At<int>(i, 3));
             if (r.Width is >= 2 and <= 22 && r.Height is >= 4 and <= 18 && stats.At<int>(i, 4) >= 6 &&
                 r.Y > 0 && r.Bottom < crop.Height)
+            {
                 letters.Add((r, centroids.At<double>(i, 1)));
+            }
         }
-        if (letters.Count < 2) return null;
+        if (letters.Count < 2)
+        {
+            return null;
+        }
+
         var anchor = letters.MaxBy(a => letters.Count(b => Math.Abs(b.CenterY - a.CenterY) <= 4));
         var line = letters.Where(b => Math.Abs(b.CenterY - anchor.CenterY) <= 4).Select(b => b.Bounds).ToArray();
-        if (line.Length < 2) return null;
-        var x = Math.Max(0, line.Min(r => r.X) - 1);
-        var y = Math.Max(0, line.Min(r => r.Y) - 1);
-        var right = Math.Min(crop.Width, line.Max(r => r.Right) + 1);
-        var bottom = Math.Min(crop.Height, line.Max(r => r.Bottom) + 1);
+        if (line.Length < 2)
+        {
+            return null;
+        }
+
+        int x = Math.Max(0, line.Min(r => r.X) - 1);
+        int y = Math.Max(0, line.Min(r => r.Y) - 1);
+        int right = Math.Min(crop.Width, line.Max(r => r.Right) + 1);
+        int bottom = Math.Min(crop.Height, line.Max(r => r.Bottom) + 1);
         return new Rect(x, y, right - x, bottom - y);
     }
 
@@ -240,13 +315,13 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         using var enlarged = new Mat();
         Cv2.CopyMakeBorder(crop, padded, 8, 8, 8, 8, BorderTypes.Constant, Scalar.All(236));
         Cv2.Resize(padded, enlarged, new Size(0, 0), factor, factor, InterpolationFlags.Cubic);
-        Cv2.ImEncode(".png", enlarged, out var bytes);
+        Cv2.ImEncode(".png", enlarged, out byte[] bytes);
         var result = await ocrProvider.RecognizeLabelAsync(original with
         {
             ContentType = "image/png", Bytes = bytes, PixelWidth = enlarged.Width, PixelHeight = enlarged.Height,
             IsLikelyDecorative = false
         }, cancellationToken);
-        var text = result.Text.Trim();
+        string text = result.Text.Trim();
         return result.Status == OcrStatus.Recognized && result.MeanConfidence is >= .3f &&
             text.Length is >= 1 and <= 80 && text.Any(char.IsLetterOrDigit) && !text.Contains('\n')
             ? (text, result.MeanConfidence) : (null, null);

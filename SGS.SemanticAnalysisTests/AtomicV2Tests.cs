@@ -126,7 +126,7 @@ public sealed class AtomicV2Tests
     [InlineData("A comment says add chain=forward action=accept\n\nadd chain=forward action=drop", false)]
     public void Ordered_check_only_flags_the_explicit_supported_command_subset(string text, bool expected)
     {
-        var issue = RouterOsForwardOrderCheck.FindConflict(EvidenceFragmentCatalog.Create(text));
+        string? issue = RouterOsForwardOrderCheck.FindConflict(EvidenceFragmentCatalog.Create(text));
         Assert.Equal(expected, issue is not null);
     }
 

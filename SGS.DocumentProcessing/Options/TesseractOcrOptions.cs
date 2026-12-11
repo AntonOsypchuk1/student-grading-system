@@ -19,17 +19,19 @@ public sealed class TesseractOcrOptions
         {
             throw new ArgumentOutOfRangeException(nameof(ImageScaleFactor));
         }
+
         if (width <= 0 || height <= 0 || (long)width * height > MaxImagePixels)
         {
             throw new ArgumentOutOfRangeException(nameof(width), "Invalid OCR image dimensions.");
         }
 
-        var pixels = (long)width * height;
-        var factor = ImageScaleFactor;
+        long pixels = (long)width * height;
+        int factor = ImageScaleFactor;
         while (pixels * factor * factor > MaxImagePixels)
         {
             factor--;
         }
+
         return factor;
     }
 }

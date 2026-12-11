@@ -2,17 +2,17 @@ namespace SemanticAnalysis.Service.Settings;
 
 public sealed class SemanticKernelSettings
 {
-    public ModelProvider Provider { get; set; } = ModelProvider.AzureOpenAI;
+    public ModelProvider Provider { get; set; } = ModelProvider.AzureOpenAi;
     public string Language { get; set; } = "en";
-    public ModelProviderSettings AzureOpenAI { get; set; } = new();
-    public ModelProviderSettings OpenAI { get; set; } = new();
+    public ModelProviderSettings AzureOpenAi { get; set; } = new();
+    public ModelProviderSettings OpenAi { get; set; } = new();
     public ModelProviderSettings OpenRouter { get; set; } = new();
 }
 
 public enum ModelProvider
 {
-    AzureOpenAI,
-    OpenAI,
+    AzureOpenAi,
+    OpenAi,
     OpenRouter
 }
 

@@ -12,12 +12,12 @@ public sealed class AtomicEvidenceProviderTests
     [Fact]
     public async Task Classifies_all_items_in_one_call_and_scores_only_validated_judgments()
     {
-        const string document = "Router 1: reset without defaults.\r\n\r\nRouter 2: no reset evidence.";
+        const string Document = "Router 1: reset without defaults.\r\n\r\nRouter 2: no reset evidence.";
         var rubric = Rubric();
         var runner = new StubRunner(Response(
             Row("reset-1", "Supported", "E0001"),
             Row("reset-2", "InsufficientEvidence")));
-        var batch = await new AtomicEvidenceProvider(runner).CollectAsync("Reset both routers.", document, rubric);
+        var batch = await new AtomicEvidenceProvider(runner).CollectAsync("Reset both routers.", Document, rubric);
         var result = new AtomicRubricScorer().Score(rubric, batch);
 
         Assert.Equal(1, runner.Calls);
@@ -26,7 +26,7 @@ public sealed class AtomicEvidenceProviderTests
         Assert.Equal(5, result.CandidateScore, 8);
         Assert.Equal(5, result.UnresolvedCredit, 8);
         Assert.True(result.RequiresReview);
-        Assert.All(batch.Fragments, f => Assert.Equal(f.Text, document.Substring(f.StartOffset, f.Text.Length)));
+        Assert.All(batch.Fragments, f => Assert.Equal(f.Text, Document.Substring(f.StartOffset, f.Text.Length)));
         var input = runner.Input;
         Assert.Equal("Reset both routers.", input.GetProperty("question").GetString());
         Assert.Equal("Router 1: reset without defaults.", input.GetProperty("evidenceFragments").GetProperty("E0001").GetString());

@@ -22,7 +22,7 @@ public sealed class InMemoryEvidenceVectorIndex : IEvidenceVectorIndex
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var normalized = new List<EvidenceVector>();
-        var dimensions = vectors.Count == 0 ? 0 : vectors[0].Values.Length;
+        int dimensions = vectors.Count == 0 ? 0 : vectors[0].Values.Length;
         foreach (var vector in vectors)
         {
             token.ThrowIfCancellationRequested();
@@ -50,12 +50,12 @@ public sealed class InMemoryEvidenceVectorIndex : IEvidenceVectorIndex
             return Task.FromResult<IReadOnlyList<VectorSearchHit>>([]);
         }
 
-        var normalizedQuery = Normalize(query, vectors[0].Values.Length);
+        float[] normalizedQuery = Normalize(query, vectors[0].Values.Length);
         var candidates = new List<VectorSearchHit>();
         foreach (var vector in vectors)
         {
             token.ThrowIfCancellationRequested();
-            var similarity = DotProduct(vector.Values, normalizedQuery);
+            double similarity = DotProduct(vector.Values, normalizedQuery);
             candidates.Add(new VectorSearchHit(vector.ChunkId, Math.Clamp(similarity, -1, 1)));
         }
 
@@ -75,7 +75,7 @@ public sealed class InMemoryEvidenceVectorIndex : IEvidenceVectorIndex
             throw new InvalidDataException("Embedding dimensions do not match.");
         }
         double squaredNorm = 0;
-        foreach (var value in values)
+        foreach (float value in values)
         {
             if (!float.IsFinite(value))
             {
@@ -87,14 +87,14 @@ public sealed class InMemoryEvidenceVectorIndex : IEvidenceVectorIndex
         {
             throw new InvalidDataException("Zero embedding cannot be normalized.");
         }
-        var norm = Math.Sqrt(squaredNorm);
+        double norm = Math.Sqrt(squaredNorm);
         return values.Select(value => (float)(value / norm)).ToArray();
     }
 
     private static double DotProduct(float[] left, float[] right)
     {
         double result = 0;
-        for (var i = 0; i < left.Length; i++)
+        for (int i = 0; i < left.Length; i++)
         {
             result += (double)left[i] * right[i];
         }

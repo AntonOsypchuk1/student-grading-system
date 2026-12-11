@@ -13,7 +13,7 @@ public class TxtDocumentTextExtractor : IDocumentTextExtractor
     public Task<string> ExtractTextAsync(byte[] fileBytes, CancellationToken cancellationToken = default)
     {
         var encoding = DetectEncoding(fileBytes);
-        var text = encoding.GetString(fileBytes);
+        string text = encoding.GetString(fileBytes);
     
         if (text.Length > 0 && text[0] == '\uFEFF')
         {

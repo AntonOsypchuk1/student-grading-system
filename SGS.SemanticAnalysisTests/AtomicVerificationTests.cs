@@ -181,7 +181,9 @@ public sealed class AtomicVerificationTests
         Assert.Empty(result.AgreedItemIds);
         Assert.True(result.FinalRisk.RequiresReview);
         if (error == "unknown-evidence")
+        {
             Assert.Contains(result.VerifierJudgments, j => j.EvidenceIds.Contains("invented"));
+        }
     }
 
     [Fact]
@@ -304,7 +306,10 @@ public sealed class AtomicVerificationTests
             Prompt = prompt;
             Input = JsonSerializer.SerializeToElement(input, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (Failure is not null)
+            {
                 return Task.FromException<PromptOutput<T>>(Failure);
+            }
+
             return Task.FromResult(new PromptOutput<T>((T)(object)response, HadRetry));
         }
     }

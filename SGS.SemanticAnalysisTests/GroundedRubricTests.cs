@@ -14,19 +14,19 @@ public sealed class GroundedRubricTests
     [Fact]
     public void Catalog_preserves_original_text_and_order()
     {
-        const string document = "Скидання конфігурації роу-\r\nтера.\r\n\r\n194.254.13.0 ether1 main";
-        var fragments = EvidenceFragmentCatalog.Create(document);
+        const string Document = "Скидання конфігурації роу-\r\nтера.\r\n\r\n194.254.13.0 ether1 main";
+        var fragments = EvidenceFragmentCatalog.Create(Document);
         Assert.Equal(2, fragments.Count);
         Assert.Equal("E0001", fragments[0].Id);
         Assert.Equal("Скидання конфігурації роу-\r\nтера.", fragments[0].Text);
         Assert.All(fragments, fragment => Assert.Equal(fragment.Text,
-            document.Substring(fragment.StartOffset, fragment.Text.Length)));
+            Document.Substring(fragment.StartOffset, fragment.Text.Length)));
     }
 
     [Fact]
     public void Long_lines_are_not_truncated_and_blank_lines_separate_fragments()
     {
-        var line = new string('x', 500);
+        string line = new string('x', 500);
         var fragments = EvidenceFragmentCatalog.Create(line + "\n\n" + "another line");
         Assert.Equal(2, fragments.Count);
         Assert.Equal(line, fragments[0].Text);
@@ -36,9 +36,9 @@ public sealed class GroundedRubricTests
     [Fact]
     public async Task Valid_ids_return_original_evidence_without_transcription_or_retry()
     {
-        const string text = "роу-\n\nтера.\n\n© 194.254.13.0 ether1 main";
+        const string Text = "роу-\n\nтера.\n\n© 194.254.13.0 ether1 main";
         var runner = new StubRunner(Response(Row("meaning", 10, "E0001", "E0002", "E0003")));
-        var batch = await new GroundedRubricEvidenceProvider(runner).CollectAsync(EvaluationTests.Request(text), default);
+        var batch = await new GroundedRubricEvidenceProvider(runner).CollectAsync(EvaluationTests.Request(Text), default);
         var item = Assert.Single(batch.Items);
         Assert.Equal(1d, item.NormalizedScore);
         Assert.Equal(new[] { "E0001", "E0002", "E0003" }, item.EvidenceIds);
@@ -73,7 +73,7 @@ public sealed class GroundedRubricTests
     [InlineData("missing", "missing_evidence_ids")]
     public async Task Invalid_ids_never_turn_into_a_grade(string kind, string expectedIssue)
     {
-        var ids = kind switch
+        string[] ids = kind switch
         {
             "duplicate" => new[] { "E0001", "E0001" },
             "missing" => Array.Empty<string>(),
@@ -100,7 +100,7 @@ public sealed class GroundedRubricTests
     public async Task Grounded_strategy_uses_existing_weighted_grading_and_partial_review()
     {
         var runner = new StubRunner(Response(Row("meaning", 8, "E0001")));
-        var method = GradingStrategies.EvidenceGrounded;
+        string method = GradingStrategies.EvidenceGrounded;
         var pipeline = new OpenAnswerEvaluationPipeline([new GroundedRubricEvidenceProvider(runner)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(),
             NullLogger<OpenAnswerEvaluationPipeline>.Instance, method);
@@ -113,7 +113,7 @@ public sealed class GroundedRubricTests
     [Fact]
     public async Task Missing_output_budget_is_classified_without_a_grade()
     {
-        var method = GradingStrategies.EvidenceGrounded;
+        string method = GradingStrategies.EvidenceGrounded;
         var runner = new StubRunner() { Failure = new PromptOutputLimitException("EvaluateGroundedRubric") };
         var pipeline = new OpenAnswerEvaluationPipeline([new GroundedRubricEvidenceProvider(runner)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(),
@@ -135,7 +135,10 @@ public sealed class GroundedRubricTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (Failure is not null)
+            {
                 throw Failure;
+            }
+
             var response = responses[Inputs.Count];
             Assert.Equal("EvaluateGroundedRubric", prompt);
             Inputs.Add(JsonSerializer.SerializeToElement(input));

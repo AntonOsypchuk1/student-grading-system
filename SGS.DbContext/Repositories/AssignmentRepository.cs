@@ -27,11 +27,15 @@ public class AssignmentRepository(AppDbContext context)
     public async Task AddAssignmentAsync(Assignment assignment, CancellationToken cancellationToken = default)
     {
         if (assignment.Title == null || assignment.Description == null)
+        {
             throw new ArgumentException("Assignment must have a title and description");
-            
+        }
+
         if (assignment.DueDate == default)
+        {
             throw new ArgumentException("Assignment must have a due date");
-            
+        }
+
         await CreateAsync(assignment, cancellationToken);
     }
     

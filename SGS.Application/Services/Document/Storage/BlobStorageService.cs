@@ -12,22 +12,22 @@ public class BlobStorageService : IFileStorageService
     public BlobStorageService(IConfiguration configuration)
     {
         var settings = configuration.GetSection("AzureStorage");
-        var connectionString = settings["ConnectionString"];
-        var containerName = settings["ContainerName"];
+        string? connectionString = settings["ConnectionString"];
+        string? containerName = settings["ContainerName"];
 
         _container = new BlobContainerClient(connectionString, containerName);
-        _container.CreateIfNotExists(PublicAccessType.None);
+        _container.CreateIfNotExists();
     }
 
     public async Task<string> SaveFileAsync(string fileName, byte[] fileContent, CancellationToken cancellationToken = default)
     {
-        var blobName = $"{Guid.NewGuid()}_{fileName}";
+        string blobName = $"{Guid.NewGuid()}_{fileName}";
         var blobClient = _container.GetBlobClient(blobName);
-        
+
         using var stream = new MemoryStream(fileContent);
         var httpHeaders = new BlobHttpHeaders { ContentType = GetContentType(fileName) };
         var options = new BlobUploadOptions { HttpHeaders = httpHeaders };
-        
+
         await blobClient.UploadAsync(stream, options, cancellationToken);
         return blobName;
     }
@@ -35,10 +35,12 @@ public class BlobStorageService : IFileStorageService
     public async Task<byte[]> GetFileAsync(string filePath, CancellationToken cancellationToken = default)
     {
         var blobClient = _container.GetBlobClient(filePath);
-        
+
         if (!await blobClient.ExistsAsync(cancellationToken))
+        {
             throw new FileNotFoundException($"File {filePath} not found in blob storage");
-            
+        }
+
         var download = await blobClient.DownloadAsync(cancellationToken);
         using var memoryStream = new MemoryStream();
         await download.Value.Content.CopyToAsync(memoryStream, cancellationToken);
@@ -53,7 +55,7 @@ public class BlobStorageService : IFileStorageService
 
     private static string GetContentType(string fileName)
     {
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        string extension = Path.GetExtension(fileName).ToLowerInvariant();
         return extension switch
         {
             ".pdf" => "application/pdf",

@@ -46,11 +46,11 @@ public class DocumentTextExtractionManagerTests
     {
         // Arrange
         var manager = new DocumentTextExtractionManager(_extractors, _loggerMock.Object);
-        var filePath = "test.pdf";
-        var fileBytes = new byte[] { 1, 2, 3 };
+        string filePath = "test.pdf";
+        byte[] fileBytes = new byte[] { 1, 2, 3 };
 
         // Act
-        var result = await manager.ExtractTextAsync(filePath, fileBytes);
+        string result = await manager.ExtractTextAsync(filePath, fileBytes);
 
         // Assert
         Assert.Equal("PDF Content", result);
@@ -63,11 +63,11 @@ public class DocumentTextExtractionManagerTests
     {
         // Arrange
         var manager = new DocumentTextExtractionManager(_extractors, _loggerMock.Object);
-        var filePath = "test.txt";
-        var fileBytes = new byte[] { 1, 2, 3 };
+        string filePath = "test.txt";
+        byte[] fileBytes = new byte[] { 1, 2, 3 };
 
         // Act
-        var result = await manager.ExtractTextAsync(filePath, fileBytes);
+        string result = await manager.ExtractTextAsync(filePath, fileBytes);
 
         // Assert
         Assert.Equal("TXT Content", result);
@@ -80,8 +80,8 @@ public class DocumentTextExtractionManagerTests
     {
         // Arrange
         var manager = new DocumentTextExtractionManager(_extractors, _loggerMock.Object);
-        var filePath = "test.docx";
-        var fileBytes = new byte[] { 1, 2, 3 };
+        string filePath = "test.docx";
+        byte[] fileBytes = new byte[] { 1, 2, 3 };
 
         // Act & Assert
         await Assert.ThrowsAsync<NotSupportedException>(() => 

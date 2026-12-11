@@ -37,9 +37,14 @@ public abstract class BaseService(
             var result = await operation();
             
             if (result.IsSuccess)
+            {
                 await UnitOfWork.CommitTransactionAsync(cancellationToken);
+            }
             else
+            {
                 await UnitOfWork.RollbackTransactionAsync(cancellationToken);
+            }
+
             return result;
         }
         catch (Exception ex)

@@ -26,9 +26,11 @@ public static class ExperimentConfiguration
         IReadOnlyDictionary<string, string?>? environment = null)
     {
         if (!IsSupportedCommand(args))
+        {
             throw new ArgumentException("Expected prepare, ablate, run, compare, compare-input or compare-atomic.");
+        }
 
-        var directory = FindConfigurationDirectory(applicationDirectory);
+        string directory = FindConfigurationDirectory(applicationDirectory);
         var variables = environment ?? Environment.GetEnvironmentVariables()
             .Cast<DictionaryEntry>()
             .ToDictionary(entry => (string)entry.Key, entry => (string?)entry.Value);
@@ -65,7 +67,7 @@ public static class ExperimentConfiguration
                 settings.ServiceUrl = endpoint;
                 settings.Pipeline = pipeline;
                 settings.ModelLabel = modelLabel;
-                settings.Repetitions = int.TryParse(repeatText, out var count) ? count : 0;
+                settings.Repetitions = int.TryParse(repeatText, out int count) ? count : 0;
                 break;
         }
 
@@ -79,7 +81,9 @@ public static class ExperimentConfiguration
         for (var directory = new DirectoryInfo(applicationDirectory); directory != null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "SGS.Experiments.csproj")))
+            {
                 return directory.FullName;
+            }
         }
 
         // Published / standalone executable: configuration next to the application.
@@ -92,20 +96,28 @@ public static class ExperimentConfiguration
     private static void Validate(ExperimentSettings settings, string command)
     {
         if (string.IsNullOrWhiteSpace(settings.PreparedPath))
+        {
             throw new ArgumentException("Experiment:PreparedPath is required.");
+        }
 
         if (command == "compare")
         {
             if (string.IsNullOrWhiteSpace(settings.ComparisonSourceDirectory) ||
                 string.IsNullOrWhiteSpace(settings.ComparisonOutputPath))
+            {
                 throw new ArgumentException("ComparisonSourceDirectory and ComparisonOutputPath are required.");
+            }
+
             return;
         }
 
         if (command == "ablate")
         {
             if (string.IsNullOrWhiteSpace(settings.OutputDirectory))
+            {
                 throw new ArgumentException("Experiment:OutputDirectory is required for ablation snapshots.");
+            }
+
             return;
         }
 
@@ -134,10 +146,16 @@ public static class ExperimentConfiguration
         }
 
         if (command == "compare-input" && string.IsNullOrWhiteSpace(settings.DatasetPath))
+        {
             throw new ArgumentException("Experiment:DatasetPath is required for the real PDF comparison.");
+        }
+
         if (command == "compare-atomic" && (string.IsNullOrWhiteSpace(settings.DatasetPath) ||
-            string.IsNullOrWhiteSpace(settings.AtomicRubricPath) || settings.MaxModelRequests <= 0))
+                                            string.IsNullOrWhiteSpace(settings.AtomicRubricPath) || settings.MaxModelRequests <= 0))
+        {
             throw new ArgumentException("compare-atomic requires DatasetPath, AtomicRubricPath and explicit MaxModelRequests.");
+        }
+
         if (string.IsNullOrWhiteSpace(settings.OutputDirectory))
         {
             throw new ArgumentException("Experiment:OutputDirectory is required.");
@@ -151,7 +169,10 @@ public static class ExperimentConfiguration
             throw new ArgumentException("Experiment:TimeoutSeconds must be positive.");
         }
         if (settings.DelayBetweenRequestsMs is < 0 or > 60000)
+        {
             throw new ArgumentException("Experiment:DelayBetweenRequestsMs must be between 0 and 60000.");
+        }
+
         if (string.IsNullOrWhiteSpace(settings.ApiKey))
         {
             throw new ArgumentException(
@@ -163,12 +184,22 @@ public static class ExperimentConfiguration
     {
         var entries = variables.ToArray();
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in entries)
-            if (LegacyKeys.TryGetValue(key, out var target))
+        foreach ((string key, string? value) in entries)
+        {
+            if (LegacyKeys.TryGetValue(key, out string? target))
+            {
                 values[target] = value;
-        foreach (var (key, value) in entries)
+            }
+        }
+
+        foreach ((string key, string? value) in entries)
+        {
             if (key.StartsWith(Section + "__", StringComparison.OrdinalIgnoreCase))
+            {
                 values[key.Replace("__", ":")] = value;
+            }
+        }
+
         return values;
     }
 
@@ -176,27 +207,40 @@ public static class ExperimentConfiguration
     {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (!File.Exists(path))
+        {
             return values;
+        }
 
-        var lineNumber = 0;
-        foreach (var raw in File.ReadLines(path))
+        int lineNumber = 0;
+        foreach (string raw in File.ReadLines(path))
         {
             lineNumber++;
-            var line = raw.Trim();
+            string line = raw.Trim();
             if (line.Length == 0 || line.StartsWith('#'))
+            {
                 continue;
+            }
 
-            var separator = line.IndexOf('=');
+            int separator = line.IndexOf('=');
             if (separator <= 0)
+            {
                 throw new InvalidDataException($"Invalid .env assignment on line {lineNumber}.");
-            var key = line[..separator].Trim();
-            var value = line[(separator + 1)..].Trim();
+            }
+
+            string key = line[..separator].Trim();
+            string value = line[(separator + 1)..].Trim();
             if (key.Length == 0 || key.Any(char.IsWhiteSpace))
+            {
                 throw new InvalidDataException($"Invalid .env key on line {lineNumber}.");
+            }
+
             if (value.StartsWith('"') || value.StartsWith('\''))
             {
                 if (value.Length < 2 || value[^1] != value[0])
+                {
                     throw new InvalidDataException($"Unclosed .env quote on line {lineNumber}.");
+                }
+
                 value = value[1..^1];
             }
             values[key] = value;

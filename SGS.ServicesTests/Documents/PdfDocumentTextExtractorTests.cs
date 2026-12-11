@@ -28,7 +28,7 @@ public class PdfDocumentTextExtractorTests
         var extractor = new PdfDocumentTextExtractor(_loggerMock.Object);
 
         // Act
-        var result = extractor.CanExtract("test.pdf");
+        bool result = extractor.CanExtract("test.pdf");
 
         // Assert
         Assert.True(result);
@@ -41,7 +41,7 @@ public class PdfDocumentTextExtractorTests
         var extractor = new PdfDocumentTextExtractor(_loggerMock.Object);
 
         // Act
-        var result = extractor.CanExtract("test.txt");
+        bool result = extractor.CanExtract("test.txt");
 
         // Assert
         Assert.False(result);
@@ -55,12 +55,12 @@ public class PdfDocumentTextExtractorTests
         
         // For now, we'll skip this test or expect it to throw on our mock PDF
         var extractor = new PdfDocumentTextExtractor(_loggerMock.Object);
-        var pdfPath = Path.Combine(_testFilesPath, "mock.pdf");
+        string pdfPath = Path.Combine(_testFilesPath, "mock.pdf");
         
         try
         {
-            var fileBytes = await File.ReadAllBytesAsync(pdfPath);
-            var result = await extractor.ExtractTextAsync(fileBytes);
+            byte[] fileBytes = await File.ReadAllBytesAsync(pdfPath);
+            string result = await extractor.ExtractTextAsync(fileBytes);
             
             // If we reach here with a valid PDF, we should have content
             Assert.NotEmpty(result);

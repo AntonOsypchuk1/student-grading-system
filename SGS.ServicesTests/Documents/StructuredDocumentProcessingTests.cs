@@ -47,7 +47,7 @@ public sealed class StructuredDocumentProcessingTests
     [InlineData("image-only.docx", false)]
     public async Task Image_only_documents_are_unreadable_not_zero_scored(string name, bool pdf)
     {
-        var bytes = await FixtureAsync(name);
+        byte[] bytes = await FixtureAsync(name);
         var doc = pdf ? await Pdf.ExtractStructuredAsync(bytes) : await Docx.ExtractStructuredAsync(bytes);
         Assert.Equal(ExtractionStatus.Unreadable, doc.Status);
         Assert.Empty(doc.Blocks);
@@ -61,8 +61,8 @@ public sealed class StructuredDocumentProcessingTests
         var extractors = new IDocumentTextExtractor[] { Pdf, Docx, new TxtDocumentTextExtractor() };
         var manager = new DocumentTextExtractionManager(extractors,
             NullLogger<DocumentTextExtractionManager>.Instance);
-        var pdf = await manager.ExtractTextAsync("sample.pdf", await FixtureAsync("sample-report.pdf"));
-        var docx = await manager.ExtractTextAsync("sample.docx", await FixtureAsync("sample-report.docx"));
+        string pdf = await manager.ExtractTextAsync("sample.pdf", await FixtureAsync("sample-report.pdf"));
+        string docx = await manager.ExtractTextAsync("sample.docx", await FixtureAsync("sample-report.docx"));
         Assert.Contains("Retrieval", pdf);
         Assert.Contains("Recall", docx);
     }
@@ -70,7 +70,7 @@ public sealed class StructuredDocumentProcessingTests
     [Fact]
     public async Task Processing_result_has_stable_chunks_and_resolvable_source_spans()
     {
-        var bytes = await FixtureAsync("lab1.pdf");
+        byte[] bytes = await FixtureAsync("lab1.pdf");
         IDocumentProcessor processor = new DocumentProcessor([Pdf, Docx], _chunker);
         var options = new ChunkingOptions { MaxEstimatedTokens = 36, OverlapEstimatedTokens = 7 };
         var first = await processor.ProcessAsync("lab1.pdf", bytes, options);
@@ -83,11 +83,13 @@ public sealed class StructuredDocumentProcessingTests
             foreach (var span in chunk.Sources)
             {
                 var source = first.Document.Resolve(span.SourceId);
-                var piece = source.Text.Substring(span.StartOffset, span.Length);
+                string piece = source.Text.Substring(span.StartOffset, span.Length);
                 Assert.False(string.IsNullOrWhiteSpace(piece));
                 Assert.Contains(piece, chunk.Text, StringComparison.Ordinal);
                 if (first.Document.Format == ProcessingFormat.Docx)
+                {
                     Assert.Null(span.PageNumber);
+                }
             }
         });
     }
@@ -95,8 +97,8 @@ public sealed class StructuredDocumentProcessingTests
     [Fact]
     public void Long_blocks_are_split_with_overlap_and_preserved_unicode()
     {
-        const string phrase = "Використання semantic retrieval improves evidence coverage. ";
-        var text = string.Concat(Enumerable.Repeat(phrase, 35));
+        const string Phrase = "Використання semantic retrieval improves evidence coverage. ";
+        string text = string.Concat(Enumerable.Repeat(Phrase, 35));
         var doc = Synthetic(text);
         var options = new ChunkingOptions { MaxEstimatedTokens = 45, OverlapEstimatedTokens = 9 };
         var chunks = _chunker.Chunk(doc, options);
@@ -113,9 +115,9 @@ public sealed class StructuredDocumentProcessingTests
     [Fact]
     public void Chunking_respects_section_boundaries()
     {
-        const string source = "First section content\nSecond section content";
+        const string Source = "First section content\nSecond section content";
         var doc = new ExtractedDocument("fixture", ProcessingFormat.Docx,
-            [new DocumentSource("body", null, source, SourceExtractionStatus.Extracted)],
+            [new DocumentSource("body", null, Source, SourceExtractionStatus.Extracted)],
             [new DocumentBlock("b1", DocumentContentKind.Paragraph, "First section content", "First", "body", 0),
                 new DocumentBlock("b2", DocumentContentKind.Paragraph, "Second section content", "Second", "body", 22)],
             ExtractionStatus.Complete, []);

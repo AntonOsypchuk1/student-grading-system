@@ -42,11 +42,11 @@ namespace SGS.ServicesTests.Documents
         {
             // Arrange
             var documentId = Guid.NewGuid();
-            var filePath = "test_document.txt";
-            var expectedContent = "This is a real test document for document service testing.\r\nIt has multiple lines to ensure proper extraction.";
+            string filePath = "test_document.txt";
+            string expectedContent = "This is a real test document for document service testing.\r\nIt has multiple lines to ensure proper extraction.";
             var document = new Document { Id = documentId, FilePath = filePath };
 
-            var txtBytes = File.ReadAllBytes(Path.Combine(_testFilesPath, "test_document.txt"));
+            byte[] txtBytes = File.ReadAllBytes(Path.Combine(_testFilesPath, "test_document.txt"));
 
             var documentRepositoryMock = new Mock<IDocumentRepository>();
             documentRepositoryMock.Setup(x => x.GetByIdAsync(documentId, It.IsAny<CancellationToken>()))
@@ -77,10 +77,10 @@ namespace SGS.ServicesTests.Documents
         {
             // Arrange
             var documentId = Guid.NewGuid();
-            var filePath = "test_document.txt";
+            string filePath = "test_document.txt";
             var document = new Document { Id = documentId, FilePath = filePath };
 
-            var expectedBytes = File.ReadAllBytes(Path.Combine(_testFilesPath, "test_document.txt"));
+            byte[] expectedBytes = File.ReadAllBytes(Path.Combine(_testFilesPath, "test_document.txt"));
 
             var documentRepositoryMock = new Mock<IDocumentRepository>();
             documentRepositoryMock.Setup(x => x.GetByIdAsync(documentId, It.IsAny<CancellationToken>()))
@@ -100,7 +100,7 @@ namespace SGS.ServicesTests.Documents
             _fileStorageServiceMock.Verify(x => x.GetFileAsync(filePath, It.IsAny<CancellationToken>()), Times.Once);
 
             // Verify we can convert the bytes back to the original text
-            var retrievedText = Encoding.UTF8.GetString(result.Data);
+            string retrievedText = Encoding.UTF8.GetString(result.Data);
             Assert.Contains("This is a real test document", retrievedText);
         }
 
@@ -133,7 +133,7 @@ namespace SGS.ServicesTests.Documents
         {
             // Arrange
             var documentId = Guid.NewGuid();
-            var filePath = "test.pdf";
+            string filePath = "test.pdf";
             var document = new Document { Id = documentId, FilePath = filePath };
 
             var documentRepositoryMock = new Mock<IDocumentRepository>();

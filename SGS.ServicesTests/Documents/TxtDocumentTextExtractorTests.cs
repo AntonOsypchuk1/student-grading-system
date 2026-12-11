@@ -21,7 +21,7 @@ public class TxtDocumentTextExtractorTests : IDisposable
         var extractor = new TxtDocumentTextExtractor();
 
         // Act
-        var result = extractor.CanExtract("test.txt");
+        bool result = extractor.CanExtract("test.txt");
 
         // Assert
         Assert.True(result);
@@ -34,7 +34,7 @@ public class TxtDocumentTextExtractorTests : IDisposable
         var extractor = new TxtDocumentTextExtractor();
 
         // Act
-        var result = extractor.CanExtract("test.pdf");
+        bool result = extractor.CanExtract("test.pdf");
 
         // Assert
         Assert.False(result);
@@ -45,12 +45,12 @@ public class TxtDocumentTextExtractorTests : IDisposable
     {
         // Arrange
         var extractor = new TxtDocumentTextExtractor();
-        var txtFilePath = Path.Combine(_testFilesPath, "real_test.txt");
-        var expectedContent = "This is a real test file.\r\nIt contains multiple lines.\r\nThe extractor should correctly handle line breaks.";
-        var fileBytes = await File.ReadAllBytesAsync(txtFilePath);
+        string txtFilePath = Path.Combine(_testFilesPath, "real_test.txt");
+        string expectedContent = "This is a real test file.\r\nIt contains multiple lines.\r\nThe extractor should correctly handle line breaks.";
+        byte[] fileBytes = await File.ReadAllBytesAsync(txtFilePath);
 
         // Act
-        var result = await extractor.ExtractTextAsync(fileBytes);
+        string result = await extractor.ExtractTextAsync(fileBytes);
 
         // Assert
         Assert.Equal(expectedContent, result);
@@ -61,8 +61,8 @@ public class TxtDocumentTextExtractorTests : IDisposable
     {
         // Arrange
         var extractor = new TxtDocumentTextExtractor();
-        var txtFilePath = Path.Combine(_testFilesPath, "utf8_bom_test.txt");
-        var expectedContent = "UTF-8 BOM test file content";
+        string txtFilePath = Path.Combine(_testFilesPath, "utf8_bom_test.txt");
+        string expectedContent = "UTF-8 BOM test file content";
             
         // Create a UTF-8 file with BOM
         await using (var fs = new FileStream(txtFilePath, FileMode.Create))
@@ -74,10 +74,10 @@ public class TxtDocumentTextExtractorTests : IDisposable
             fs.Write(content, 0, content.Length);
         }
             
-        var fileBytes = await File.ReadAllBytesAsync(txtFilePath);
+        byte[] fileBytes = await File.ReadAllBytesAsync(txtFilePath);
 
         // Act
-        var result = await extractor.ExtractTextAsync(fileBytes);
+        string result = await extractor.ExtractTextAsync(fileBytes);
 
         // Assert
         Assert.Equal(expectedContent, result);
@@ -85,7 +85,7 @@ public class TxtDocumentTextExtractorTests : IDisposable
         
     private void CreateTestTxtFile()
     {
-        var content = "This is a real test file.\r\nIt contains multiple lines.\r\nThe extractor should correctly handle line breaks.";
+        string content = "This is a real test file.\r\nIt contains multiple lines.\r\nThe extractor should correctly handle line breaks.";
         File.WriteAllText(Path.Combine(_testFilesPath, "real_test.txt"), content);
     }
         

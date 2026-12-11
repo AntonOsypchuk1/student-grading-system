@@ -29,9 +29,11 @@ public class DocumentService(
             {
                 var assignment = await UnitOfWork.Assignments.GetByIdAsync(command.AssignmentId, cancellationToken);
                 if (assignment == null)
+                {
                     return Result<DocumentDto>.Failure("Assignment not found");
-                
-                var filePath =
+                }
+
+                string filePath =
                     await fileStorageService.SaveFileAsync(command.FileName, command.FileContent, cancellationToken);
                 Logger.LogInformation("File saved successfully at: {FilePath}", filePath);
 
@@ -93,7 +95,7 @@ public class DocumentService(
                 return Result<byte[]>.Failure("Document not found.");
             }
 
-            var fileContent = await fileStorageService.GetFileAsync(document.FilePath, cancellationToken);
+            byte[] fileContent = await fileStorageService.GetFileAsync(document.FilePath, cancellationToken);
             Logger.LogInformation("Successfully retrieved content for document with ID: {DocumentId}", id);
         
             return Result<byte[]>.Success(fileContent);
@@ -119,9 +121,9 @@ public class DocumentService(
                 return Result<string>.Failure("Document not found.");
             }
                 
-            var filePath = document.FilePath;
+            string filePath = document.FilePath;
                 
-            var fileContent = await fileStorageService.GetFileTextAsync(filePath, extractionManager, cancellationToken);
+            string fileContent = await fileStorageService.GetFileTextAsync(filePath, extractionManager, cancellationToken);
             Logger.LogInformation("Successfully retrieved content for document with ID: {DocumentId}", id);
 
             return Result<string>.Success(fileContent);
@@ -151,7 +153,11 @@ public class DocumentService(
                 var grades = await UnitOfWork.Grades.GetByDocumentIdAsync(document.Id, cancellationToken);
                 var grade = grades.FirstOrDefault();
 
-                if (grade == null) continue;
+                if (grade == null)
+                {
+                    continue;
+                }
+
                 document.Grade = grade.EditedGrade ?? grade.GeneratedGrade;
                 document.IsFinalized = grade.IsFinalized;
             }
@@ -205,7 +211,11 @@ public class DocumentService(
                     var grades = await UnitOfWork.Grades.GetByDocumentIdAsync(document.Id, cancellationToken);
                     var grade = grades.FirstOrDefault();
 
-                    if (grade == null) continue;
+                    if (grade == null)
+                    {
+                        continue;
+                    }
+
                     document.Grade = grade.EditedGrade ?? grade.GeneratedGrade;
                     document.IsFinalized = grade.IsFinalized;
                 }

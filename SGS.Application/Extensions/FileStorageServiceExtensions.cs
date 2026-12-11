@@ -15,7 +15,7 @@ public static class FileStorageServiceExtensions
         IDocumentTextExtractionManager extractionManager,
         CancellationToken cancellationToken = default)
     {
-        var fileBytes = await fileStorage.GetFileAsync(filePath, cancellationToken);
+        byte[] fileBytes = await fileStorage.GetFileAsync(filePath, cancellationToken);
             
         return await extractionManager.ExtractTextAsync(filePath, fileBytes, cancellationToken);
     }

@@ -21,7 +21,9 @@ public sealed class LlmRubricEvidenceProvider(
         var matcher = new VerbatimQuoteMatcher(request.DocumentText);
         var (items, issues) = Validate(request, output.Value, matcher, output.HadRetry);
         if (issues.Count == 0)
+        {
             return new(Source, items);
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         var repairRequest = SelectCriteriaForRepair(request, items, issues);
@@ -39,7 +41,9 @@ public sealed class LlmRubricEvidenceProvider(
         cancellationToken.ThrowIfCancellationRequested();
         var (repairedItems, repairIssues) = Validate(repairRequest, repaired.Value, matcher, hadRetry: true);
         if (repairIssues.Count != 0)
+        {
             throw new InvalidDataException($"LLM evidence failed validation after one repair: {Describe(repairIssues)}.");
+        }
 
         var repairedIds = repairRequest.Criteria.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         var merged = items.Where(item => !repairedIds.Contains(item.CriterionId))
@@ -55,7 +59,9 @@ public sealed class LlmRubricEvidenceProvider(
     {
         // An untrustworthy response structure requires a complete repair.
         if (issues.Any(issue => issue.Code is "unknown_criterion" or "null_criterion" or "missing_criterion_set"))
+        {
             return request;
+        }
 
         var validIds = validItems.Select(item => item.CriterionId).ToHashSet(StringComparer.Ordinal);
         var failedCriteria = request.Criteria.Where(c => !validIds.Contains(c.Id)).ToArray();
@@ -75,11 +81,19 @@ public sealed class LlmRubricEvidenceProvider(
         }
 
         if (rows.Count != request.Criteria.Count)
+        {
             issues.Add(new("criterion_count_mismatch"));
+        }
+
         if (rows.Any(r => r is null))
+        {
             issues.Add(new("null_criterion"));
+        }
+
         if (rows.Any(r => r is not null && !request.Criteria.Any(c => c.Id == r.Id)))
+        {
             issues.Add(new("unknown_criterion"));
+        }
 
         foreach (var c in request.Criteria)
         {
@@ -91,31 +105,46 @@ public sealed class LlmRubricEvidenceProvider(
             }
 
             var row = matches[0];
-            var issueCount = issues.Count;
+            int issueCount = issues.Count;
             if (!double.IsFinite(row.Score) || row.Score < 0 || row.Score > c.MaxScore)
+            {
                 issues.Add(new("invalid_score", c.Id));
+            }
+
             if (string.IsNullOrWhiteSpace(row.Explanation))
+            {
                 issues.Add(new("missing_explanation", c.Id));
+            }
 
             var quotes = new List<string>();
             if (row.Quotes is null || (row.Score > 0 && row.Quotes.Count == 0))
+            {
                 issues.Add(new("missing_quotes", c.Id));
+            }
             else
             {
-                for (var index = 0; index < row.Quotes.Count; index++)
+                for (int index = 0; index < row.Quotes.Count; index++)
                 {
-                    var quote = row.Quotes[index];
+                    string quote = row.Quotes[index];
                     if (string.IsNullOrWhiteSpace(quote))
+                    {
                         issues.Add(new("empty_quote", c.Id, index));
-                    else if (!matcher.TryMatch(quote, out var verbatim))
+                    }
+                    else if (!matcher.TryMatch(quote, out string verbatim))
+                    {
                         issues.Add(new("unmatched_quote", c.Id, index));
+                    }
                     else
+                    {
                         quotes.Add(verbatim);
+                    }
                 }
             }
 
             if (issues.Count == issueCount)
+            {
                 items.Add(new(c.Id, Source, row.Score / c.MaxScore, quotes, [], row.Explanation, hadRetry));
+            }
         }
 
         // A partial valid set must never become a grade.
