@@ -35,7 +35,7 @@ public sealed record CriterionRiskAssessment(
 public sealed record CreditRiskAssessment(double Indicator, IReadOnlyList<AtomicItemRisk> Items)
 {
     public IReadOnlyList<CriterionRiskAssessment> Criteria { get; init; } = [];
-    // Shadow diagnostic only; the existing Indicator and scheduling remain authoritative.
+    // Experimental diagnostic for advisory review; existing Indicator and scheduling remain unchanged.
     public double EvidenceRiskIndicator { get; init; }
     public bool RequiresReview => true;
 }

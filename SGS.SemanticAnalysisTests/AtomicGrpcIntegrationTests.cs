@@ -20,7 +20,9 @@ public sealed class AtomicGrpcIntegrationTests
         using var factory = Factory(handler);
         using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
         var client = new GrpcService.SemanticAnalysisServiceClient(channel);
-        var response = await client.EvaluateAtomicDocumentAsync(Request(), Headers());
+        var request = Request();
+        request.CriterionReviewBudget = 0;
+        var response = await client.EvaluateAtomicDocumentAsync(request, Headers());
         Assert.Equal(2, handler.Bodies.Count);
         Assert.True(response.Initial.HasCandidateScore);
         Assert.Equal(100, response.Initial.CandidateScore, 8);
@@ -33,6 +35,10 @@ public sealed class AtomicGrpcIntegrationTests
         Assert.Equal(50, response.Verified.UnresolvedCredit, 8);
         Assert.True(response.Initial.RequiresTeacherReview);
         Assert.True(response.Verified.RequiresTeacherReview);
+        Assert.Equal(0, response.Initial.CriterionReviewPlan.RecommendedCount);
+        Assert.Equal(1, response.Verified.CriterionReviewPlan.RecommendedCount);
+        Assert.True(response.Verified.CriterionReviewPlan.BudgetExceeded);
+        Assert.True(Assert.Single(response.Verified.CriterionReviewPlan.Decisions).Mandatory);
         Assert.Equal("completed", response.VerificationStatus);
         Assert.Contains("one", response.DisputedItemIds);
         Assert.Equal(2, response.ModelCalls.Count);
@@ -63,9 +69,13 @@ public sealed class AtomicGrpcIntegrationTests
         using var handler = new ModelHandler(["not JSON"]);
         using var factory = Factory(handler);
         using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
-        var response = await new GrpcService.SemanticAnalysisServiceClient(channel).EvaluateAtomicDocumentAsync(Request(), Headers());
+        var request = Request();
+        request.CriterionReviewBudget = 1;
+        var response = await new GrpcService.SemanticAnalysisServiceClient(channel).EvaluateAtomicDocumentAsync(request, Headers());
         Assert.Single(handler.Bodies);
         Assert.False(response.Initial.HasCandidateScore);
+        Assert.Null(response.Initial.CriterionReviewPlan);
+        Assert.Null(response.Verified.CriterionReviewPlan);
         Assert.False(response.Verified.HasCandidateScore);
         Assert.Equal(1, Assert.Single(response.ModelCalls).Diagnostics.Requests);
         var usage = response.ModelCalls[0].Diagnostics;
@@ -91,6 +101,7 @@ public sealed class AtomicGrpcIntegrationTests
         Assert.True(response.Initial.HasCandidateScore);
         Assert.Null(response.Verified);
         Assert.Equal("not_requested", response.VerificationStatus);
+        Assert.Null(response.Initial.CriterionReviewPlan);
         Assert.Single(handler.Bodies);
     }
 

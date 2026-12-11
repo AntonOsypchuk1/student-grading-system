@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Protos;
 using SemanticAnalysis.Service.Prompts.Transport;
 
@@ -21,12 +22,13 @@ internal static class AtomicDocumentMapper
     public static AtomicDocumentResponse ToResponse(AtomicDocumentRequest request, AtomicRubric rubric,
         AtomicPipelineResult result, AtomicModelCalls calls)
     {
+        uint? reviewBudget = request.HasCriterionReviewBudget ? request.CriterionReviewBudget : null;
         var response = new AtomicDocumentResponse
         {
             RubricSha256 = rubric.Sha256,
             ContextSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.DocumentText))).ToLowerInvariant(),
             Initial = Pass("llm-atomic-v2", rubric.MaxScore, result.InitialScore, result.InitialRisk,
-                result.InitialLatencyMs, result.InitialScore is null ? result.Failure : null),
+                result.InitialLatencyMs, result.InitialScore is null ? result.Failure : null, reviewBudget),
             ModelCalls = { calls.Calls },
             VerificationStatus = request.Verify ? "failed" : "not_requested"
         };
@@ -41,7 +43,7 @@ internal static class AtomicDocumentMapper
             var verification = result.Verification;
             response.Verified = Pass(request.CompactVerificationContext ? "adaptive-verified-compact-v1" : "adaptive-verified-v2", rubric.MaxScore, verification?.FinalScore,
                 verification?.FinalRisk, result.InitialLatencyMs + result.VerificationLatencyMs,
-                verification?.FailureReason ?? result.Failure);
+                verification?.FailureReason ?? result.Failure, reviewBudget);
             response.VerificationLatencyMs = result.VerificationLatencyMs;
             if (verification is not null)
             {
@@ -63,7 +65,7 @@ internal static class AtomicDocumentMapper
     }
 
     private static AtomicPassResult Pass(string method, double maxScore, AtomicScoreResult? score,
-        CreditRiskAssessment? risk, double elapsed, string? failure)
+        CreditRiskAssessment? risk, double elapsed, string? failure, uint? reviewBudget)
     {
         var result = new AtomicPassResult
         {
@@ -72,6 +74,8 @@ internal static class AtomicDocumentMapper
         };
         if (score is null || risk is null) return result;
         result.EvidenceRiskIndicator = risk.EvidenceRiskIndicator;
+        if (reviewBudget.HasValue && string.IsNullOrEmpty(failure))
+            result.CriterionReviewPlan = MapReviewPlan(CriterionReviewPolicy.Build(risk, reviewBudget.Value));
         result.CandidateScore = score.CandidateScore;
         result.UnresolvedCredit = score.UnresolvedCredit;
         result.ConditionalUpperScore = score.ConditionalUpperScore;
@@ -92,6 +96,20 @@ internal static class AtomicDocumentMapper
         }));
         return result;
     }
+
+    private static AtomicCriterionReviewPlan MapReviewPlan(CriterionReviewPlan plan) => new()
+    {
+        PolicyVersion = CriterionReviewPolicy.Version,
+        RequestedBudget = plan.RequestedBudget,
+        RecommendedCount = plan.RecommendedCount,
+        MandatoryCount = plan.MandatoryCount,
+        BudgetExceeded = plan.BudgetExceeded,
+        Decisions = { plan.Decisions.Select(d => new AtomicCriterionReviewDecision
+        {
+            CriterionId = d.CriterionId, Priority = d.Priority, Recommended = d.Recommended,
+            Mandatory = d.Mandatory, Reason = d.Reason
+        }) }
+    };
 
     private static AtomicCriterionRisk MapRisk(CriterionRiskAssessment risk) => new()
     {
