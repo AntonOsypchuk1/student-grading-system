@@ -7,6 +7,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Providers;
+using SemanticAnalysis.Service.Evaluation.Scoring;
+using SemanticAnalysis.Service.Evaluation.Risk;
+using SemanticAnalysis.Service.Evaluation.Verification;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts;
 using SemanticAnalysis.Service.Prompts.Models;
@@ -89,6 +92,80 @@ public sealed class PromptRunnerTests
             "EvaluateRubric", new { DocumentText = "answer" }, default));
         Assert.Equal(2, handler.Calls);
     }
+
+    [Fact]
+    public async Task AtomicProviderUsesActualYamlAndConnectorInOneInvocation()
+    {
+        using var handler = new ModelHandler([AtomicOutput]);
+        var rubric = new AtomicRubric("a", "v1", 10,
+            [new AtomicRubricCriterion("c", 10, 1, [new AtomicRubricItem("a1", 10, "Reset router", "Actual reset result")])]);
+        var batch = await new AtomicEvidenceProvider(Runner(handler)).CollectAsync("Reset.", "Reset result.", rubric);
+        Assert.Equal(AtomicEvidenceState.Supported, Assert.Single(batch.Judgments).State);
+        Assert.Equal(1, handler.Calls);
+        Assert.Contains("Reset result.", handler.LastBody);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    [InlineData("""{"items":[{"id":"a1","state":"Supported","evidenceIds":["E0001"],"explanation":"proof","score":10}]}""")]
+    public async Task AtomicInvalidJsonOrExtraScoreFieldDoesNotRetry(string json)
+    {
+        using var handler = new ModelHandler([json, AtomicOutput]);
+        await Assert.ThrowsAsync<JsonException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "EvaluateAtomicRubric", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task AtomicLengthLimitRejectsEvenParseableOutput()
+    {
+        using var handler = new ModelHandler([AtomicOutput], "length");
+        await Assert.ThrowsAsync<PromptOutputLimitException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "EvaluateAtomicRubric", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task AtomicVerifierUsesActualYamlAndReusesFirstPassThroughConnector()
+    {
+        using var handler = new ModelHandler([AtomicOutput, AtomicOutput]);
+        var runner = Runner(handler);
+        var rubric = new AtomicRubric("a", "v1", 10,
+            [new AtomicRubricCriterion("c", 10, 1, [new AtomicRubricItem("a1", 10, "Reset router", "Actual reset result")])]);
+        var initial = await new AtomicEvidenceProvider(runner).CollectAsync("Reset.", "Reset result.", rubric);
+        var verifier = new AtomicEvidenceVerifier(runner, new AtomicRubricScorer(), new CreditRiskEstimator(),
+            new AdaptiveVerificationPolicy(), NullLogger<AtomicEvidenceVerifier>.Instance);
+        var result = await verifier.VerifyAsync("Reset.", rubric, initial, false);
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(AtomicVerificationStatus.Completed, result.Status);
+        Assert.Equal(10, result.FinalScore.CandidateScore, 8);
+        Assert.Contains("selectedItemIds", handler.LastBody);
+        Assert.Contains("Reset result.", handler.LastBody);
+        Assert.DoesNotContain("Proof.", handler.LastBody);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    public async Task AtomicVerifierMalformedJsonDoesNotRetry(string json)
+    {
+        using var handler = new ModelHandler([json, AtomicOutput]);
+        await Assert.ThrowsAsync<JsonException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "VerifyAtomicRubric", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task AtomicVerifierOutputLimitDoesNotRetry()
+    {
+        using var handler = new ModelHandler([AtomicOutput], "length");
+        await Assert.ThrowsAsync<PromptOutputLimitException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "VerifyAtomicRubric", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    private const string AtomicOutput = """{"items":[{"id":"a1","state":"Supported","evidenceIds":["E0001"],"explanation":"Proof."}]}""";
 
     private const string ValidOutput = "{\"criteria\":[{\"id\":\"x\",\"score\":8,\"explanation\":\"Good explanation.\",\"quotes\":[\"Independent encoding.\"]}]}";
     private static SemanticKernelPromptRunner Runner(ModelHandler handler, bool useOpenRouter = false)
