@@ -17,7 +17,8 @@ public sealed class AtomicEvidenceVerifier(
 {
     public async Task<AtomicVerificationResult> VerifyAsync(string question, AtomicRubric rubric,
         AtomicEvidenceBatch initialBatch, bool partialExtraction,
-        int maxUnits = AdaptiveVerificationPolicy.MaxUnits, CancellationToken cancellationToken = default)
+        int maxUnits = AdaptiveVerificationPolicy.MaxUnits, CancellationToken cancellationToken = default,
+        bool compactContext = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000)
@@ -47,19 +48,21 @@ public sealed class AtomicEvidenceVerifier(
         var selectedGroups = rubric.Criteria.SelectMany(c => c.Items)
             .Where(i => selectedIds.Contains(i.Id) && i.DistinctEvidenceGroup is not null)
             .Select(i => i.DistinctEvidenceGroup).ToHashSet(StringComparer.Ordinal);
-        // Keep related criteria/groups for dependencies, not unrelated rubric text. Full document evidence
-        // remains available because retrieving only positive citations would hide counterevidence.
+        // Keep related criteria/groups for dependencies, not unrelated rubric text.
         var verificationCriteria = rubric.Criteria.Where(c => c.Items.Any(i => selectedIds.Contains(i.Id) ||
             (i.DistinctEvidenceGroup is not null && selectedGroups.Contains(i.DistinctEvidenceGroup)))).ToArray();
         // Use the scorer's validated judgment snapshots rather than mutable caller lists.
         var original = initialScore.Criteria.SelectMany(c => c.Items).Select(i => i.Judgment).ToArray();
+        var context = VerificationContextSelector.Select(initialBatch, auditScore, verificationCriteria, selectedIds,
+            compactContext);
         IReadOnlyList<AtomicEvidence> verification = [];
         string? failure = null;
         Dictionary<string, AtomicEvidence>? verifiedById = null;
 
         try
         {
-            var output = await prompts.RunAsync<AtomicRubricResponse>("VerifyAtomicRubric", new
+            var output = await prompts.RunAsync<AtomicRubricResponse>(
+                context.IsCompact ? "VerifyAtomicRubricCompact" : "VerifyAtomicRubric", new
             {
                 Question = question,
                 // Request judgments only for selected IDs, with the relevant rubric context.
@@ -70,7 +73,7 @@ public sealed class AtomicEvidenceVerifier(
                     Items = c.Items.Select(i => new { i.Id, i.Requirement, i.EvidenceRule, i.DistinctEvidenceGroup })
                 }),
                 SelectedItemIds = selections.Select(s => s.ItemId).ToArray(),
-                EvidenceFragments = fragments
+                EvidenceFragments = context.Fragments
             }, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (output.HadRetry)
@@ -81,6 +84,11 @@ public sealed class AtomicEvidenceVerifier(
                 verification.Select(v => v.ItemId).Distinct(StringComparer.Ordinal).Count() != selectedIds.Count ||
                 verification.Any(v => !selectedIds.Contains(v.ItemId)))
                 throw new InvalidDataException("Verifier must return exactly the selected item IDs.");
+
+            // Validate against the actual request, not merely the complete original document.
+            if (verification.Any(v => v.EvidenceIds.Any(id => !context.Fragments.ContainsKey(id)) ||
+                (v.DistinctProof is { } proof && !context.Fragments.ContainsKey(proof.EvidenceId))))
+                throw new InvalidDataException("Verifier cited evidence outside its supplied context.");
 
             verifiedById = verification.ToDictionary(v => v.ItemId, StringComparer.Ordinal);
             // Reuse the scorer's complete-set contract, including evidence IDs and explanations.
@@ -135,10 +143,18 @@ public sealed class AtomicEvidenceVerifier(
 
         var finalBatch = initialBatch with { Judgments = Array.AsReadOnly(finalJudgments) };
         var finalScore = scorer.Score(rubric, finalBatch, applyDeterministicChecks: true);
-        var finalRisk = riskEstimator.Assess(finalScore, partialExtraction, agreed.ToHashSet(StringComparer.Ordinal));
+        // Citation-seeded agreement is weaker than an independent full-document recheck.
+        // Keep its agreement in the trace but do not award the full-context risk discount.
+        var finalRisk = riskEstimator.Assess(finalScore, partialExtraction,
+            context.IsCompact ? null : agreed.ToHashSet(StringComparer.Ordinal));
         return new AtomicVerificationResult(initialBatch, initialScore, initialRisk, maxUnits, selections,
             failure is null ? AtomicVerificationStatus.Completed : AtomicVerificationStatus.Failed,
-            verification, agreed.AsReadOnly(), disputed.AsReadOnly(), failure, finalBatch, finalScore, finalRisk);
+            verification, agreed.AsReadOnly(), disputed.AsReadOnly(), failure, finalBatch, finalScore, finalRisk)
+        {
+            VerificationContextMode = context.IsCompact ? "compact" : "full",
+            VerificationContextReason = context.Reason,
+            VerificationFragmentIds = context.Fragments.Keys.ToArray()
+        };
 
         AtomicEvidence Fuse(AtomicEvidence first)
         {

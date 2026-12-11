@@ -182,6 +182,7 @@ message AtomicDocumentRequest {
   string expected_model = 6;
   string expected_provider = 7; // OpenRouter provider slug/name, checked against the response.
   int32 expected_max_tokens = 8;
+  bool compact_verification_context = 9; // Opt-in citation-seeded verification with full-context fallback.
 }
 message AtomicRubricInput {
   string assignment_id = 1;
@@ -221,6 +222,9 @@ message AtomicDocumentResponse {
   int32 verification_invocations = 14;
   double verification_latency_ms = 15;
   repeated AtomicPromptCall model_calls = 16;
+  string verification_context_mode = 17;
+  string verification_context_reason = 18;
+  repeated string verification_fragment_ids = 19;
 }
 message AtomicPassResult {
   string method_version = 1;
