@@ -69,8 +69,10 @@ public class BaseControllerTests : IClassFixture<CustomWebApplicationFactory<Pro
     private async Task RefreshTokensIfNeeded(HttpClient client)
     {
         if (string.IsNullOrEmpty(_currentRefreshToken))
+        {
             return;
-        
+        }
+
         var refreshRequest = new RefreshTokenRequestDto { RefreshToken = _currentRefreshToken };
         var refreshResponse = await client.PostAsJsonAsync($"/api/auth/refresh", refreshRequest);
     

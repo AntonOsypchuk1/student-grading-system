@@ -30,11 +30,11 @@ public class DiskFileStorageServiceTests
             
         // Arrange
         var service = new DiskFileStorageService(_optionsMock.Object);
-        var fileName = "test.txt";
-        var content = new byte[] { 1, 2, 3 };
+        string fileName = "test.txt";
+        byte[] content = new byte[] { 1, 2, 3 };
 
         // Act
-        var result = await service.SaveFileAsync(fileName, content);
+        string result = await service.SaveFileAsync(fileName, content);
 
         // Assert
         Assert.NotNull(result);

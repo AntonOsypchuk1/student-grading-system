@@ -21,7 +21,7 @@ public sealed class EvidenceRetrievalTests
             new("ocr-p2", 2, "Adjacency state: FULL.", SourceExtractionStatus.Extracted) { ImageId = "img-2" },
             new("p3", 3, "Other unrelated material about a separate subject and its details.", SourceExtractionStatus.Extracted)
         };
-        var sections = new[] { "Configuration", "Verification", "Appendix" };
+        string[] sections = new[] { "Configuration", "Verification", "Appendix" };
         var chunks = sources.Select((s, i) => new DocumentChunk($"c{i + 1}", "doc", s.Text, sections[i],
             new Utf8TokenEstimator().Estimate(s.Text), [new($"b{i}", s.SourceId, s.PageNumber, 0, s.Text.Length)])).ToArray();
         var blocks = sources.Select((source, i) => new DocumentBlock($"b{i}",
@@ -38,7 +38,11 @@ public sealed class EvidenceRetrievalTests
     {
         var response = new EvaluateDocumentResponse { Score = score, MaxScore = 10, MethodVersion = Pipeline };
         var evidence = new GradingEvidence { Source = "llm-rubric-v1", NormalizedScore = score / 10, Explanation = "fixture" };
-        if (quote is not null) evidence.Quotes.Add(quote);
+        if (quote is not null)
+        {
+            evidence.Quotes.Add(quote);
+        }
+
         response.Criteria.Add(new HybridCriterionResult { Id = "ospf", NormalizedScore = score / 10, Evidence = { evidence } });
         return response;
     }
@@ -134,12 +138,16 @@ public sealed class EvidenceRetrievalTests
     [Fact]
     public async Task Restricted_and_partial_zeros_are_provisional_predictions()
     {
-        foreach (var (mode, status) in new[] { ("lexical-section-v1", ExtractionStatus.Complete),
+        foreach ((string mode, var status) in new[] { ("lexical-section-v1", ExtractionStatus.Complete),
                      ("full-document-v1", ExtractionStatus.Partial) })
         {
             var runner = new ExperimentRunner((_, _) => Task.FromResult(Response(0)), EvidenceContextSelector.Create(mode, 2));
             var results = new List<EvaluationAttempt>();
-            await foreach (var result in runner.RunAsync(Dataset(Submission(status)), Pipeline, 1)) results.Add(result);
+            await foreach (var result in runner.RunAsync(Dataset(Submission(status)), Pipeline, 1))
+            {
+                results.Add(result);
+            }
+
             var attempt = Assert.Single(results);
             Assert.Equal(AttemptStatus.Scored, attempt.Status);
             Assert.Equal(0d, attempt.Score!.Value);
@@ -156,7 +164,11 @@ public sealed class EvidenceRetrievalTests
         var runner = new ExperimentRunner((_, _) => Task.FromResult(Response(0)),
             EvidenceContextSelector.Create("full-document-v1", 2));
         var results = new List<EvaluationAttempt>();
-        await foreach (var result in runner.RunAsync(Dataset(Submission()), Pipeline, 1)) results.Add(result);
+        await foreach (var result in runner.RunAsync(Dataset(Submission()), Pipeline, 1))
+        {
+            results.Add(result);
+        }
+
         var attempt = Assert.Single(results);
         Assert.Equal(AttemptStatus.Scored, attempt.Status);
         Assert.Equal(0d, attempt.Score!.Value);
@@ -185,7 +197,9 @@ public sealed class EvidenceRetrievalTests
             EvidenceContextSelector.Create("full-document-v1", 2));
         var results = new List<EvaluationAttempt>();
         await foreach (var result in runner.RunAsync(Dataset(Submission(ExtractionStatus.Partial), rubric), Pipeline, 1))
+        {
             results.Add(result);
+        }
 
         var attempt = Assert.Single(results);
         Assert.Equal(AttemptStatus.Scored, attempt.Status);
@@ -203,7 +217,9 @@ public sealed class EvidenceRetrievalTests
             EvidenceContextSelector.Create("full-document-v1", 2));
         var results = new List<EvaluationAttempt>();
         await foreach (var result in runner.RunAsync(Dataset(Submission(ExtractionStatus.Partial)), Pipeline, 1))
+        {
             results.Add(result);
+        }
 
         var attempt = Assert.Single(results);
         Assert.Equal(AttemptStatus.NoScore, attempt.Status);
@@ -224,7 +240,11 @@ public sealed class EvidenceRetrievalTests
             return Task.FromResult(Response(5, "FULL"));
         }, EvidenceContextSelector.Create("lexical-section-v1", 2));
         var results = new List<EvaluationAttempt>();
-        await foreach (var result in runner.RunAsync(Dataset(submission), Pipeline, 1)) results.Add(result);
+        await foreach (var result in runner.RunAsync(Dataset(submission), Pipeline, 1))
+        {
+            results.Add(result);
+        }
+
         var attempt = Assert.Single(results);
         Assert.Equal(AttemptStatus.Scored, attempt.Status);
         Assert.True(attempt.RequiresReview);
@@ -238,7 +258,11 @@ public sealed class EvidenceRetrievalTests
         var runner = new ExperimentRunner((_, _) => throw new InvalidOperationException("Must not call service"),
             EvidenceContextSelector.Create("lexical-section-v1", 2));
         var results = new List<EvaluationAttempt>();
-        await foreach (var result in runner.RunAsync(Dataset(Submission(ExtractionStatus.Unreadable)), Pipeline, 1)) results.Add(result);
+        await foreach (var result in runner.RunAsync(Dataset(Submission(ExtractionStatus.Unreadable)), Pipeline, 1))
+        {
+            results.Add(result);
+        }
+
         var attempt = Assert.Single(results);
         Assert.Equal(AttemptStatus.ExtractionUnavailable, attempt.Status);
         Assert.Null(attempt.Score);
@@ -279,7 +303,11 @@ public sealed class EvidenceRetrievalTests
         var runner = new ExperimentRunner((_, _) => Task.FromResult(Response(5, "fabricated quote")),
             EvidenceContextSelector.Create("full-document-v1", 2));
         var results = new List<EvaluationAttempt>();
-        await foreach (var result in runner.RunAsync(Dataset(Submission()), Pipeline, 1)) results.Add(result);
+        await foreach (var result in runner.RunAsync(Dataset(Submission()), Pipeline, 1))
+        {
+            results.Add(result);
+        }
+
         var attempt = Assert.Single(results);
         Assert.True(attempt.RequiresReview);
         Assert.Empty(Assert.Single(attempt.Retrieval!.Quotes!).Citations);
@@ -308,15 +336,21 @@ public sealed class EvidenceRetrievalTests
 
         var results = new List<EvaluationAttempt>();
         await foreach (var result in runner.RunAsync(Dataset(Submission()), GradingStrategies.EvidenceGrounded, 1))
+        {
             results.Add(result);
+        }
 
         var attempt = Assert.Single(results);
         Assert.Equal(scenario == "valid" ? AttemptStatus.Scored : AttemptStatus.InvalidResponse, attempt.Status);
         Assert.True(attempt.RequiresReview);
         if (scenario == "valid")
+        {
             Assert.NotEmpty(Assert.Single(attempt.Retrieval!.Quotes!).Citations);
+        }
         else
+        {
             Assert.Null(attempt.Score);
+        }
     }
 
     [Fact]
@@ -340,7 +374,7 @@ public sealed class EvidenceRetrievalTests
     public void Diagram_citations_identify_reconstruction_not_native_or_ocr_text()
     {
         var graph = new DiagramGraph([], [new DiagramEdge("n1", "n2", 0.9)]);
-        var text = graph.ToEvidenceText();
+        string text = graph.ToEvidenceText();
         var source = new DocumentSource("diagram-img-1", 3, text, SourceExtractionStatus.Extracted)
         {
             Diagram = graph,
@@ -361,13 +395,13 @@ public sealed class EvidenceRetrievalTests
     public void Diagram_selection_preserves_warning_even_when_only_an_edge_matches()
     {
         var graph = new DiagramGraph([], [new DiagramEdge("n1", "n2", 0.9)]);
-        var text = graph.ToEvidenceText();
+        string text = graph.ToEvidenceText();
         var source = new DocumentSource("diagram-img-1", 1, text, SourceExtractionStatus.Extracted)
         {
             Diagram = graph,
             ImageId = "img-1"
         };
-        var edgeStart = text.IndexOf("n1 --- n2", StringComparison.Ordinal);
+        int edgeStart = text.IndexOf("n1 --- n2", StringComparison.Ordinal);
         var warningChunk = new DocumentChunk("warning", "doc", text[..edgeStart], "Topology", 50,
             [new ChunkSourceSpan("diagram-img-1", source.SourceId, 1, 0, edgeStart)]);
         var edgeChunk = new DocumentChunk("edge", "doc", text[edgeStart..], "Topology", 10,
@@ -394,24 +428,24 @@ public sealed class EvidenceRetrievalTests
     [Fact]
     public void Overlapping_chunks_do_not_duplicate_canonical_text()
     {
-        const string text = "OSPF neighbor FULL";
-        var source = new DocumentSource("p1", 1, text, SourceExtractionStatus.Extracted);
-        var block = new DocumentBlock("b0", DocumentContentKind.Paragraph, text, "Verification", "p1", 0);
-        var first = new DocumentChunk("first", "doc", text[..13], "Verification", 5,
+        const string Text = "OSPF neighbor FULL";
+        var source = new DocumentSource("p1", 1, Text, SourceExtractionStatus.Extracted);
+        var block = new DocumentBlock("b0", DocumentContentKind.Paragraph, Text, "Verification", "p1", 0);
+        var first = new DocumentChunk("first", "doc", Text[..13], "Verification", 5,
             [new ChunkSourceSpan("b0", "p1", 1, 0, 13)]);
-        var second = new DocumentChunk("second", "doc", text[5..], "Verification", 5,
-            [new ChunkSourceSpan("b0", "p1", 1, 5, text.Length - 5)]);
+        var second = new DocumentChunk("second", "doc", Text[5..], "Verification", 5,
+            [new ChunkSourceSpan("b0", "p1", 1, 5, Text.Length - 5)]);
         var original = Submission();
         var appendix = original.Blocks![2];
         var submission = original with
         {
-            Text = text + "\n\n" + appendix.Text,
+            Text = Text + "\n\n" + appendix.Text,
             Blocks = [block, appendix],
             Sources = [source, original.Sources[2]],
             Chunks = [first, second, original.Chunks[2]]
         };
         var context = EvidenceContextSelector.Create(EvidenceRetrievalModes.Lexical, 2)!.Select(Rubric, submission);
-        Assert.Equal(text, context.Text);
+        Assert.Equal(Text, context.Text);
     }
 
     [Fact]
@@ -446,7 +480,7 @@ public sealed class EvidenceRetrievalTests
     {
         var original = Submission(ExtractionStatus.Partial);
         var graph = new DiagramGraph([], [new DiagramEdge("n1", "n2", 0.9)]);
-        var diagramText = graph.ToEvidenceText();
+        string diagramText = graph.ToEvidenceText();
         var source = new DocumentSource("diagram-img-3", 3, diagramText, SourceExtractionStatus.Extracted)
         {
             Diagram = graph,

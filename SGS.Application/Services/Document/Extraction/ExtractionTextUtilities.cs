@@ -22,10 +22,18 @@ internal static class ExtractionTextUtilities
     {
         foreach (Match match in Lines.Matches(pageText))
         {
-            if (ignoredLineOffsets?.Contains(match.Index) == true) continue;
-            var trimmed = match.Value.Trim();
-            if (trimmed.Length == 0) continue;
-            var start = match.Index + (match.Value.Length - match.Value.TrimStart().Length);
+            if (ignoredLineOffsets?.Contains(match.Index) == true)
+            {
+                continue;
+            }
+
+            string trimmed = match.Value.Trim();
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            int start = match.Index + (match.Value.Length - match.Value.TrimStart().Length);
             // A page may break a heading at a hyphen. Fix the section label,
             // while keeping the original raw block texts and source offsets.
             if (blocks.Count > 0 && blocks[^1].SourceId == sourceId &&
@@ -35,8 +43,12 @@ internal static class ExtractionTextUtilities
                 section = blocks[^1].Text[..^1] + trimmed;
                 blocks[^1] = blocks[^1] with { SectionPath = section };
             }
-            var heading = LooksLikeHeading(trimmed);
-            if (heading) section = trimmed;
+            bool heading = LooksLikeHeading(trimmed);
+            if (heading)
+            {
+                section = trimmed;
+            }
+
             blocks.Add(new DocumentBlock($"b-{blocks.Count + 1:D6}",
                 heading ? DocumentContentKind.Heading : DocumentContentKind.Paragraph,
                 trimmed, section, sourceId, start));
@@ -45,9 +57,17 @@ internal static class ExtractionTextUtilities
 
     private static bool LooksLikeHeading(string value)
     {
-        if (value.Length > 110) return false;
-        if (NumberedTitle.IsMatch(value) || TaskTitle.IsMatch(value) || NamedTitle.IsMatch(value)) return true;
-        var letters = value.Where(char.IsLetter).ToArray();
+        if (value.Length > 110)
+        {
+            return false;
+        }
+
+        if (NumberedTitle.IsMatch(value) || TaskTitle.IsMatch(value) || NamedTitle.IsMatch(value))
+        {
+            return true;
+        }
+
+        char[] letters = value.Where(char.IsLetter).ToArray();
         return letters.Length >= 4 && value.Length <= 95 && letters.All(char.IsUpper);
     }
 
@@ -58,8 +78,8 @@ internal static class ExtractionTextUtilities
         IReadOnlyList<DocumentBlock> blocks,
         IReadOnlyList<string> warnings)
     {
-        var missing = sources.Any(s => s.Status == SourceExtractionStatus.EmptyOrUnreadable);
-        var nonText = sources.Any(s => s.HasNonTextContent);
+        bool missing = sources.Any(s => s.Status == SourceExtractionStatus.EmptyOrUnreadable);
+        bool nonText = sources.Any(s => s.HasNonTextContent);
         var status = blocks.Count == 0 ? ExtractionStatus.Unreadable :
             missing || nonText ? ExtractionStatus.Partial : ExtractionStatus.Complete;
         return new ExtractedDocument(id, format, sources, blocks, status, warnings);

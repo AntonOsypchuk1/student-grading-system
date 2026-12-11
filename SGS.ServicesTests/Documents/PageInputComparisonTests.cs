@@ -44,7 +44,7 @@ public sealed class PageInputComparisonTests
         var c = new BenchmarkCase("case", WorkType.Laboratory, "Configure OSPF", 100,
             [new("task", "Verify OSPF", 10, 1, [])], new(ReferenceKind.Synthetic, 80, "Test fixture."), SubmissionText: "Fixture");
         var sub = Submission() with { Text = "", Status = ExtractionStatus.Unreadable };
-        var calls = 0;
+        int calls = 0;
         var runner = new ExperimentRunner((request, _) =>
         {
             calls++;

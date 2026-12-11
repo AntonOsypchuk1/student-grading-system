@@ -20,11 +20,13 @@ public class UserController(IUserService userService) : BaseApiController
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetCurrentUser()
     {
-        var email = User.FindFirst(ClaimTypes.Email)?.Value
-            ?? User.FindFirst(JwtRegisteredClaimNames.Email)?.Value;
+        string? email = User.FindFirst(ClaimTypes.Email)?.Value
+                        ?? User.FindFirst(JwtRegisteredClaimNames.Email)?.Value;
         if (string.IsNullOrEmpty(email))
+        {
             return Unauthorized(new { error = "Invalid token." });
-        
+        }
+
         var result = await userService.GetUserByEmailAsync(email);
         return HandleResult(result);
     }

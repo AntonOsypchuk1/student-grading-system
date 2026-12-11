@@ -82,8 +82,10 @@ public class CourseRepository(AppDbContext context)
     public async Task AddCourseAsync(Course course, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(course.Title) || string.IsNullOrEmpty(course.Description))
+        {
             throw new ArgumentException("Course must have a title and description");
-            
+        }
+
         await CreateAsync(course, cancellationToken);
     }
 }

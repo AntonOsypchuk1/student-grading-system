@@ -26,7 +26,7 @@ public sealed class LexicalConceptEvidenceProvider : IGradingEvidenceProvider
             
             var quotes = new List<string>();
             var missing = new List<string>();
-            var covered = 0;
+            int covered = 0;
             
             foreach (var concept in criterion.Concepts)
             {
@@ -47,8 +47,8 @@ public sealed class LexicalConceptEvidenceProvider : IGradingEvidenceProvider
                 }
             }
 
-            var normalizedScore = (double)covered / criterion.Concepts.Count;
-            var explanation = "Literal concept mention coverage; does not establish correctness or handle negation.";
+            double normalizedScore = (double)covered / criterion.Concepts.Count;
+            string explanation = "Literal concept mention coverage; does not establish correctness or handle negation.";
             
             var evidence = new Evidence(criterion.Id, Source, normalizedScore, quotes, missing, explanation);
             
@@ -62,9 +62,9 @@ public sealed class LexicalConceptEvidenceProvider : IGradingEvidenceProvider
         string documentText,
         string term)
     {
-        var escapedTerm = Regex.Escape(term.Trim());
+        string escapedTerm = Regex.Escape(term.Trim());
 
-        var pattern =
+        string pattern =
             $@"(?<!{WordBoundary}){escapedTerm}(?!{WordBoundary})";
 
         return Regex.Match(

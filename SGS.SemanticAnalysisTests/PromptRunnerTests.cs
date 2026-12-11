@@ -172,8 +172,8 @@ public sealed class PromptRunnerTests
     {
         var options = Options.Create(new SemanticKernelSettings
         {
-            Provider = useOpenRouter ? ModelProvider.OpenRouter : ModelProvider.OpenAI,
-            OpenAI = new ModelProviderSettings
+            Provider = useOpenRouter ? ModelProvider.OpenRouter : ModelProvider.OpenAi,
+            OpenAi = new ModelProviderSettings
             {
                 Endpoint = "https://model.invalid/v1", ApiKey = "test-key", Model = "test-model"
             },
@@ -210,8 +210,8 @@ public sealed class PromptRunnerTests
         {
             LastUri = request.RequestUri!.ToString();
             LastBody = await request.Content!.ReadAsStringAsync(cancellationToken);
-            var content = outputs[Calls++];
-            var response = JsonSerializer.Serialize(new
+            string content = outputs[Calls++];
+            string response = JsonSerializer.Serialize(new
             {
                 id = "test", @object = "chat.completion", created = 1, model = "test-model",
                 choices = new[] { new { index = 0, message = new { role = "assistant", content }, finish_reason = finishReason } },

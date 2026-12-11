@@ -15,11 +15,15 @@ public sealed class AtomicEvidenceProvider(IStructuredPromptRunner prompts)
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000 ||
             string.IsNullOrWhiteSpace(documentText) || documentText.Length > 100_000)
+        {
             throw new ArgumentException("A question and usable full document text within service limits are required.");
+        }
 
         var fragments = EvidenceFragmentCatalog.Create(documentText).ToArray();
         if (fragments.Length == 0)
+        {
             throw new InvalidDataException("No evidence fragments available.");
+        }
 
         var output = await prompts.RunAsync<AtomicRubricResponse>("EvaluateAtomicRubric", new
         {
@@ -34,7 +38,10 @@ public sealed class AtomicEvidenceProvider(IStructuredPromptRunner prompts)
 
         // A retry would invalidate the single-invocation research protocol.
         if (output.HadRetry)
+        {
             throw new InvalidDataException("Atomic evaluation unexpectedly retried.");
+        }
+
         // Scoring validates the complete set and all evidence references before awarding credit.
         return new AtomicEvidenceBatch(rubric.Sha256, Array.AsReadOnly(fragments), ParseJudgments(output.Value));
     }
@@ -42,7 +49,9 @@ public sealed class AtomicEvidenceProvider(IStructuredPromptRunner prompts)
     internal static IReadOnlyList<AtomicEvidence> ParseJudgments(AtomicRubricResponse? response)
     {
         if (response?.Items is null || response.Items.Any(row => row is null))
+        {
             throw new InvalidDataException("Missing or null atomic judgments.");
+        }
 
         var judgments = response.Items.Select(row => new AtomicEvidence(
             row.Id, ParseState(row.State),

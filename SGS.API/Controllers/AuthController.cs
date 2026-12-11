@@ -26,7 +26,9 @@ public class AuthController(
     public async Task<IActionResult> Register([FromBody] RegisterUserCommand command)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         var result = await authService.RegisterUserAsync(command);
         return HandleCreatedResult(result, nameof(Login), new { email = command.Email });
@@ -40,12 +42,16 @@ public class AuthController(
     public async Task<IActionResult> Login([FromBody] LoginDto dto)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         var result = await authService.LoginAsync(dto.Email, dto.Password);
 
         if (!result.IsSuccess)
+        {
             return Unauthorized(new ProblemDetails { Detail = result.Error });
+        }
 
         return Ok(result.Data);
     }
@@ -58,19 +64,27 @@ public class AuthController(
     public async Task<IActionResult> Logout([FromBody] RefreshTokenRequestDto request)
     {
         if (string.IsNullOrEmpty(request.RefreshToken))
+        {
             return BadRequest(new ProblemDetails { Detail = "Refresh token is required." });
+        }
 
         var tokenResult = await refreshTokenService.GetRefreshTokenAsync(request.RefreshToken);
         if (!tokenResult.IsSuccess)
+        {
             return BadRequest(new ProblemDetails { Detail = tokenResult.Error });
+        }
 
         var existingRefreshToken = tokenResult.Data;
         if (existingRefreshToken is not { IsActive: true })
+        {
             return Unauthorized(new ProblemDetails { Detail = "Invalid or expired refresh token." });
+        }
 
         var revokeResult = await refreshTokenService.RevokeRefreshTokenAsync(request.RefreshToken);
         if (!revokeResult.IsSuccess)
+        {
             return BadRequest(new ProblemDetails { Detail = revokeResult.Error });
+        }
 
         return Ok(new { message = "Logged out successfully" });
     }
@@ -83,33 +97,47 @@ public class AuthController(
     public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestDto request)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         if (string.IsNullOrEmpty(request.RefreshToken))
+        {
             return BadRequest(new ProblemDetails { Detail = "Refresh token is required." });
+        }
 
         var tokenResult = await refreshTokenService.GetRefreshTokenAsync(request.RefreshToken);
         if (!tokenResult.IsSuccess)
+        {
             return BadRequest(new ProblemDetails { Detail = tokenResult.Error });
+        }
 
         var existingRefreshToken = tokenResult.Data;
         if (existingRefreshToken is not { IsActive: true })
+        {
             return Unauthorized(new ProblemDetails { Detail = "Invalid or expired refresh token." });
+        }
 
         var revokeResult = await refreshTokenService.RevokeRefreshTokenAsync(request.RefreshToken);
         if (!revokeResult.IsSuccess)
+        {
             return BadRequest(new ProblemDetails { Detail = revokeResult.Error });
-        
+        }
+
         var userResult = await userService.GetUserByIdAsync(existingRefreshToken.UserId);
         if (!userResult.IsSuccess || userResult.Data is null)
+        {
             return Unauthorized(new ProblemDetails { Detail = userResult.Error ?? "User not found." });
+        }
 
         var user = userResult.Data;
-        var accessToken = tokenService.GenerateToken(mapper.Map<User>(user));
+        string accessToken = tokenService.GenerateToken(mapper.Map<User>(user));
 
         var newTokenResult = await refreshTokenService.CreateRefreshTokenAsync(user.Id);
         if (!newTokenResult.IsSuccess || newTokenResult.Data is null)
+        {
             return BadRequest(new ProblemDetails { Detail = newTokenResult.Error });
+        }
 
         return Ok(new AuthResponseDto
         {

@@ -17,16 +17,16 @@ public static class ExperimentMetrics
     {
         var scored = attempts.Where(a => a.Status == AttemptStatus.Scored && a.Score.HasValue).ToArray();
         // Normalize to percentage points (0–100), independent of each original grading scale.
-        var errors = scored.Where(a => a.ReferenceScore.HasValue)
+        double[] errors = scored.Where(a => a.ReferenceScore.HasValue)
             .Select(a => (a.Score!.Value - a.ReferenceScore!.Value) / a.MaxScore * 100).ToArray();
-        var ranges = scored.GroupBy(a => a.CaseId).Where(g => g.Count() >= 2)
+        double[] ranges = scored.GroupBy(a => a.CaseId).Where(g => g.Count() >= 2)
             .Select(g => g.Max(a => a.Score!.Value / a.MaxScore * 100) - g.Min(a => a.Score!.Value / a.MaxScore * 100)).ToArray();
-        var automaticErrors = scored.Where(a => !a.RequiresReview && a.ReferenceScore.HasValue)
+        double[] automaticErrors = scored.Where(a => !a.RequiresReview && a.ReferenceScore.HasValue)
             .Select(a => Math.Abs(a.Score!.Value - a.ReferenceScore!.Value) / a.MaxScore * 100).ToArray();
         var largeErrors = scored.Where(a => a.ReferenceScore.HasValue &&
             Math.Abs(a.Score!.Value - a.ReferenceScore!.Value) / a.MaxScore * 100 >= 20 - 1e-9).ToArray();
         var taskLabels = attempts.SelectMany(a => a.CriterionComparisons ?? []).ToArray();
-        var taskErrors = scored.SelectMany(a => a.CriterionComparisons ?? []).Where(t => t.Score.HasValue)
+        double[] taskErrors = scored.SelectMany(a => a.CriterionComparisons ?? []).Where(t => t.Score.HasValue)
             .Select(t => (t.Score!.Value - t.ReferenceScore) / t.MaxScore * 100).ToArray();
         return new(kind, workType, attempts.Select(a => a.CaseId).Distinct().Count(), attempts.Length, scored.Length,
             attempts.Length - scored.Length, errors.Length,

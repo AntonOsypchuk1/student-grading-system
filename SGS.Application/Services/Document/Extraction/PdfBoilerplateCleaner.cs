@@ -43,21 +43,31 @@ internal static class PdfBoilerplateCleaner
             // Repeating headings in the first two lines are headers only if
             // the same text also appears on many other pages.
             for (int i = 0; i < Math.Min(1, lines.Count); i++)
+            {
                 if (recurrent.Contains(lines[i].Key) && lines.Count >= 8)
+                {
                     ignored.Add(lines[i].Offset);
+                }
+            }
 
             int anchor = FindFooterStart(lines, recurrent);
             if (anchor >= 0)
             {
                 for (int i = anchor; i < lines.Count; i++)
+                {
                     ignored.Add(lines[i].Offset);
+                }
             }
             else
             {
                 // Fallback: remove only high-confidence repeated tail lines.
                 for (int i = Math.Max(1, (int)(lines.Count * 0.4)); i < lines.Count; i++)
+                {
                     if (recurrent.Contains(lines[i].Key))
+                    {
                         ignored.Add(lines[i].Offset);
+                    }
+                }
             }
 
             ExtractionTextUtilities.AddPageBlocks(source.Text, source.SourceId,
@@ -65,7 +75,9 @@ internal static class PdfBoilerplateCleaner
 
             bool usable = retained.Any(b => b.SourceId == source.SourceId);
             if (!usable && source.Status == SourceExtractionStatus.Extracted)
+            {
                 warnings.Add($"PDF page {source.PageNumber} has no usable text after removing repeated page furniture; image-based content may need manual review.");
+            }
 
             processed.Add(source with
             {
@@ -77,17 +89,28 @@ internal static class PdfBoilerplateCleaner
 
     private static int FindFooterStart(List<Line> lines, HashSet<string> recurrent)
     {
-        if (lines.Count == 0) return -1;
+        if (lines.Count == 0)
+        {
+            return -1;
+        }
+
         int earliest = lines.Count <= 12 ? 0 : (int)(lines.Count * 0.35);
         for (int i = earliest; i < lines.Count; i++)
         {
-            if (!recurrent.Contains(lines[i].Key)) continue;
+            if (!recurrent.Contains(lines[i].Key))
+            {
+                continue;
+            }
+
             var tail = lines.Skip(i).ToArray();
             // A multi-line footer typically contains multiple recurrent markers
             // and short administrative labels. Do not delete long body paragraphs.
             int markers = tail.Count(line => recurrent.Contains(line.Key));
             if (markers < 2 || tail.Length > 24 || tail.Any(line => line.Text.Length > 120))
+            {
                 continue;
+            }
+
             return i;
         }
         return -1;

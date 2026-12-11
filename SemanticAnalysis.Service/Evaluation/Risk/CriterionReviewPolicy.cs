@@ -20,7 +20,9 @@ public static class CriterionReviewPolicy
     {
         ArgumentNullException.ThrowIfNull(risk);
         if (risk.Criteria.Count == 0)
+        {
             throw new ArgumentException("Criterion risk assessments are required.", nameof(risk));
+        }
 
         // Mandatory safeguards may exceed a requested budget. Round only ranking keys to
         // avoid treating floating-point noise as a meaningful difference in priority.
@@ -29,8 +31,8 @@ public static class CriterionReviewPolicy
             .ThenByDescending(c => Math.Round(c.EvidenceRiskIndicator, 10))
             .ThenByDescending(c => Math.Round(c.EvidenceRiskContribution, 10))
             .ThenBy(c => c.CriterionId, StringComparer.Ordinal).ToArray();
-        var mandatoryCount = ordered.Count(IsMandatory);
-        var count = Math.Max(mandatoryCount, (int)Math.Min(budget, (uint)ordered.Length));
+        int mandatoryCount = ordered.Count(IsMandatory);
+        int count = Math.Max(mandatoryCount, (int)Math.Min(budget, (uint)ordered.Length));
         var decisions = ordered.Select((c, index) => new CriterionReviewDecision(c.CriterionId,
             c.EvidenceRiskIndicator, index < count, IsMandatory(c),
             c.HasCriticalConflict ? "critical_conflict" : c.UnresolvedCredit > 0 ? "unresolved_credit" :

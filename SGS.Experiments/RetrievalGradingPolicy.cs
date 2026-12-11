@@ -22,7 +22,7 @@ internal static class RetrievalGradingPolicy
         {
             return false;
         }
-        var expectedSource = GradingStrategies.RequiredSources(pipeline).Single();
+        string expectedSource = GradingStrategies.RequiredSources(pipeline).Single();
         var expectedCriteria = rubric.Criteria.ToDictionary(criterion => criterion.Id, StringComparer.Ordinal);
         var fragments = pipeline == GradingStrategies.EvidenceGrounded
             ? EvidenceFragmentCatalog.Create(documentText).ToDictionary(fragment => fragment.Id, fragment => fragment.Text, StringComparer.Ordinal)
@@ -41,7 +41,7 @@ internal static class RetrievalGradingPolicy
             }
             weightedScore += result.NormalizedScore * criterion.Weight;
         }
-        var calculatedScore = weightedScore / rubric.Criteria.Sum(criterion => criterion.Weight) * rubric.MaxScore;
+        double calculatedScore = weightedScore / rubric.Criteria.Sum(criterion => criterion.Weight) * rubric.MaxScore;
         return Math.Abs(response.Score - calculatedScore) <= 1e-8 * rubric.MaxScore;
     }
 
@@ -62,12 +62,16 @@ internal static class RetrievalGradingPolicy
         {
             if (evidence.EvidenceIds.Count != evidence.Quotes.Count ||
                 evidence.EvidenceIds.Distinct(StringComparer.Ordinal).Count() != evidence.EvidenceIds.Count)
-                return false;
-
-            for (var index = 0; index < evidence.EvidenceIds.Count; index++)
             {
-                if (!fragments.TryGetValue(evidence.EvidenceIds[index], out var text) || text != evidence.Quotes[index])
+                return false;
+            }
+
+            for (int index = 0; index < evidence.EvidenceIds.Count; index++)
+            {
+                if (!fragments.TryGetValue(evidence.EvidenceIds[index], out string? text) || text != evidence.Quotes[index])
+                {
                     return false;
+                }
             }
         }
         return expectedSource == GradingStrategies.PageSource || evidence.NormalizedScore == 0 || evidence.Quotes.Count > 0;

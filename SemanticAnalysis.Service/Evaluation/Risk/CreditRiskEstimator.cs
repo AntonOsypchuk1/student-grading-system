@@ -14,7 +14,7 @@ public sealed class CreditRiskEstimator
 
         // EffectiveCredit already includes the criterion weight and submission scale.
         // Dividing each contribution first avoids overflow for large valid scales.
-        var risk = items.Sum(i => (i.EffectiveCredit / score.MaxScore) * i.Uncertainty);
+        double risk = items.Sum(i => (i.EffectiveCredit / score.MaxScore) * i.Uncertainty);
         var byId = items.ToDictionary(i => i.ItemId, StringComparer.Ordinal);
         var criteria = score.Criteria.Select(c => AssessCriterion(c, byId, score.MaxScore)).ToArray();
         return new CreditRiskAssessment(Math.Clamp(risk, 0, 1), Array.AsReadOnly(items))
@@ -30,7 +30,7 @@ public sealed class CreditRiskEstimator
         var items = criterion.Items.Select(i => byId[i.Item.Id]).ToArray();
         // Local normalization uses rubric points; criterion weight cancels out.
         // Keep it distinct from contribution to the document-wide indicator.
-        var local = criterion.Items.Sum(i => (i.Item.Points / criterion.MaxScore) * byId[i.Item.Id].Uncertainty);
+        double local = criterion.Items.Sum(i => (i.Item.Points / criterion.MaxScore) * byId[i.Item.Id].Uncertainty);
         // A distinct fragment is not necessarily a distinct achievement. Flag accepted group
         // items without a distinguishing proof or full-context verification agreement.
         bool HasGap(AtomicItemScore i) => i.State == AtomicEvidenceState.Supported &&
@@ -38,7 +38,7 @@ public sealed class CreditRiskEstimator
             !byId[i.Item.Id].Factors.Contains("verification_agreement");
         double Shadow(AtomicItemScore i)
         {
-            var u = byId[i.Item.Id].Uncertainty;
+            double u = byId[i.Item.Id].Uncertainty;
             // Fixed experimental penalty, not fitted or calibrated. Never reduce uncertainty.
             return HasGap(i) ? u + (1 - u) * 0.25 : u;
         }
@@ -61,24 +61,39 @@ public sealed class CreditRiskEstimator
     {
         var factors = new List<string>();
         if (item.Item.Critical)
+        {
             factors.Add("critical_requirement");
+        }
+
         if (partialExtraction)
+        {
             factors.Add("partial_extraction");
+        }
+
         if (item.Issue is not null)
+        {
             factors.Add(item.Issue);
+        }
+
         if (item.State == AtomicEvidenceState.InsufficientEvidence)
+        {
             factors.Add("insufficient_evidence");
+        }
+
         if (item.State == AtomicEvidenceState.Contradicted)
+        {
             factors.Add("contradicted_requirement");
+        }
+
         factors.Add(agreed ? "verification_agreement" : "unverified_judgment");
 
         // These are experimental ordinal signals, not probabilities. Keep extraction uncertainty
         // independent of semantic agreement; use a bounded combination rather than a masking floor.
-        var semantic = item.State == AtomicEvidenceState.InsufficientEvidence || item.Issue is not null ||
-                       (item.State == AtomicEvidenceState.Contradicted && !agreed)
+        double semantic = item.State == AtomicEvidenceState.InsufficientEvidence || item.Issue is not null ||
+                          (item.State == AtomicEvidenceState.Contradicted && !agreed)
             ? 1.0 : agreed ? 0.125 : 0.25;
-        var extraction = partialExtraction ? 0.25 : 0.0;
-        var uncertainty = semantic + (1 - semantic) * extraction;
+        double extraction = partialExtraction ? 0.25 : 0.0;
+        double uncertainty = semantic + (1 - semantic) * extraction;
 
         return new AtomicItemRisk(item.Item.Id, item.State, item.EffectiveCredit, uncertainty,
             item.Item.Critical, factors.AsReadOnly())
