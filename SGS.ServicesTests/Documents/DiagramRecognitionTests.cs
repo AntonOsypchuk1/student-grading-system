@@ -1,10 +1,10 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenCvSharp;
-using SGS.Application.Common.Options;
-using SGS.Application.Interfaces;
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Extraction;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Options;
+using SGS.DocumentProcessing.Interfaces;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Extraction;
+using SGS.DocumentProcessing.Services.Processing;
 
 namespace SGS.ServicesTests.Documents;
 

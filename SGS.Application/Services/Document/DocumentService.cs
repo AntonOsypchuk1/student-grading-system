@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Extensions;
 using SGS.Application.Interfaces;
+using SGS.DocumentProcessing.Interfaces;
 using SGS.Application.Models;
 using SGS.DbContext.Repositories.UnitOfWork;
 

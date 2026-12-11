@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.Extensions.Logging;
 using Moq;
 using SGS.Application.Interfaces;
+using SGS.DocumentProcessing.Interfaces;
 using SGS.Application.Services.Document;
 using SGS.Domain.Entities;
 using SGS.DbContext.Repositories.Interfaces;

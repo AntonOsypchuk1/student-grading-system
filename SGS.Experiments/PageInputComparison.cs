@@ -8,9 +8,9 @@ using Grpc.Net.Client;
 using iText.Kernel.Pdf;
 using Microsoft.Extensions.Logging.Abstractions;
 using SemanticAnalysis.Service.Protos;
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Extraction;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Extraction;
+using SGS.DocumentProcessing.Services.Processing;
 using SGS.Grading;
 
 namespace SGS.Experiments;

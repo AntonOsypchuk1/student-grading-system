@@ -3,9 +3,9 @@ using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.Extensions.Logging.Abstractions;
 using SemanticAnalysis.Service.Protos;
-using SGS.Application.Services.Document.Extraction;
-using SGS.Application.Services.Document.Processing;
-using SGS.Application.Models.DocumentProcessing;
+using SGS.DocumentProcessing.Services.Extraction;
+using SGS.DocumentProcessing.Services.Processing;
+using SGS.DocumentProcessing.Models;
 using SGS.Experiments;
 
 using var cancellation = new CancellationTokenSource();
@@ -95,7 +95,7 @@ try
 
             await WriteNewJsonAsync(settings.PreparedPath, result, cancellation.Token);
             Console.WriteLine($"Prepared {result.Submissions.Count} cases; " +
-                              $"{result.Submissions.Count(s => s.Status != SGS.Application.Models.DocumentProcessing.ExtractionStatus.Complete)} partial/unreadable. No model calls.");
+                              $"{result.Submissions.Count(s => s.Status != SGS.DocumentProcessing.Models.ExtractionStatus.Complete)} partial/unreadable. No model calls.");
             foreach (var submission in result.Submissions.Where(s => s.OcrSummary is not null))
             {
                 var summary = submission.OcrSummary!;

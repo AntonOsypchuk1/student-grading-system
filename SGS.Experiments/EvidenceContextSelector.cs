@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Processing;
 using SemanticAnalysis.Service.Protos;
 
 namespace SGS.Experiments;

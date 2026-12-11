@@ -6,7 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../SGS.Application/SGS.Application.csproj" />
+    <ProjectReference Include="../SGS.DocumentProcessing/SGS.DocumentProcessing.csproj" />
+    <ProjectReference Include="../SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj" />
     <ProjectReference Include="../SGS.Grading/SGS.Grading.csproj" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
