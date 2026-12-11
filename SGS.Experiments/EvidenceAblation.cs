@@ -1,5 +1,5 @@
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Processing;
 
 namespace SGS.Experiments;
 
@@ -48,7 +48,7 @@ public static class EvidenceAblation
         var warnings = submission.Warnings.Where(w => !w.StartsWith("Diagram recognition failed", StringComparison.Ordinal) &&
             (ocr || !w.StartsWith("OCR failed", StringComparison.Ordinal))).ToArray();
         var document = new ExtractedDocument(submission.Chunks.FirstOrDefault()?.DocumentId ?? submission.SourceSha256,
-            SGS.Application.Models.DocumentProcessing.DocumentFormat.Text, sources, blocks, status, warnings);
+            SGS.DocumentProcessing.Models.DocumentFormat.Text, sources, blocks, status, warnings);
         return submission with
         {
             Text = string.Join("\n\n", blocks.Select(b => b.Text)), Sources = sources, Blocks = blocks,

@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using SGS.Application.Interfaces;
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Processing;
-using ProcessingFormat = SGS.Application.Models.DocumentProcessing.DocumentFormat;
+using SGS.DocumentProcessing.Interfaces;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Processing;
+using ProcessingFormat = SGS.DocumentProcessing.Models.DocumentFormat;
 
 namespace SGS.Experiments;
 

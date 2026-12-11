@@ -28,6 +28,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\SGS.DocumentProcessing\SGS.DocumentProcessing.csproj" />
       <ProjectReference Include="..\SGS.Application\SGS.Application.csproj" />
       <ProjectReference Include="..\SGS.Experiments\SGS.Experiments.csproj" />
     </ItemGroup>

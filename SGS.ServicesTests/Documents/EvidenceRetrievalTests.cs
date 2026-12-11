@@ -1,6 +1,6 @@
 using SemanticAnalysis.Service.Protos;
-using SGS.Application.Models.DocumentProcessing;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Processing;
 using SGS.Experiments;
 using SGS.Grading;
 

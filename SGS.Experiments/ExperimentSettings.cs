@@ -1,5 +1,5 @@
-using SGS.Application.Common.Options;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Options;
+using SGS.DocumentProcessing.Services.Processing;
 
 namespace SGS.Experiments;
 

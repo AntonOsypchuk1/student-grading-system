@@ -1,6 +1,7 @@
 using Moq;
 using SGS.Application.Extensions;
 using SGS.Application.Interfaces;
+using SGS.DocumentProcessing.Interfaces;
 
 namespace SGS.ServicesTests.Documents;
 

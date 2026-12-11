@@ -1,6 +1,6 @@
 using Google.Protobuf;
 using SemanticAnalysis.Service.Protos;
-using SGS.Application.Models.DocumentProcessing;
+using SGS.DocumentProcessing.Models;
 using SGS.Experiments;
 using SGS.Grading;
 
