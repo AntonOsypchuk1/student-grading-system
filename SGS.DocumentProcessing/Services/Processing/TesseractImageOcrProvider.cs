@@ -1,11 +1,9 @@
-using System.Runtime.InteropServices;
 using SGS.DocumentProcessing.Options;
 using SGS.DocumentProcessing.Interfaces;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Extraction;
 using TesseractOCR;
 using TesseractOCR.Enums;
-using TesseractOCR.InteropDotNet;
 using OcrImage = TesseractOCR.Pix.Image;
 
 namespace SGS.DocumentProcessing.Services.Processing;
@@ -13,9 +11,6 @@ namespace SGS.DocumentProcessing.Services.Processing;
 /// <summary>In-process native Tesseract OCR; the engine is reused and serialized.</summary>
 public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IImageOcrProvider, IDisposable
 {
-    private static readonly object NativeConfigurationLock = new();
-    private static bool LinuxConfigured;
-    private static string? NativeDirectory;
     private readonly SemaphoreSlim _gate = new(1);
     private Engine? _engine;
     private bool _disposed;
@@ -35,13 +30,7 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
             return new(OcrStatus.Skipped, Reason: $"Unsupported OCR image format: {image.ContentType}.");
         }
 
-        if (options.PageSegmentationMode is < 0 or > 13
-            || options.ImageScaleFactor is < 1 or > 3
-            || string.IsNullOrWhiteSpace(options.Languages)
-            || string.IsNullOrWhiteSpace(options.TessDataPath))
-        {
-            throw new InvalidOperationException("Invalid DocumentOcr configuration.");
-        }
+        options.Validate();
 
         await _gate.WaitAsync(cancellationToken);
         try
@@ -57,37 +46,10 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
             bool fallbackAttempted = false;
             try
             {
-                ConfigureNativeLibraries();
+                TesseractNativeLibraries.Configure(options.NativeLibraryDirectory);
                 _engine ??= new Engine(dataPath, options.Languages, EngineMode.LstmOnly);
 
-                using var pix = OcrImage.LoadFromMemory(image.Bytes);
-                if ((long)pix.Width * pix.Height > TesseractOcrOptions.MaxImagePixels)
-                {
-                    return new(OcrStatus.Skipped, Reason: "Image exceeds OCR pixel limit.");
-                }
-
-                // Preprocess only a temporary native image; never mutate the source bytes.
-                int scale = label ? 1 : options.GetEffectiveScaleFactor(pix.Width, pix.Height);
-
-                using var gray = options.ConvertToGrayscale && pix.Depth == 32
-                    ? pix.ConvertRGBToGray()
-                    : null;
-
-                var input = gray ?? pix;
-                using var scaled = scale > 1 ? input.Scale(scale, scale) : null;
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // Dispose the first page before starting a second recognition on this engine.
-                var result = ReadPage(scaled ?? input, label ? 7 : options.PageSegmentationMode);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!label && result.Status == OcrStatus.NoText && options.FallbackToSparseText &&
-                    (options.PageSegmentationMode != 11 || scale != 1 || gray is not null))
-                {
-                    fallbackAttempted = true;
-                    result = ReadPage(pix, 11) with { FallbackUsed = true };
-                }
-                cancellationToken.ThrowIfCancellationRequested();
-                return result;
+                return RecognizeImage(image, label, ref fallbackAttempted, cancellationToken);
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
             {
@@ -103,6 +65,39 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
         }
     }
 
+    private OcrRecognition RecognizeImage(DocumentImage image, bool label, ref bool fallbackAttempted,
+        CancellationToken cancellationToken)
+    {
+        using var pix = OcrImage.LoadFromMemory(image.Bytes);
+        if ((long)pix.Width * pix.Height > TesseractOcrOptions.MaxImagePixels)
+        {
+            return new(OcrStatus.Skipped, Reason: "Image exceeds OCR pixel limit.");
+        }
+
+        // Preprocess only a temporary native image; never mutate the source bytes.
+        int scale = label ? 1 : options.GetEffectiveScaleFactor(pix.Width, pix.Height);
+
+        using var gray = options.ConvertToGrayscale && pix.Depth == 32
+            ? pix.ConvertRGBToGray()
+            : null;
+
+        var input = gray ?? pix;
+        using var scaled = scale > 1 ? input.Scale(scale, scale) : null;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Dispose the first page before starting a second recognition on this engine.
+        var result = ReadPage(scaled ?? input, label ? 7 : options.PageSegmentationMode);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!label && result.Status == OcrStatus.NoText && options.FallbackToSparseText &&
+            (options.PageSegmentationMode != 11 || scale != 1 || gray is not null))
+        {
+            fallbackAttempted = true;
+            result = ReadPage(pix, 11) with { FallbackUsed = true };
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
+    }
+
     private OcrRecognition ReadPage(OcrImage image, int mode)
     {
         using var page = _engine!.Process(image, (PageSegMode)mode);
@@ -110,37 +105,6 @@ public sealed class TesseractImageOcrProvider(TesseractOcrOptions options) : IIm
         return string.IsNullOrWhiteSpace(text)
             ? new(OcrStatus.NoText)
             : new(OcrStatus.Recognized, text) { MeanConfidence = page.MeanConfidence };
-    }
-
-    private void ConfigureNativeLibraries()
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
-
-        lock (NativeConfigurationLock)
-        {
-            string directory = string.IsNullOrWhiteSpace(options.NativeLibraryDirectory)
-                ? AppContext.BaseDirectory
-                : Path.GetFullPath(options.NativeLibraryDirectory, AppContext.BaseDirectory);
-            if (LinuxConfigured)
-            {
-                if (NativeDirectory != directory)
-                {
-                    throw new InvalidOperationException("The native library path is process-wide.");
-                }
-
-                return;
-            }
-            // The wrapper expects versioned aliases under the architecture directory.
-            LibraryLoader.Instance.CustomSearchPath = directory;
-            NativeLibrary.SetDllImportResolver(typeof(Engine).Assembly, (name, assembly, searchPath) =>
-                name == "libdl" && NativeLibrary.TryLoad("libdl.so.2", assembly, searchPath, out IntPtr handle)
-                    ? handle : IntPtr.Zero);
-            NativeDirectory = directory;
-            LinuxConfigured = true;
-        }
     }
 
     public void Dispose()

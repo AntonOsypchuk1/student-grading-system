@@ -41,8 +41,10 @@ public class PdfDocumentTextExtractor(ILogger<PdfDocumentTextExtractor> logger)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var page = pdf.GetPage(pageNumber);
+
                 string text = ExtractionTextUtilities.Normalize(
                     PdfTextExtractor.GetTextFromPage(page, new LocationTextExtractionStrategy()));
+
                 bool hasImages = ContainsImages(page.GetResources().GetPdfObject());
                 string sourceId = $"pdf-page-{pageNumber:D4}";
                 bool empty = string.IsNullOrWhiteSpace(text);
