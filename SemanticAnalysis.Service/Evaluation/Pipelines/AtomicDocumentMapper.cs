@@ -11,7 +11,11 @@ internal static class AtomicDocumentMapper
 {
     public static AtomicRubric ToRubric(AtomicRubricInput? input)
     {
-        if (input is null) throw new ArgumentException("Atomic rubric required.");
+        if (input is null)
+        {
+            throw new ArgumentException("Atomic rubric required.");
+        }
+
         return new AtomicRubric(input.AssignmentId, input.Version, input.MaxScore,
             input.Criteria.Select(c => new AtomicRubricCriterion(c.Id, c.MaxScore, c.Weight,
                 c.Items.Select(i => new AtomicRubricItem(i.Id, i.Points, i.Requirement, i.EvidenceRule,
@@ -72,10 +76,17 @@ internal static class AtomicDocumentMapper
             MethodVersion = method, MaxScore = maxScore, RequiresTeacherReview = true,
             RiskIndicator = risk?.Indicator ?? 1, LatencyMs = elapsed, Failure = failure ?? ""
         };
-        if (score is null || risk is null) return result;
+        if (score is null || risk is null)
+        {
+            return result;
+        }
+
         result.EvidenceRiskIndicator = risk.EvidenceRiskIndicator;
         if (reviewBudget.HasValue && string.IsNullOrEmpty(failure))
+        {
             result.CriterionReviewPlan = MapReviewPlan(CriterionReviewPolicy.Build(risk, reviewBudget.Value));
+        }
+
         result.CandidateScore = score.CandidateScore;
         result.UnresolvedCredit = score.UnresolvedCredit;
         result.ConditionalUpperScore = score.ConditionalUpperScore;
@@ -133,7 +144,10 @@ internal static class AtomicDocumentMapper
             EvidenceIds = { e.EvidenceIds.Select(id => id ?? "") }
         };
         if (e.DistinctProof is { } proof)
+        {
             result.DistinctProof = new AtomicDistinctProof { EvidenceId = proof.EvidenceId ?? "", Text = proof.Text ?? "" };
+        }
+
         return result;
     }
 }

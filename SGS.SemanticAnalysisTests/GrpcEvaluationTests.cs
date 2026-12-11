@@ -67,12 +67,15 @@ public sealed class GrpcEvaluationTests
                     Weight = criterion.GetProperty("weight").GetDouble()
                 };
                 foreach (var concept in criterion.GetProperty("concepts").EnumerateArray())
+                {
                     c.Concepts.Add(new ExpectedConcept
                     {
                         Id = concept.GetProperty("id").GetString(),
                         Required = concept.GetProperty("required").GetBoolean(),
                         Alternatives = { concept.GetProperty("alternatives").EnumerateArray().Select(a => a.GetString()) }
                     });
+                }
+
                 request.Criteria.Add(c);
             }
             var response = await client.EvaluateDocumentAsync(request, Headers());

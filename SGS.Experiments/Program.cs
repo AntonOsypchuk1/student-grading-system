@@ -15,12 +15,12 @@ try
 {
     if ((args.Length is 5 or 6) && args[0] == "retrieve")
     {
-        var preparedPath = args[1];
-        var annotationPath = args[2];
-        var retrievalOutput = args[3];
-        var topKText = args[4];
-        var embeddingPath = args.Length == 6 ? args[5] : null;
-        if (!int.TryParse(topKText, out var topK) || topK is < 1 or > 100)
+        string preparedPath = args[1];
+        string annotationPath = args[2];
+        string retrievalOutput = args[3];
+        string topKText = args[4];
+        string? embeddingPath = args.Length == 6 ? args[5] : null;
+        if (!int.TryParse(topKText, out int topK) || topK is < 1 or > 100)
         {
             throw new ArgumentException("Retrieval topK must be between 1 and 100.");
         }
@@ -44,13 +44,16 @@ try
             return await PageInputComparison.RunAsync(settings, cancellation.Token);
         case "ablate":
         {
-            var bytes = await File.ReadAllBytesAsync(settings.PreparedPath, cancellation.Token);
+            byte[] bytes = await File.ReadAllBytesAsync(settings.PreparedPath, cancellation.Token);
             var full = JsonSerializer.Deserialize<PreparedDataset>(bytes, BenchmarkJson.Options)
                 ?? throw new InvalidDataException("Prepared dataset is empty.");
             var (native, ocr) = EvidenceAblation.Derive(full);
-            var output = settings.OutputDirectory;
+            string output = settings.OutputDirectory;
             if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+            {
                 throw new IOException("Ablation output directory must be empty.");
+            }
+
             await WriteNewJsonAsync(Path.Combine(output, "native.json"), native, cancellation.Token);
             await WriteNewJsonAsync(Path.Combine(output, "ocr.json"), ocr, cancellation.Token);
             await WriteNewJsonAsync(Path.Combine(output, "ablation.json"), new
@@ -76,20 +79,20 @@ try
 
             var pdfExtractor = new PdfDocumentTextExtractor(NullLogger<PdfDocumentTextExtractor>.Instance);
             var docxExtractor = new DocxDocumentTextExtractor();
-        
+
             using var provider = new TesseractImageOcrProvider(ocrOptions);
             using var processor = new DocumentProcessor(
                 [pdfExtractor, docxExtractor],
                 new StructureAwareChunker(),
                 ocrProvider: provider,
                 diagramRecognizer: settings.EnableDiagramRecognition ? new OpenCvDiagramRecognizer(provider) : null);
-        
+
             var result = await DatasetPreparer
                 .PrepareAsync(settings.DatasetPath, processor, settings.ExtractionMode, ocrOptions.Languages,
                     cancellation.Token, settings.Chunking, ocrOptions.PageSegmentationMode,
                     ocrOptions.ImageScaleFactor, ocrOptions.ConvertToGrayscale, ocrOptions.FallbackToSparseText,
                     settings.EnableDiagramRecognition ? DiagramGraph.Profile : "disabled");
-        
+
             await WriteNewJsonAsync(settings.PreparedPath, result, cancellation.Token);
             Console.WriteLine($"Prepared {result.Submissions.Count} cases; " +
                               $"{result.Submissions.Count(s => s.Status != SGS.DocumentProcessing.Models.ExtractionStatus.Complete)} partial/unreadable. No model calls.");
@@ -105,15 +108,15 @@ try
         }
         case "run":
         {
-            var output = settings.OutputDirectory;
-            var pipeline = settings.Pipeline;
-            var modelLabel = settings.ModelLabel;
-            var repetitions = settings.Repetitions;
+            string output = settings.OutputDirectory;
+            string pipeline = settings.Pipeline;
+            string modelLabel = settings.ModelLabel;
+            int repetitions = settings.Repetitions;
             if (settings.RetrievalMode != EvidenceRetrievalModes.Legacy)
             {
                 RetrievalGradingPolicy.ValidatePipeline(pipeline);
             }
-            var key = settings.ApiKey!;
+            string key = settings.ApiKey!;
             if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
                 !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) ||
@@ -121,16 +124,16 @@ try
             {
                 throw new ArgumentException("Use an HTTPS service endpoint, or HTTP for a loopback service only.");
             }
-            
+
             if (string.IsNullOrWhiteSpace(pipeline) || string.IsNullOrWhiteSpace(modelLabel))
             {
                 throw new ArgumentException("Pipeline and model label are required.");
             }
-            
-            var bytes = await File.ReadAllBytesAsync(settings.PreparedPath, cancellation.Token);
+
+            byte[] bytes = await File.ReadAllBytesAsync(settings.PreparedPath, cancellation.Token);
             var dataset = JsonSerializer.Deserialize<PreparedDataset>(bytes, BenchmarkJson.Options)
                           ?? throw new InvalidDataException("Prepared dataset is empty.");
-            
+
             DatasetPreparer.Validate(dataset.Dataset);
             PreparedSemanticRetrieval? semantic = null;
             if (settings.RetrievalMode == EvidenceRetrievalModes.Semantic)
@@ -143,12 +146,12 @@ try
                     settings.EmbeddingPath, settings.RetrievalTopK, cancellation.Token);
             }
             var selector = EvidenceContextSelector.Create(settings.RetrievalMode, settings.RetrievalTopK, semantic?.Retriever);
-            
+
             if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
             {
                 throw new IOException("Run output directory must be empty; existing results will not be overwritten.");
             }
-            
+
             Directory.CreateDirectory(output);
             await WriteNewJsonAsync(Path.Combine(output, "run.json"), new
             {
@@ -185,7 +188,7 @@ try
                     headers: new Metadata { { "x-api-key", key } },
                     deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds),
                     cancellationToken: token), selector);
-            
+
             var attempts = new List<EvaluationAttempt>();
             await using (var stream = new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write))
             await using (var writer = new StreamWriter(stream))
@@ -199,7 +202,7 @@ try
                     Console.WriteLine($"{attempt.CaseId} [{attempt.Repetition}/{repetitions}]: {attempt.Status}");
                 }
             }
-            
+
             await WriteNewJsonAsync(Path.Combine(output, "summary.json"), ExperimentMetrics.Calculate(attempts), cancellation.Token);
             if (selector is not null)
             {

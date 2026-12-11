@@ -22,7 +22,9 @@ public class CriteriaController(IGradingCriteriaService criteriaService) : BaseA
     public async Task<IActionResult> CreateCriteria([FromBody] CreateGradingCriteriaCommand command)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         var result = await criteriaService.CreateCriteriaAsync(command);
         return HandleCreatedResult(result, nameof(GetCriteria), new { id = result.Data?.Id });
@@ -38,7 +40,9 @@ public class CriteriaController(IGradingCriteriaService criteriaService) : BaseA
     public async Task<IActionResult> CreateBatchCriteria([FromBody] CreateGradingCriteriaBatchCommand command)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         var result = await criteriaService.CreateCriteriaBatchAsync(command);
         return HandleCreatedResult(
@@ -54,8 +58,10 @@ public class CriteriaController(IGradingCriteriaService criteriaService) : BaseA
     public async Task<IActionResult> GetCriteria(Guid id)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
-        
+        }
+
         var result = await criteriaService.GetCriteriaByIdAsync(id);
         return HandleResult(result);
     }
@@ -77,8 +83,10 @@ public class CriteriaController(IGradingCriteriaService criteriaService) : BaseA
     public async Task<IActionResult> GetCriteriaByAssignment(Guid assignmentId)
     {
         if (!this.IsValidGuid(assignmentId, out var errorResult))
-            return errorResult; 
-        
+        {
+            return errorResult;
+        }
+
         var result = await criteriaService.GetCriteriaByAssignmentAsync(assignmentId);
         return HandleCollectionResult(result);
     }

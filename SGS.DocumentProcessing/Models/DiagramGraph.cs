@@ -18,17 +18,26 @@ public sealed record DiagramGraph(IReadOnlyList<DiagramNode> Nodes, IReadOnlyLis
         var builder = new StringBuilder("flowchart LR\n");
         foreach (var node in Nodes)
         {
-            var label = string.IsNullOrWhiteSpace(node.Label) ? "Unlabeled node" : node.Label;
+            string label = string.IsNullOrWhiteSpace(node.Label) ? "Unlabeled node" : node.Label;
             if (node.IconCandidate is not null)
+            {
                 label += $" ({node.IconCandidate})";
+            }
+
             if (node.Label is not null && node.LabelConfidence is < .6f)
+            {
                 label += " [uncertain OCR]";
-            var safe = string.Concat(label.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '_'
+            }
+
+            string safe = string.Concat(label.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '_'
                 ? c.ToString() : $"#{(int)c};"));
             builder.AppendLine($"    {node.Id}[\"{safe}\"]");
         }
         foreach (var edge in Edges)
+        {
             builder.AppendLine($"    {edge.From} --- {edge.To}");
+        }
+
         return builder.ToString().TrimEnd();
     }
 

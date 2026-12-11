@@ -33,7 +33,7 @@ public sealed class AtomicRubricTests
         var items = new List<AtomicRubricItem> { Item("a", 10) };
         var criteria = new List<AtomicRubricCriterion> { new("criterion", 10, 1, items) };
         var rubric = new AtomicRubric("assignment", "1", 100, criteria);
-        var hash = rubric.Sha256;
+        string hash = rubric.Sha256;
         items[0] = Item("changed", 5);
         criteria.Clear();
         Assert.Equal("a", Assert.Single(Assert.Single(rubric.Criteria).Items).Id);

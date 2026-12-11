@@ -28,7 +28,7 @@ public class AuthControllerTests(CustomWebApplicationFactory<Program> factory) :
         var loginResponse = await _client.PostAsJsonAsync($"{BaseUrl}/login", loginDto);
         var authResponse = await loginResponse.Content.ReadFromJsonAsync<AuthResponseDto>();
         
-        var initialToken = authResponse!.Token;
+        string initialToken = authResponse!.Token;
         _refreshToken = authResponse.RefreshToken;
         
         await Task.Delay(1100);
@@ -46,7 +46,7 @@ public class AuthControllerTests(CustomWebApplicationFactory<Program> factory) :
         Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
         var newAuthResponse = await refreshResponse.Content.ReadFromJsonAsync<AuthResponseDto>();
         
-        var newToken = newAuthResponse!.Token;
+        string newToken = newAuthResponse!.Token;
         _refreshToken = newAuthResponse.RefreshToken; // Update the refresh token
         
         // 4. Use the new token
@@ -142,7 +142,7 @@ public class AuthControllerTests(CustomWebApplicationFactory<Program> factory) :
         var loginResponse = await _client.PostAsJsonAsync($"{BaseUrl}/login", loginDto);
         var authResponse = await loginResponse.Content.ReadFromJsonAsync<AuthResponseDto>();
         
-        var oldAccessToken = authResponse!.Token;
+        string oldAccessToken = authResponse!.Token;
         var refreshRequest = new RefreshTokenRequestDto { RefreshToken = authResponse.RefreshToken };
         
         await Task.Delay(1100);

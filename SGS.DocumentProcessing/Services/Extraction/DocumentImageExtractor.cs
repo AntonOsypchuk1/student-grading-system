@@ -79,7 +79,11 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
     {
         var main = word.MainDocumentPart;
         var body = main?.Document?.Body;
-        if (main is null || body is null) return;
+        if (main is null || body is null)
+        {
+            return;
+        }
+
         string? section = null;
         var headings = document.Blocks.Where(b => b.Kind == DocumentContentKind.Heading)
             .Select(b => b.Text).ToHashSet(StringComparer.Ordinal);
@@ -88,35 +92,50 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
             cancellationToken.ThrowIfCancellationRequested();
             if (element is WParagraph paragraph)
             {
-                var text = ExtractionTextUtilities.Normalize(paragraph.InnerText).Trim();
-                if (headings.Contains(text)) section = text;
+                string text = ExtractionTextUtilities.Normalize(paragraph.InnerText).Trim();
+                if (headings.Contains(text))
+                {
+                    section = text;
+                }
             }
 
             foreach (var child in element.Descendants())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var relationship = child switch
+                string? relationship = child switch
                 {
                     Blip blip => blip.Embed?.Value,
                     VmlImageData vml => vml.RelationshipId?.Value,
                     _ => null
                 };
-                if (string.IsNullOrEmpty(relationship)) continue; // never fetch external images
+                if (string.IsNullOrEmpty(relationship))
+                {
+                    continue; // never fetch external images
+                }
+
                 collector.ObservedSourceIds.Add("docx-body");
                 if (!main.TryGetPartById(relationship, out var part) || part is not ImagePart image)
                 {
                     collector.Warn("DOCX contains an unresolved embedded image relationship.");
                     continue;
                 }
-                if (!collector.CanAdd()) continue;
+                if (!collector.CanAdd())
+                {
+                    continue;
+                }
+
                 using var input = image.GetStream(FileMode.Open, FileAccess.Read);
                 using var output = new MemoryStream();
-                var buffer = new byte[81920];
+                byte[] buffer = new byte[81920];
                 int read;
                 while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (output.Length + read > MaxImageBytes) break;
+                    if (output.Length + read > MaxImageBytes)
+                    {
+                        break;
+                    }
+
                     output.Write(buffer, 0, read);
                 }
                 if (read != 0)
@@ -138,9 +157,17 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
         public void EventOccurred(IEventData data, EventType type)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (data is not ImageRenderInfo info) return;
+            if (data is not ImageRenderInfo info)
+            {
+                return;
+            }
+
             collector.ObservedSourceIds.Add(source.SourceId);
-            if (!collector.CanAdd()) return;
+            if (!collector.CanAdd())
+            {
+                return;
+            }
+
             try
             {
                 var image = info.GetImage();
@@ -156,7 +183,7 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
                 // producer for page furniture. Keep their metadata, skip OCR by default.
                 bool decorative = dictionary.ContainsKey(PdfName.SMask) &&
                     dictionary.GetAsNumber(PdfName.Length)?.IntValue() is <= 1024;
-                var extension = image.IdentifyImageFileExtension().ToLowerInvariant();
+                string extension = image.IdentifyImageFileExtension().ToLowerInvariant();
                 string mimeType = extension switch
                 {
                     "jpg" or "jpeg" => "image/jpeg",
@@ -198,12 +225,19 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
         public void Warn(string warning)
         {
             Incomplete = true;
-            if (!Warnings.Contains(warning)) Warnings.Add(warning);
+            if (!Warnings.Contains(warning))
+            {
+                Warnings.Add(warning);
+            }
         }
 
         public bool CanAdd()
         {
-            if (Images.Count < MaxImages && _totalBytes < MaxTotalBytes) return true;
+            if (Images.Count < MaxImages && _totalBytes < MaxTotalBytes)
+            {
+                return true;
+            }
+
             Warn("Image extraction limit reached; remaining images were not extracted.");
             return false;
         }
@@ -211,7 +245,11 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
         public void Add(string sourceId, int? page, string? section, string mimeType,
             int? width, int? height, ImageBounds? bounds, byte[] bytes, bool decorative)
         {
-            if (!CanAdd()) return;
+            if (!CanAdd())
+            {
+                return;
+            }
+
             if (bytes.Length == 0 || bytes.Length > MaxImageBytes || _totalBytes + bytes.Length > MaxTotalBytes)
             {
                 Warn("An embedded image was empty or exceeded the image byte limit.");

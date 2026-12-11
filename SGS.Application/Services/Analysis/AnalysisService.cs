@@ -50,7 +50,7 @@ public class AnalysisService(
                 }
                 
                 Logger.LogInformation("Running AI analysis for document: {DocumentId}", documentId);
-                var (summaryResponse, generatedGrade) = await aiService.AnalyzeDocumentAsync(document, criteria, cancellationToken);
+                (var summaryResponse, int generatedGrade) = await aiService.AnalyzeDocumentAsync(document, criteria, cancellationToken);
 
                 var gradeEntity = new Grade
                 {

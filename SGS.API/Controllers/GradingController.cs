@@ -25,7 +25,9 @@ public class GradingController(
     public async Task<IActionResult> AnalyzeDocument([FromRoute] Guid docId)
     {
         if (!this.IsValidGuid(docId, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await analysisService.AnalyzeDocumentAsync(docId);
         return HandleCreatedResult(result, nameof(GetAnalysisResult), new { id = result.Data?.Id });
@@ -39,8 +41,10 @@ public class GradingController(
     public async Task<IActionResult> GetAnalysisResult([FromRoute] Guid id)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
-        
+        }
+
         var result = await analysisService.GetAnalysisResultByIdAsync(id);
         return HandleResult(result);
     }
@@ -53,8 +57,10 @@ public class GradingController(
     public async Task<IActionResult> GetAnalysisResultByDocumentId([FromRoute] Guid docId)
     {
         if (!this.IsValidGuid(docId, out var errorResult))
+        {
             return errorResult;
-        
+        }
+
         var result = await analysisService.GetAnalysisResultByDocumentIdAsync(docId);
         return HandleResult(result);
     }
@@ -65,8 +71,10 @@ public class GradingController(
     public async Task<IActionResult> GetGradingResultsByAssignment(Guid assignmentId)
     {
         if (!this.IsValidGuid(assignmentId, out var errorResult))
+        {
             return errorResult;
-        
+        }
+
         var result = await gradingService.GetGradingResultsByAssignmentAsync(assignmentId);
         return HandleCollectionResult(result);
     }
@@ -77,7 +85,9 @@ public class GradingController(
     public async Task<IActionResult> GetGradingResultsByCourseAndGroup(Guid courseId, Guid groupId)
     {
         if (!this.IsValidGuid(courseId, out var errorResult) || !this.IsValidGuid(groupId, out errorResult))
+        {
             return errorResult;
+        }
 
         var result = await gradingService.GetGradingResultsByCourseAndGroupAsync(courseId, groupId);
         return HandleResult(result);
@@ -93,7 +103,9 @@ public class GradingController(
     public async Task<IActionResult> EditGrade([FromBody] EditGradeCommand command)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         var result = await gradingService.EditGradeAsync(command);
         return HandleResult(result);
@@ -109,8 +121,10 @@ public class GradingController(
     public async Task<IActionResult> FinalizeGrade(Guid gradeId)
     {
         if (!this.IsValidGuid(gradeId, out var errorResult))
+        {
             return errorResult;
-        
+        }
+
         var result = await gradingService.FinalizeGradeAsync(gradeId);
         return HandleResult(result);
     }

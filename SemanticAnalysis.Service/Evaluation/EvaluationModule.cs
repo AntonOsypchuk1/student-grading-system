@@ -35,7 +35,7 @@ public static class EvaluationModule
         services.AddScoped<AdaptiveEvaluationPipeline>();
         services.AddScoped<IGradeFusionStrategy, AdaptiveGradeFusion>();
         services.AddScoped<IRiskEstimator, HeuristicRiskEstimator>();
-        foreach (var method in GradingStrategies.All)
+        foreach (string method in GradingStrategies.All)
         {
             services.AddScoped<IEvaluationPipeline>(sp => new OpenAnswerEvaluationPipeline(
                 sp.GetServices<IGradingEvidenceProvider>(),

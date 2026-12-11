@@ -39,17 +39,25 @@ public class AnalysisResultsRepository(AppDbContext context)
     public async Task AddAnalysisResultAsync(AnalysisResults analysisResults, CancellationToken cancellationToken = default)
     {
         if (analysisResults.DocumentId == Guid.Empty)
+        {
             throw new ArgumentException("Analysis results must be associated with a document");
-            
+        }
+
         if (analysisResults.GradeId == Guid.Empty)
+        {
             throw new ArgumentException("Analysis results must be associated with a grade");
-            
+        }
+
         if (string.IsNullOrEmpty(analysisResults.GeneratedSummary))
+        {
             throw new ArgumentException("Analysis results must have a generated summary");
-            
+        }
+
         if (analysisResults.CreatedAt == default)
+        {
             analysisResults.CreatedAt = DateTime.UtcNow;
-            
+        }
+
         await CreateAsync(analysisResults, cancellationToken);
     }
 }

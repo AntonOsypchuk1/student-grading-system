@@ -28,11 +28,11 @@ public sealed class SemanticKernelFactory(
 
         switch (root.Provider)
         {
-            case ModelProvider.AzureOpenAI:
+            case ModelProvider.AzureOpenAi:
                 builder.AddAzureOpenAIChatCompletion(
                     config.Model!, config.Endpoint!, config.ApiKey!, httpClient: client);
                 break;
-            case ModelProvider.OpenAI or ModelProvider.OpenRouter:
+            case ModelProvider.OpenAi or ModelProvider.OpenRouter:
             {
                 if (!string.IsNullOrWhiteSpace(config.HttpReferer))
                 {
@@ -61,7 +61,11 @@ public sealed class SemanticKernelFactory(
 
     private HttpClient CreateAtomicClient(AtomicModelCalls calls)
     {
-        if (handlers is null) throw new InvalidOperationException("Atomic transport handler factory is unavailable.");
+        if (handlers is null)
+        {
+            throw new InvalidOperationException("Atomic transport handler factory is unavailable.");
+        }
+
         var client = new HttpClient(new AtomicOpenRouterHandler(handlers.CreateHandler("PageGradingModel"), calls))
         { Timeout = TimeSpan.FromSeconds(180) };
         calls.OwnClient(client);
@@ -72,8 +76,8 @@ public sealed class SemanticKernelFactory(
     {
         var config = settings.Provider switch
         {
-            ModelProvider.AzureOpenAI => settings.AzureOpenAI,
-            ModelProvider.OpenAI => settings.OpenAI,
+            ModelProvider.AzureOpenAi => settings.AzureOpenAi,
+            ModelProvider.OpenAi => settings.OpenAi,
             ModelProvider.OpenRouter => settings.OpenRouter,
             _ => throw new InvalidOperationException($"Unsupported model provider '{settings.Provider}'.")
         };

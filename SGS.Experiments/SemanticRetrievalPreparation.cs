@@ -24,11 +24,11 @@ public static class SemanticRetrievalPreparation
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(topK);
         var watch = Stopwatch.StartNew();
-        var bytes = await File.ReadAllBytesAsync(embeddingPath, token);
+        byte[] bytes = await File.ReadAllBytesAsync(embeddingPath, token);
         var snapshot = JsonSerializer.Deserialize<EmbeddingSnapshot>(bytes, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Embedding snapshot is empty.");
         ValidateMetadata(snapshot, preparedHash);
-        var embeddingHash = DatasetPreparer.Sha256(bytes);
+        string embeddingHash = DatasetPreparer.Sha256(bytes);
         index ??= new InMemoryEvidenceVectorIndex();
 
         var documents = GetUniqueEntries(snapshot.Documents, document => document.CaseId);
@@ -50,12 +50,12 @@ public static class SemanticRetrievalPreparation
             var chunkVectors = ValidateEntries(document.Chunks, submission.Chunks.Select(chunk => chunk.ChunkId), snapshot.Dimensions);
             var queryVectors = ValidateEntries(document.Queries, rubric.Criteria.Select(criterion => criterion.Id), snapshot.Dimensions);
             var vectors = submission.Chunks.Select(chunk => new EvidenceVector(chunk.ChunkId, chunkVectors[chunk.ChunkId].Vector)).ToArray();
-            var scope = $"{preparedHash}:{embeddingHash}:{rubric.Id}";
+            string scope = $"{preparedHash}:{embeddingHash}:{rubric.Id}";
             await index.ReplaceAsync(scope, vectors, token);
 
             foreach (var criterion in rubric.Criteria)
             {
-                var alternatives = criterion.Concepts.SelectMany(concept => concept.Alternatives).ToArray();
+                string[] alternatives = criterion.Concepts.SelectMany(concept => concept.Alternatives).ToArray();
                 var query = new EvidenceQuery(criterion.Id, criterion.Description, alternatives, rubric.Id);
                 var searchWatch = Stopwatch.StartNew();
                 var hits = await index.SearchAsync(scope, queryVectors[criterion.Id].Vector, topK, token);
@@ -112,7 +112,7 @@ public static class SemanticRetrievalPreparation
         var result = new Dictionary<string, T>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
-            var id = getId(entry);
+            string id = getId(entry);
             if (string.IsNullOrWhiteSpace(id) || !result.TryAdd(id, entry))
             {
                 throw new InvalidDataException("Missing or duplicate embedding or dataset ID.");

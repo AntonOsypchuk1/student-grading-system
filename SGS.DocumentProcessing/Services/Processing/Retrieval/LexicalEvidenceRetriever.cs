@@ -24,7 +24,7 @@ public sealed partial class LexicalEvidenceRetriever : IEvidenceRetriever
 
         foreach (var chunk in indexedChunks)
         {
-            var relevance = CalculateRelevance(chunk, termWeights);
+            double relevance = CalculateRelevance(chunk, termWeights);
             if (relevance > 0)
             {
                 candidates.Add(new RankedChunk(chunk.Chunk, relevance));
@@ -40,7 +40,7 @@ public sealed partial class LexicalEvidenceRetriever : IEvidenceRetriever
     private static HashSet<string> GetQueryTerms(EvidenceQuery query)
     {
         var terms = Tokenize(query.Description);
-        foreach (var alternative in query.Alternatives)
+        foreach (string alternative in query.Alternatives)
         {
             terms.UnionWith(Tokenize(alternative));
         }
@@ -54,9 +54,9 @@ public sealed partial class LexicalEvidenceRetriever : IEvidenceRetriever
         HashSet<string> queryTerms, IReadOnlyList<IndexedChunk> chunks)
     {
         var weights = new Dictionary<string, double>(StringComparer.Ordinal);
-        foreach (var term in queryTerms.Order(StringComparer.Ordinal))
+        foreach (string term in queryTerms.Order(StringComparer.Ordinal))
         {
-            var documentFrequency = chunks.Count(chunk => chunk.BodyTerms.Contains(term));
+            int documentFrequency = chunks.Count(chunk => chunk.BodyTerms.Contains(term));
             weights.Add(term, 1 + Math.Log((chunks.Count + 1.0) / (documentFrequency + 1.0)));
         }
         return weights;
@@ -65,7 +65,7 @@ public sealed partial class LexicalEvidenceRetriever : IEvidenceRetriever
     private static double CalculateRelevance(IndexedChunk chunk, Dictionary<string, double> weights)
     {
         double score = 0;
-        foreach (var (term, weight) in weights)
+        foreach ((string term, double weight) in weights)
         {
             // Presence is a relevance signal only. Repetition does not add weight.
             if (chunk.BodyTerms.Contains(term))

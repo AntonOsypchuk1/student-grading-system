@@ -20,7 +20,7 @@ public sealed class SemanticEvidenceRetriever : IEvidenceRetriever
         _preparedTopK = preparedTopK;
         foreach (var ranking in rankings)
         {
-            var caseId = ranking.Query.CaseId;
+            string? caseId = ranking.Query.CaseId;
             if (string.IsNullOrWhiteSpace(caseId))
             {
                 throw new InvalidDataException("Semantic ranking needs a case ID.");
@@ -68,7 +68,7 @@ public sealed class SemanticEvidenceRetriever : IEvidenceRetriever
         {
             return false;
         }
-        for (var i = 0; i < actual.Count; i++)
+        for (int i = 0; i < actual.Count; i++)
         {
             var left = actual[i];
             var right = expected[i];

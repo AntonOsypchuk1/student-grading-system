@@ -20,8 +20,10 @@ public class RefreshTokenService(
         {
             var user = await UnitOfWork.Users.GetByIdAsync(userId, cancellationToken);
             if (user == null)
+            {
                 return Result<RefreshToken>.Failure("User not found.");
-            
+            }
+
             var refreshToken = new RefreshToken
             {
                 UserId = userId,
@@ -55,7 +57,9 @@ public class RefreshTokenService(
         {
             var refreshToken = await UnitOfWork.RefreshTokens.GetByTokenAsync(token, cancellationToken);
             if (refreshToken == null)
+            {
                 return Result<bool>.Failure("Refresh token not found");
+            }
 
             refreshToken.Revoked = DateTime.UtcNow;
             UnitOfWork.RefreshTokens.Update(refreshToken);
@@ -66,7 +70,7 @@ public class RefreshTokenService(
 
     private static string GenerateRandomToken()
     {
-        var randomNumber = new byte[32];
+        byte[] randomNumber = new byte[32];
         using var rng = RandomNumberGenerator.Create();
         rng.GetBytes(randomNumber);
         return Convert.ToBase64String(randomNumber);

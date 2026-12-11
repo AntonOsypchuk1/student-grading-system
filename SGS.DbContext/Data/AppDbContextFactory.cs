@@ -10,7 +10,7 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
     
     public AppDbContext CreateDbContext(string[] args)
     {
-        var connectionString = "Host=localhost;Port=5432;Database=cwsgs_database;Username=cwsgs_dbuser;Password=729668";
+        string connectionString = "Host=localhost;Port=5432;Database=cwsgs_database;Username=cwsgs_dbuser;Password=729668";
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
         optionsBuilder.UseNpgsql(connectionString);
 

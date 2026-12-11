@@ -15,7 +15,7 @@ public static class SemanticAnalysisClientModule
             })
             .AddCallCredentials((context, metadata, serviceProvider) =>
             {
-                var apiKey = configuration["SemanticAnalysisService:ApiKey"];
+                string? apiKey = configuration["SemanticAnalysisService:ApiKey"];
                 if (!string.IsNullOrEmpty(apiKey))
                 {
                     metadata.Add("x-api-key", apiKey);

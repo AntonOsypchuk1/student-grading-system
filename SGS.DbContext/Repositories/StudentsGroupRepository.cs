@@ -72,8 +72,10 @@ public class StudentsGroupRepository(AppDbContext context)
     public async Task AddGroupAsync(StudentsGroup group, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(group.Name))
+        {
             throw new ArgumentException("Group must have a name");
-            
+        }
+
         await CreateAsync(group, cancellationToken);
     }
     

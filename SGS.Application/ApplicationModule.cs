@@ -66,7 +66,7 @@ public static class ApplicationModule
         });
 
         var providerSettings = configuration.GetSection("Storage");
-        var provider = providerSettings["Provider"] ?? "Disk";
+        string provider = providerSettings["Provider"] ?? "Disk";
 
         if (provider.Equals("Azure", StringComparison.OrdinalIgnoreCase))
         {
@@ -77,7 +77,6 @@ public static class ApplicationModule
             services.AddSingleton<IFileStorageService, DiskFileStorageService>();
         }
     }
-
 
     private static void AddAutoMapper(this IServiceCollection services)
     {

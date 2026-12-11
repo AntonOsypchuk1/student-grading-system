@@ -21,7 +21,7 @@ public sealed class DocumentImageProcessingTests(ITestOutputHelper output)
     [Fact]
     public async Task Lab1_detects_images_without_calling_ocr_or_changing_native_chunks()
     {
-        var bytes = await Fixture("lab1.pdf");
+        byte[] bytes = await Fixture("lab1.pdf");
         var ocr = new FakeOcr(new(OcrStatus.Recognized, "Not used"));
         var result = await Processor(ocr).ProcessAsync("lab1.pdf", bytes);
         output.WriteLine($"Text-only chunks: {result.Chunks.Count}.");
@@ -77,7 +77,7 @@ public sealed class DocumentImageProcessingTests(ITestOutputHelper output)
         {
             TessDataPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "tessdata")
         });
-        var bytes = await Fixture("lab1.pdf");
+        byte[] bytes = await Fixture("lab1.pdf");
         using var processor = Processor(provider);
         var baseline = await processor.ProcessAsync("lab1.pdf", bytes);
         var result = await processor.ProcessWithOcrAsync("lab1.pdf", bytes);
@@ -181,6 +181,8 @@ public sealed class OcrIntegrationFactAttribute : FactAttribute
     public OcrIntegrationFactAttribute()
     {
         if (Environment.GetEnvironmentVariable("SGS_RUN_OCR_TESTS") != "1")
+        {
             Skip = "Set SGS_RUN_OCR_TESTS=1 with native libraries and English traineddata configured.";
+        }
     }
 }
