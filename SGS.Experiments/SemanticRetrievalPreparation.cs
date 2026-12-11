@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
-using SGS.Application.Services.Document.Processing;
+using SGS.DocumentProcessing.Services.Processing;
 
 namespace SGS.Experiments;
 

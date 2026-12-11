@@ -1,7 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Moq;
-using SGS.Application.Services.Document.Extraction;
+using SGS.DocumentProcessing.Services.Extraction;
 
 namespace SGS.ServicesTests.Documents;
 

@@ -1,4 +1,4 @@
-using SGS.Application.Services.Document.Extraction;
+using SGS.DocumentProcessing.Services.Extraction;
 using System.Text;
 
 namespace SGS.ServicesTests.Documents;
