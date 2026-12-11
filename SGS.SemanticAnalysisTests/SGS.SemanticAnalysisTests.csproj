@@ -15,6 +15,10 @@
   <ItemGroup>
     <None Include="../SGS.Experiments/experiments/datasets/strategy-stress-v1.json"
           Link="Fixtures/strategy-stress-v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SGS.Experiments/experiments/datasets/routeros-pilot-v1.json"
+          Link="Fixtures/routeros-pilot-v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SGS.Experiments/experiments/datasets/routeros-atomic-v1.json"
+          Link="Fixtures/routeros-atomic-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <ProjectReference Include="../SemanticAnalysis.Service/SemanticAnalysis.Service.csproj" />
   </ItemGroup>

@@ -1,0 +1,151 @@
+using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Providers;
+using SemanticAnalysis.Service.Evaluation.Risk;
+using SemanticAnalysis.Service.Evaluation.Scoring;
+using SemanticAnalysis.Service.Prompts.Abstractions;
+using SemanticAnalysis.Service.Prompts.Models;
+using System.Text.Json;
+
+namespace SemanticAnalysis.Service.Evaluation.Verification;
+
+public sealed class AtomicEvidenceVerifier(
+    IStructuredPromptRunner prompts,
+    AtomicRubricScorer scorer,
+    CreditRiskEstimator riskEstimator,
+    AdaptiveVerificationPolicy policy,
+    ILogger<AtomicEvidenceVerifier> logger)
+{
+    public async Task<AtomicVerificationResult> VerifyAsync(string question, AtomicRubric rubric,
+        AtomicEvidenceBatch initialBatch, bool partialExtraction,
+        int maxUnits = AdaptiveVerificationPolicy.MaxUnits, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000)
+            throw new ArgumentException("A question within the service limits is required.", nameof(question));
+
+        // Validate the complete E1 result before spending another model invocation.
+        var initialScore = scorer.Score(rubric, initialBatch);
+        var fragments = initialBatch.Fragments.ToDictionary(f => f.Id, f => f.Text, StringComparer.Ordinal);
+        if (fragments.Count == 0 || fragments.Any(f => string.IsNullOrWhiteSpace(f.Key) || string.IsNullOrWhiteSpace(f.Value)) ||
+            fragments.Values.Sum(text => (long)text.Length) > 100_000)
+            throw new InvalidDataException("Invalid initial evidence context.");
+
+        var initialRisk = riskEstimator.Assess(initialScore, partialExtraction);
+        var selections = policy.Select(initialRisk, maxUnits);
+        if (selections.Count == 0)
+            return new(initialBatch, initialScore, initialRisk, maxUnits, selections, AtomicVerificationStatus.Skipped,
+                [], [], [], null, initialBatch, initialScore, initialRisk);
+
+        var selectedIds = selections.Select(s => s.ItemId).ToHashSet(StringComparer.Ordinal);
+        // Use the scorer's validated judgment snapshots rather than mutable caller lists.
+        var original = initialScore.Criteria.SelectMany(c => c.Items).Select(i => i.Judgment).ToArray();
+        IReadOnlyList<AtomicEvidence> verification = [];
+        string? failure = null;
+        Dictionary<string, AtomicEvidence>? verifiedById = null;
+
+        try
+        {
+            var output = await prompts.RunAsync<AtomicRubricResponse>("VerifyAtomicRubric", new
+            {
+                Question = question,
+                // Preserve the whole locked rubric for context (e.g. ordered distinct slots),
+                // but request judgments only for the selected IDs. No E1 decisions or scores.
+                Criteria = rubric.Criteria.Select(c => new
+                {
+                    c.Id,
+                    Items = c.Items.Select(i => new { i.Id, i.Requirement, i.EvidenceRule, i.DistinctEvidenceGroup })
+                }),
+                SelectedItemIds = selections.Select(s => s.ItemId).ToArray(),
+                EvidenceFragments = fragments
+            }, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (output.HadRetry)
+                throw new InvalidDataException("Atomic verification unexpectedly retried.");
+
+            verification = AtomicEvidenceProvider.ParseJudgments(output.Value);
+            if (verification.Count != selectedIds.Count ||
+                verification.Select(v => v.ItemId).Distinct(StringComparer.Ordinal).Count() != selectedIds.Count ||
+                verification.Any(v => !selectedIds.Contains(v.ItemId)))
+                throw new InvalidDataException("Verifier must return exactly the selected item IDs.");
+
+            verifiedById = verification.ToDictionary(v => v.ItemId, StringComparer.Ordinal);
+            // Reuse the scorer's complete-set contract, including evidence IDs and explanations.
+            // This temporary result is validation only, never the final E2 score.
+            var validationBatch = initialBatch with
+            {
+                Judgments = original.Select(j => verifiedById.GetValueOrDefault(j.ItemId) ?? j).ToArray()
+            };
+            scorer.Score(rubric, validationBatch);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Do not turn a failed verification into an accepted first-pass judgment.
+            // Record a stable reason without leaking provider payloads into the public trace.
+            failure = ex switch
+            {
+                PromptOutputLimitException => "output_limit",
+                JsonException => "invalid_json",
+                InvalidDataException => "invalid_evidence",
+                HttpRequestException => "http_error",
+                OperationCanceledException => "timeout",
+                _ => "verification_error"
+            };
+            logger.LogWarning("Atomic verification failed: {Reason} ({ErrorType})", failure, ex.GetType().Name);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        // A removed duplicate must not make an unselected, previously unresolved item
+        // gain credit on rescore. Preserve all first-pass distinctness failures in v1.
+        var initialConflicts = initialScore.Criteria.SelectMany(c => c.Items)
+            .Where(i => i.Issue is not null).Select(i => i.Item.Id).ToHashSet(StringComparer.Ordinal);
+        var agreed = new List<string>();
+        var disputed = new List<string>();
+        var finalJudgments = original.Select(first =>
+        {
+            var merged = Fuse(first);
+            return initialConflicts.Contains(first.ItemId) && merged.State != AtomicEvidenceState.InsufficientEvidence
+                ? Unresolved(merged, "Initial distinct-evidence conflict remains unresolved.")
+                : merged;
+        }).ToArray();
+
+        var finalBatch = initialBatch with { Judgments = Array.AsReadOnly(finalJudgments) };
+        var finalScore = scorer.Score(rubric, finalBatch);
+        var finalRisk = riskEstimator.Assess(finalScore, partialExtraction, agreed.ToHashSet(StringComparer.Ordinal));
+        return new AtomicVerificationResult(initialBatch, initialScore, initialRisk, maxUnits, selections,
+            failure is null ? AtomicVerificationStatus.Completed : AtomicVerificationStatus.Failed,
+            verification, agreed.AsReadOnly(), disputed.AsReadOnly(), failure, finalBatch, finalScore, finalRisk);
+
+        AtomicEvidence Fuse(AtomicEvidence first)
+        {
+            if (!selectedIds.Contains(first.ItemId))
+                return first;
+            if (failure is not null)
+            {
+                disputed.Add(first.ItemId);
+                return Unresolved(first, "Verification failed; initial judgment remains unconfirmed.");
+            }
+
+            var second = verifiedById![first.ItemId];
+            if (first.State == second.State)
+            {
+                agreed.Add(first.ItemId);
+                // Preserve original provenance. A repeated label is not independent proof;
+                // the final scorer must still enforce distinct-evidence constraints.
+                return first;
+            }
+
+            disputed.Add(first.ItemId);
+            return Unresolved(first, "Initial and verifier judgments disagree; teacher review required.");
+        }
+    }
+
+    private static AtomicEvidence Unresolved(AtomicEvidence first, string explanation) => first with
+    {
+        State = AtomicEvidenceState.InsufficientEvidence,
+        Explanation = explanation
+    };
+}
