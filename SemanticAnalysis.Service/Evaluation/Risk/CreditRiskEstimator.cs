@@ -33,12 +33,20 @@ public sealed class CreditRiskEstimator
             factors.Add("contradicted_requirement");
         factors.Add(agreed ? "verification_agreement" : "unverified_judgment");
 
-        var uncertainty = item.State == AtomicEvidenceState.InsufficientEvidence || item.Issue is not null ||
-                          (item.State == AtomicEvidenceState.Contradicted && !agreed)
-            ? 1.0
-            : partialExtraction ? 0.5 : 0.25;
+        // These are experimental ordinal signals, not probabilities. Keep extraction uncertainty
+        // independent of semantic agreement; use a bounded combination rather than a masking floor.
+        var semantic = item.State == AtomicEvidenceState.InsufficientEvidence || item.Issue is not null ||
+                       (item.State == AtomicEvidenceState.Contradicted && !agreed)
+            ? 1.0 : agreed ? 0.125 : 0.25;
+        var extraction = partialExtraction ? 0.25 : 0.0;
+        var uncertainty = semantic + (1 - semantic) * extraction;
 
         return new AtomicItemRisk(item.Item.Id, item.State, item.EffectiveCredit, uncertainty,
-            item.Item.Critical, factors.AsReadOnly());
+            item.Item.Critical, factors.AsReadOnly())
+        {
+            SemanticUncertainty = semantic,
+            ExtractionUncertainty = extraction,
+            DistinctEvidenceGroup = item.Item.DistinctEvidenceGroup
+        };
     }
 }

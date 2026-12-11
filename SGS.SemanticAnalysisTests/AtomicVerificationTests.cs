@@ -31,9 +31,9 @@ public sealed class AtomicVerificationTests
         var initial = _risk.Assess(score, false);
         Assert.Equal(30, initial.Items.Single(i => i.ItemId == "a").EffectiveCredit, 8);
         Assert.Equal(0.775, initial.Indicator, 8);
-        Assert.Equal(0.4375, _risk.Assess(score, false, agreed).Indicator, 8);
-        Assert.Equal(0.85, _risk.Assess(score, true).Indicator, 8);
-        Assert.Equal(0.625, _risk.Assess(score, true, agreed).Indicator, 8);
+        Assert.Equal(0.38125, _risk.Assess(score, false, agreed).Indicator, 8);
+        Assert.Equal(0.83125, _risk.Assess(score, true).Indicator, 8);
+        Assert.Equal(0.5359375, _risk.Assess(score, true, agreed).Indicator, 8);
         Assert.True(initial.RequiresReview);
     }
 

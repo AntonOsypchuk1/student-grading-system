@@ -7,13 +7,16 @@ using Microsoft.SemanticKernel.PromptTemplates.Handlebars;
 using OpenAI.Chat;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Prompts.Transport;
+using System.Security.Cryptography;
 
 namespace SemanticAnalysis.Service.Prompts;
 
 public sealed class SemanticKernelPromptRunner(
     ISemanticKernelFactory kernels,
     IHostEnvironment environment,
-    ILogger<SemanticKernelPromptRunner> logger) : IStructuredPromptRunner
+    ILogger<SemanticKernelPromptRunner> logger,
+    AtomicModelCalls? atomicCalls = null) : IStructuredPromptRunner
 {
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web)
@@ -28,10 +31,16 @@ public sealed class SemanticKernelPromptRunner(
             throw new ArgumentException("Unknown prompt.", nameof(prompt));
         }
         
+        var isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric";
+        using var invocation = isAtomic ? atomicCalls?.Begin(prompt) : null;
         var runtime = kernels.Create();
-        var yaml = await File.ReadAllTextAsync(
-            Path.Combine(environment.ContentRootPath, "Prompts", prompt + ".prompt.yaml"),
-            cancellationToken);
+        var yamlPath = Path.Combine(environment.ContentRootPath, "Prompts", prompt + ".prompt.yaml");
+        var yamlBytes = await File.ReadAllBytesAsync(yamlPath, cancellationToken);
+        // Match the BOM handling of File.ReadAllTextAsync for the existing YAML files.
+        using var yamlReader = new StreamReader(new MemoryStream(yamlBytes), detectEncodingFromByteOrderMarks: true);
+        var yaml = await yamlReader.ReadToEndAsync(cancellationToken);
+        if (invocation is not null && atomicCalls?.Current is { } call)
+            call.PromptSha256 = Convert.ToHexString(SHA256.HashData(yamlBytes)).ToLowerInvariant();
         var function = runtime.Kernel.CreateFunctionFromPromptYaml(yaml, new HandlebarsPromptTemplateFactory());
         
         var arguments = new KernelArguments(runtime.ExecutionSettings)
@@ -41,7 +50,6 @@ public sealed class SemanticKernelPromptRunner(
         };
         
         // Atomic evaluation is budgeted as a single application-level invocation.
-        var isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric";
         var maxAttempts = isAtomic ? 1 : 2;
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {

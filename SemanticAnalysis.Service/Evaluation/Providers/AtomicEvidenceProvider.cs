@@ -47,7 +47,10 @@ public sealed class AtomicEvidenceProvider(IStructuredPromptRunner prompts)
         var judgments = response.Items.Select(row => new AtomicEvidence(
             row.Id, ParseState(row.State),
             Array.AsReadOnly(row.EvidenceIds?.ToArray() ?? throw new InvalidDataException("Missing evidence IDs.")),
-            row.Explanation)).ToArray();
+            row.Explanation)
+        {
+            DistinctProof = row.DistinctProof
+        }).ToArray();
         return Array.AsReadOnly(judgments);
     }
 
@@ -73,4 +76,5 @@ public sealed class AtomicRubricRow
     public required string State { get; init; }
     public required List<string> EvidenceIds { get; init; }
     public required string Explanation { get; init; }
+    public DistinctEvidenceProof? DistinctProof { get; init; }
 }

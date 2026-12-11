@@ -2,10 +2,14 @@ using Grpc.Core;
 using SemanticAnalysis.Service.Evaluation;
 using SemanticAnalysis.Service.Evaluation.Abstractions;
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Protos;
+using SemanticAnalysis.Service.Settings;
+using Microsoft.Extensions.Options;
 using InternalRequest = SemanticAnalysis.Service.Evaluation.Models.EvaluationRequest;
 using InternalConcept = SemanticAnalysis.Service.Evaluation.Models.ExpectedConcept;
 
@@ -15,9 +19,22 @@ public sealed class SemanticAnalysisService(
     EvaluationDispatcher dispatcher,
     IStructuredPromptRunner prompts,
     ILogger<SemanticAnalysisService> logger,
-    PageModelCall pageModelCall)
+    PageModelCall pageModelCall,
+    AdaptiveEvaluationPipeline atomicPipeline,
+    AtomicModelCalls atomicCalls,
+    IOptions<SemanticKernelSettings> modelSettings)
     : Protos.SemanticAnalysisService.SemanticAnalysisServiceBase
 {
+    public override Task<AtomicDocumentResponse> EvaluateAtomicDocument(AtomicDocumentRequest request, ServerCallContext context)
+        => HandleAsync(async () =>
+        {
+            var rubric = AtomicDocumentMapper.ToRubric(request.Rubric);
+            atomicCalls.Configure(request.ExpectedModel, request.ExpectedProvider, request.ExpectedMaxTokens, modelSettings.Value);
+            var result = await atomicPipeline.EvaluateAsync(request.Question, request.DocumentText, rubric,
+                request.PartialExtraction, request.Verify, context.CancellationToken);
+            return AtomicDocumentMapper.ToResponse(request, rubric, result, atomicCalls);
+        }, context);
+
     public override Task<EvaluateDocumentResponse> EvaluateDocument(EvaluateDocumentRequest request, ServerCallContext context)
         => HandleAsync(async () =>
         {
