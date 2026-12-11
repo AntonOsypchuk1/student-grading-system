@@ -13,13 +13,15 @@ namespace SGS.Experiments;
 public static class AtomicGradingComparison
 {
     private const string InitialMethod = "llm-atomic-v2";
-    private const string VerifiedMethod = "adaptive-verified-v2";
+    private const string FullVerifiedMethod = "adaptive-verified-v2";
+    private const string CompactVerifiedMethod = "adaptive-verified-compact-v1";
     private sealed record Input(BenchmarkCase Case, PreparedCase Submission, PageComparisonInput Text, AtomicRubricInput Rubric);
     private sealed record Pair(EvaluationAttempt Baseline, EvaluationAttempt Initial, EvaluationAttempt Verified,
         JsonElement? AtomicResponse, double? AtomicRpcLatencyMs, bool Comparable);
 
     public static async Task<int> RunAsync(ExperimentSettings settings, CancellationToken token)
     {
+        var verifiedMethod = settings.CompactVerificationContext ? CompactVerifiedMethod : FullVerifiedMethod;
         if (string.IsNullOrWhiteSpace(settings.Revision))
             throw new ArgumentException("Set Experiment__Revision to the actual code revision before running the comparison.");
         if (settings.ModelLabel != PageInputContract.Model || settings.Repetitions != 1)
@@ -77,7 +79,8 @@ public static class AtomicGradingComparison
             maxTokens = PageInputContract.MaxTokens, temperature = 0, settings.Repetitions, settings.TimeoutSeconds,
             settings.DelayBetweenRequestsMs, plannedMaximumHttpRequests = planned, authorizedMaximumHttpRequests = settings.MaxModelRequests,
             baselinePromptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.Prompt)),
-            methods = new[] { GradingStrategies.PageEvidence, InitialMethod, VerifiedMethod },
+            methods = new[] { GradingStrategies.PageEvidence, InitialMethod, verifiedMethod },
+            settings.CompactVerificationContext,
             extractionReused = true, referencePolicy = "provisional-or-as-labeled", startedUtc = DateTimeOffset.UtcNow,
             cases = inputs.Select(i => new { caseId = i.Case.Id, i.Submission.SourceSha256, i.Submission.Status,
                 rubricVersion = i.Rubric.Version, i.Text.PageCount, contextSha256 = ContextHash(i.Text.Text),
@@ -115,10 +118,10 @@ public static class AtomicGradingComparison
                     baseline = await BaselineAsync(input);
                 }
                 var initial = ToAttempt(input, atomic.Response?.Initial, InitialMethod, atomic.Failure);
-                var verified = ToAttempt(input, atomic.Response?.Verified, VerifiedMethod, atomic.Failure);
+                var verified = ToAttempt(input, atomic.Response?.Verified, verifiedMethod, atomic.Failure);
                 var response = atomic.Response;
                 var initialCall = response?.ModelCalls.FirstOrDefault(c => c.Prompt == "EvaluateAtomicRubric")?.Diagnostics;
-                var verifierCall = response?.ModelCalls.FirstOrDefault(c => c.Prompt == "VerifyAtomicRubric")?.Diagnostics;
+                var verifierCall = response?.ModelCalls.FirstOrDefault(c => c.Prompt is "VerifyAtomicRubric" or "VerifyAtomicRubricCompact")?.Diagnostics;
                 var baseCall = BaselineCall(baseline);
                 var contextMatches = response is not null && response.ContextSha256 == ContextHash(input.Text.Text) &&
                     response.RubricSha256.Length == 64 && response.RubricSha256.All(Uri.IsHexDigit);
@@ -161,7 +164,7 @@ public static class AtomicGradingComparison
                 {
                     Question = i.Case.Question, DocumentText = i.Text.Text, Rubric = i.Rubric,
                     PartialExtraction = i.Submission.Status == SGS.Application.Models.DocumentProcessing.ExtractionStatus.Partial,
-                    Verify = true, ExpectedModel = PageInputContract.Model, ExpectedProvider = PageInputContract.Provider,
+                    Verify = true, CompactVerificationContext = settings.CompactVerificationContext, ExpectedModel = PageInputContract.Model, ExpectedProvider = PageInputContract.Provider,
                     ExpectedMaxTokens = PageInputContract.MaxTokens
                 }, headers: Headers(), deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: token);
                 return (response, watch.Elapsed.TotalMilliseconds, null);
@@ -232,7 +235,7 @@ public static class AtomicGradingComparison
     {
         var atomic = pairs.Select(AtomicResponse).ToArray();
         var initialCalls = atomic.SelectMany(r => r?.ModelCalls.Where(c => c.Prompt == "EvaluateAtomicRubric") ?? []).Select(c => c.Diagnostics).ToArray();
-        var verifyCalls = atomic.SelectMany(r => r?.ModelCalls.Where(c => c.Prompt == "VerifyAtomicRubric") ?? []).Select(c => c.Diagnostics).ToArray();
+        var verifyCalls = atomic.SelectMany(r => r?.ModelCalls.Where(c => c.Prompt is "VerifyAtomicRubric" or "VerifyAtomicRubricCompact") ?? []).Select(c => c.Diagnostics).ToArray();
         var baselineCalls = pairs.Select(p => BaselineCall(p.Baseline)).OfType<ModelCallDiagnostics>().ToArray();
         var matched = pairs.Where(p => p.Comparable).ToArray();
         return new
@@ -246,7 +249,8 @@ public static class AtomicGradingComparison
                 e2Cumulative = Usage(initialCalls.Concat(verifyCalls)), actualRun = Usage(baselineCalls.Concat(initialCalls).Concat(verifyCalls)),
                 baselineResponsesWithoutTelemetry = pairs.Count - baselineCalls.Length, atomicRpcResponsesMissing = atomic.Count(r => r is null),
                 atomicResponsesWithoutInitialTelemetry = atomic.Count(r => r is not null && !r.ModelCalls.Any(c => c.Prompt == "EvaluateAtomicRubric")) },
-            verification = new { completed = atomic.Count(r => r?.VerificationStatus == "completed"), failed = atomic.Count(r => r?.VerificationStatus == "failed"),
+            verification = new { compact = atomic.Count(r => r?.VerificationContextMode == "compact"),
+                full = atomic.Count(r => r?.VerificationContextMode == "full"), completed = atomic.Count(r => r?.VerificationStatus == "completed"), failed = atomic.Count(r => r?.VerificationStatus == "failed"),
                 skipped = atomic.Count(r => r?.VerificationStatus == "skipped"), selected = atomic.Sum(r => r?.SelectedItems.Count ?? 0),
                 disputed = atomic.Sum(r => r?.DisputedItemIds.Count ?? 0), budgetExhausted = atomic.Count(r => r?.BudgetExhausted == true) },
             timing = new { baselineRpcMs = pairs.Sum(p => p.Baseline.LatencyMs ?? 0), pairedAtomicRpcMs = pairs.Sum(p => p.AtomicRpcLatencyMs ?? 0),
@@ -259,8 +263,8 @@ public static class AtomicGradingComparison
     private static object Usage(IEnumerable<ModelCallDiagnostics> entries)
     {
         var calls = entries.Where(c => c.Requests > 0).ToArray();
-        return new { requests = calls.Sum(c => c.Requests), inputTokens = calls.Where(c => c.HasPromptTokens).Sum(c => (long)c.PromptTokens),
-            inputTokenRecords = calls.Count(c => c.HasPromptTokens), outputTokens = calls.Where(c => c.HasCompletionTokens).Sum(c => (long)c.CompletionTokens),
+        return new { requests = calls.Sum(c => c.Requests), inputTokens = calls.Any(c => c.HasPromptTokens) ? (long?)calls.Where(c => c.HasPromptTokens).Sum(c => (long)c.PromptTokens) : null,
+            inputTokenRecords = calls.Count(c => c.HasPromptTokens), outputTokens = calls.Any(c => c.HasCompletionTokens) ? (long?)calls.Where(c => c.HasCompletionTokens).Sum(c => (long)c.CompletionTokens) : null,
             outputTokenRecords = calls.Count(c => c.HasCompletionTokens), costUsd = calls.Any(c => c.HasCostUsd) ? (double?)calls.Where(c => c.HasCostUsd).Sum(c => c.CostUsd) : null,
             costRecords = calls.Count(c => c.HasCostUsd) };
     }

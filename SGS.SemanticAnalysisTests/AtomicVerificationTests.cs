@@ -213,6 +213,64 @@ public sealed class AtomicVerificationTests
         Assert.Equal(0, runner.Calls);
     }
 
+    [Fact]
+    public async Task Compact_context_keeps_ids_and_does_not_discount_uncertainty_for_agreement()
+    {
+        var rubric = Rubric(Item("a", 10));
+        var batch = Batch(rubric, Judgment("a", AtomicEvidenceState.Supported)) with
+        {
+            Fragments = Enumerable.Range(1, 6).Select(i => new EvidenceFragment($"E{i:0000}", $"Evidence {i}.", (i - 1) * 20)).ToArray()
+        };
+        var runner = new StubRunner(Response(Row("a", "Supported", "E0001")));
+        var result = await Verifier(runner).VerifyAsync("Question.", rubric, batch, false, compactContext: true);
+        Assert.Equal("compact", result.VerificationContextMode);
+        Assert.Equal("VerifyAtomicRubricCompact", runner.Prompt);
+        Assert.Equal(new[] { "E0001", "E0002" }, result.VerificationFragmentIds);
+        Assert.Equal(2, runner.Input.GetProperty("evidenceFragments").EnumerateObject().Count());
+        Assert.DoesNotContain("FIRST_PASS_PRIVATE_EXPLANATION", runner.Input.GetRawText());
+        Assert.Equal(AtomicVerificationStatus.Completed, result.Status);
+        Assert.Equal(result.InitialRisk.Indicator, result.FinalRisk.Indicator, 8);
+        Assert.Equal(10, result.FinalScore.CandidateScore, 8);
+        Assert.Single(result.AgreedItemIds);
+        Assert.Equal(1, runner.Calls);
+    }
+
+    [Fact]
+    public async Task Compact_context_rejects_citations_outside_the_supplied_subset()
+    {
+        var rubric = Rubric(Item("a", 10));
+        var batch = Batch(rubric, Judgment("a", AtomicEvidenceState.Supported)) with
+        {
+            Fragments = Enumerable.Range(1, 6).Select(i => new EvidenceFragment($"E{i:0000}", $"Evidence {i}.", (i - 1) * 20)).ToArray()
+        };
+        var runner = new StubRunner(Response(Row("a", "Supported", "E0006")));
+        var result = await Verifier(runner).VerifyAsync("Question.", rubric, batch, false, compactContext: true);
+        Assert.Equal("compact", result.VerificationContextMode);
+        Assert.Equal(AtomicVerificationStatus.Failed, result.Status);
+        Assert.Equal(0, result.FinalScore.CandidateScore, 8);
+        Assert.Equal(10, result.FinalScore.UnresolvedCredit, 8);
+        Assert.Equal(1, runner.Calls);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Critical_or_unresolved_requirement_falls_back_before_invoking_model(bool critical, bool unresolved)
+    {
+        var rubric = Rubric(Item("a", 10, critical));
+        var state = unresolved ? AtomicEvidenceState.InsufficientEvidence : AtomicEvidenceState.Supported;
+        var batch = Batch(rubric, Judgment("a", state)) with
+        {
+            Fragments = Enumerable.Range(1, 6).Select(i => new EvidenceFragment($"E{i:0000}", $"Evidence {i}.", (i - 1) * 20)).ToArray()
+        };
+        var runner = new StubRunner(Response(Row("a", "Supported", "E0001")));
+        var result = await Verifier(runner).VerifyAsync("Question.", rubric, batch, false, compactContext: true);
+        Assert.Equal("full", result.VerificationContextMode);
+        Assert.Equal("VerifyAtomicRubric", runner.Prompt);
+        Assert.Equal(6, result.VerificationFragmentIds.Count);
+        Assert.Equal(1, runner.Calls);
+    }
+
     private AtomicEvidenceVerifier Verifier(StubRunner runner) =>
         new(runner, _scorer, _risk, _policy, NullLogger<AtomicEvidenceVerifier>.Instance);
 

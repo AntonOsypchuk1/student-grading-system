@@ -26,12 +26,12 @@ public sealed class SemanticKernelPromptRunner(
 
     public async Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
-        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary" or "EvaluateAtomicRubric" or "VerifyAtomicRubric"))
+        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary" or "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact"))
         {
             throw new ArgumentException("Unknown prompt.", nameof(prompt));
         }
         
-        var isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric";
+        var isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact";
         using var invocation = isAtomic ? atomicCalls?.Begin(prompt) : null;
         var runtime = kernels.Create();
         var yamlPath = Path.Combine(environment.ContentRootPath, "Prompts", prompt + ".prompt.yaml");

@@ -39,7 +39,7 @@ internal static class AtomicDocumentMapper
         if (request.Verify)
         {
             var verification = result.Verification;
-            response.Verified = Pass("adaptive-verified-v2", rubric.MaxScore, verification?.FinalScore,
+            response.Verified = Pass(request.CompactVerificationContext ? "adaptive-verified-compact-v1" : "adaptive-verified-v2", rubric.MaxScore, verification?.FinalScore,
                 verification?.FinalRisk, result.InitialLatencyMs + result.VerificationLatencyMs,
                 verification?.FailureReason ?? result.Failure);
             response.VerificationLatencyMs = result.VerificationLatencyMs;
@@ -54,6 +54,9 @@ internal static class AtomicDocumentMapper
                 response.UnselectedItemIds.AddRange(verification.UnselectedItemIds);
                 response.BudgetExhausted = verification.BudgetExhausted;
                 response.VerificationInvocations = verification.VerificationInvocations;
+                response.VerificationContextMode = verification.VerificationContextMode;
+                response.VerificationContextReason = verification.VerificationContextReason;
+                response.VerificationFragmentIds.AddRange(verification.VerificationFragmentIds);
             }
         }
         return response;

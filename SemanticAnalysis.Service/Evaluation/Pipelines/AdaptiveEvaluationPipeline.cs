@@ -17,7 +17,7 @@ public sealed class AdaptiveEvaluationPipeline(AtomicEvidenceProvider provider, 
     CreditRiskEstimator risk, AtomicEvidenceVerifier verifier, ILogger<AdaptiveEvaluationPipeline> logger)
 {
     public async Task<AtomicPipelineResult> EvaluateAsync(string question, string documentText, AtomicRubric rubric,
-        bool partialExtraction, bool verify, CancellationToken token = default)
+        bool partialExtraction, bool verify, CancellationToken token = default, bool compactVerificationContext = false)
     {
         ArgumentNullException.ThrowIfNull(rubric);
         if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000 ||
@@ -48,7 +48,7 @@ public sealed class AdaptiveEvaluationPipeline(AtomicEvidenceProvider provider, 
         watch.Restart();
         try
         {
-            var result = await verifier.VerifyAsync(question, rubric, batch, partialExtraction, cancellationToken: token);
+            var result = await verifier.VerifyAsync(question, rubric, batch, partialExtraction, cancellationToken: token, compactContext: compactVerificationContext);
             return new(batch, initial, initialRisk, result, null, elapsed, watch.Elapsed.TotalMilliseconds);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

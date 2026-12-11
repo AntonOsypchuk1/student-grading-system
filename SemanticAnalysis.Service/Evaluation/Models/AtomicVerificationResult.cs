@@ -21,6 +21,10 @@ public sealed record AtomicVerificationResult(
     AtomicScoreResult FinalScore,
     CreditRiskAssessment FinalRisk)
 {
+    public string VerificationContextMode { get; init; } = "none";
+    public string VerificationContextReason { get; init; } = "not_invoked";
+    public IReadOnlyList<string> VerificationFragmentIds { get; init; } = [];
+
     public int VerificationInvocations => Status == AtomicVerificationStatus.Skipped ? 0 : 1;
 
     public IReadOnlyList<string> UnselectedItemIds => InitialRisk.Items
