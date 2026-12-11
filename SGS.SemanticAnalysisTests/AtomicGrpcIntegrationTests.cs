@@ -63,7 +63,15 @@ public sealed class AtomicGrpcIntegrationTests
         Assert.False(response.Initial.HasCandidateScore);
         Assert.False(response.Verified.HasCandidateScore);
         Assert.Equal(1, Assert.Single(response.ModelCalls).Diagnostics.Requests);
-        Assert.True(response.ModelCalls[0].Diagnostics.HasCostUsd);
+        var usage = response.ModelCalls[0].Diagnostics;
+        Assert.True(usage.HasPromptTokens);
+        Assert.Equal(100, usage.PromptTokens);
+        Assert.True(usage.HasCompletionTokens);
+        Assert.Equal(50, usage.CompletionTokens);
+        Assert.True(usage.HasTotalTokens);
+        Assert.Equal(150, usage.TotalTokens);
+        Assert.True(usage.HasCostUsd);
+        Assert.Equal(0.001, usage.CostUsd, 8);
     }
 
     [Fact]

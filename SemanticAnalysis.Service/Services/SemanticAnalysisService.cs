@@ -31,7 +31,7 @@ public sealed class SemanticAnalysisService(
             var rubric = AtomicDocumentMapper.ToRubric(request.Rubric);
             atomicCalls.Configure(request.ExpectedModel, request.ExpectedProvider, request.ExpectedMaxTokens, modelSettings.Value);
             var result = await atomicPipeline.EvaluateAsync(request.Question, request.DocumentText, rubric,
-                request.PartialExtraction, request.Verify, context.CancellationToken);
+                request.PartialExtraction, request.Verify, context.CancellationToken, request.CompactVerificationContext);
             return AtomicDocumentMapper.ToResponse(request, rubric, result, atomicCalls);
         }, context);
 

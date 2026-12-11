@@ -9,6 +9,7 @@ public sealed class ExperimentSettings
     public string PreparedPath { get; set; } = "";
     public string AtomicRubricPath { get; set; } = "";
     public int MaxModelRequests { get; set; }
+    public bool CompactVerificationContext { get; set; }
     public string OutputDirectory { get; set; } = "";
     public string ComparisonSourceDirectory { get; set; } = "";
     public string ComparisonOutputPath { get; set; } = "";
