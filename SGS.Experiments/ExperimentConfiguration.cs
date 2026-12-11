@@ -18,7 +18,7 @@ public static class ExperimentConfiguration
 
     public static bool IsSupportedCommand(string[] args) =>
         args is ["prepare"] or ["prepare", _, _, _]
-            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"] or ["compare-input"];
+            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"] or ["compare-input"] or ["compare-atomic"];
 
     public static ExperimentSettings Load(
         string[] args,
@@ -26,7 +26,7 @@ public static class ExperimentConfiguration
         IReadOnlyDictionary<string, string?>? environment = null)
     {
         if (!IsSupportedCommand(args))
-            throw new ArgumentException("Expected prepare, ablate, run, compare or compare-input.");
+            throw new ArgumentException("Expected prepare, ablate, run, compare, compare-input or compare-atomic.");
 
         var directory = FindConfigurationDirectory(applicationDirectory);
         var variables = environment ?? Environment.GetEnvironmentVariables()
@@ -45,6 +45,7 @@ public static class ExperimentConfiguration
 
         settings.DatasetPath = ResolvePath(settings.DatasetPath, directory);
         settings.PreparedPath = ResolvePath(settings.PreparedPath, directory);
+        settings.AtomicRubricPath = ResolvePath(settings.AtomicRubricPath, directory);
         settings.EmbeddingPath = ResolvePath(settings.EmbeddingPath, directory);
         settings.OutputDirectory = ResolvePath(settings.OutputDirectory, directory);
         settings.ComparisonSourceDirectory = ResolvePath(settings.ComparisonSourceDirectory, directory);
@@ -134,6 +135,9 @@ public static class ExperimentConfiguration
 
         if (command == "compare-input" && string.IsNullOrWhiteSpace(settings.DatasetPath))
             throw new ArgumentException("Experiment:DatasetPath is required for the real PDF comparison.");
+        if (command == "compare-atomic" && (string.IsNullOrWhiteSpace(settings.DatasetPath) ||
+            string.IsNullOrWhiteSpace(settings.AtomicRubricPath) || settings.MaxModelRequests <= 0))
+            throw new ArgumentException("compare-atomic requires DatasetPath, AtomicRubricPath and explicit MaxModelRequests.");
         if (string.IsNullOrWhiteSpace(settings.OutputDirectory))
         {
             throw new ArgumentException("Experiment:OutputDirectory is required.");

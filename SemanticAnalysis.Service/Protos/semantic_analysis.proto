@@ -7,6 +7,7 @@ package semanticanalysis.v1;
 // Service for semantic analysis operations: evaluating criteria and generating summaries
 service SemanticAnalysisService {
   rpc EvaluateDocument(EvaluateDocumentRequest) returns (EvaluateDocumentResponse);
+  rpc EvaluateAtomicDocument(AtomicDocumentRequest) returns (AtomicDocumentResponse);
   // Evaluates a document against multiple criteria
   rpc EvaluateCriteria(EvaluateCriteriaRequest) returns (EvaluateCriteriaResponse);
 
@@ -169,4 +170,110 @@ message ModelCallDiagnostics {
   bool transport_comparable = 13;
   string raw_output = 14; // Private experiment data, never a verified citation.
   int32 requests = 15;
+}
+
+// Atomic grading has its own paired result contract; existing criterion RPCs are unchanged.
+message AtomicDocumentRequest {
+  string question = 1;
+  string document_text = 2;
+  AtomicRubricInput rubric = 3;
+  bool partial_extraction = 4;
+  bool verify = 5; // Reuse the first pass within this RPC; never grade the document twice.
+  string expected_model = 6;
+  string expected_provider = 7; // OpenRouter provider slug/name, checked against the response.
+  int32 expected_max_tokens = 8;
+}
+message AtomicRubricInput {
+  string assignment_id = 1;
+  string version = 2;
+  double max_score = 3;
+  repeated AtomicCriterionInput criteria = 4;
+}
+message AtomicCriterionInput {
+  string id = 1;
+  double max_score = 2;
+  double weight = 3;
+  repeated AtomicItemInput items = 4;
+}
+message AtomicItemInput {
+  string id = 1;
+  double points = 2;
+  string requirement = 3;
+  string evidence_rule = 4;
+  bool critical = 5;
+  string distinct_evidence_group = 6;
+  string deterministic_check = 7; // Optional approved deterministic conflict rule.
+}
+message AtomicDocumentResponse {
+  string rubric_sha256 = 1;
+  string context_sha256 = 2;
+  AtomicPassResult initial = 3;
+  AtomicPassResult verified = 4; // Absent when not requested; score absent on pipeline failure.
+  repeated AtomicFragment fragments = 5;
+  repeated AtomicItemJudgment initial_judgments = 6;
+  repeated AtomicItemJudgment verifier_judgments = 7;
+  repeated AtomicSelection selected_items = 8;
+  string verification_status = 9;
+  repeated string agreed_item_ids = 10;
+  repeated string disputed_item_ids = 11;
+  repeated string unselected_item_ids = 12;
+  bool budget_exhausted = 13;
+  int32 verification_invocations = 14;
+  double verification_latency_ms = 15;
+  repeated AtomicPromptCall model_calls = 16;
+}
+message AtomicPassResult {
+  string method_version = 1;
+  optional double candidate_score = 2;
+  double max_score = 3;
+  double unresolved_credit = 4;
+  double conditional_upper_score = 5;
+  double risk_indicator = 6;
+  bool requires_teacher_review = 7;
+  repeated AtomicCriterionResult criteria = 8;
+  string failure = 9;
+  double latency_ms = 10; // E2 includes the reused E1 phase, not an additional full RPC.
+}
+message AtomicCriterionResult {
+  string id = 1;
+  double max_score = 2;
+  double confirmed_points = 3;
+  double unresolved_points = 4;
+  repeated AtomicItemResult items = 5;
+}
+message AtomicItemResult {
+  AtomicItemJudgment judgment = 1;
+  string effective_state = 2;
+  double effective_credit = 3;
+  string issue = 4;
+  double uncertainty = 5;
+  repeated string factors = 6;
+  double semantic_uncertainty = 7;
+  double extraction_uncertainty = 8;
+}
+message AtomicItemJudgment {
+  string item_id = 1;
+  string state = 2;
+  repeated string evidence_ids = 3;
+  string explanation = 4;
+  AtomicDistinctProof distinct_proof = 5;
+}
+message AtomicDistinctProof {
+  string evidence_id = 1;
+  string text = 2;
+}
+message AtomicFragment {
+  string id = 1;
+  string text = 2;
+  int32 start_offset = 3; // UTF-16 offset in the exact document_text sent to both arms.
+}
+message AtomicSelection {
+  string item_id = 1;
+  double priority = 2;
+  string reason = 3;
+}
+message AtomicPromptCall {
+  string prompt = 1;
+  string prompt_sha256 = 2;
+  ModelCallDiagnostics diagnostics = 3;
 }

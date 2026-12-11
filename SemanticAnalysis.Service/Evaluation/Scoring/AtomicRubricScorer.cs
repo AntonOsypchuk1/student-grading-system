@@ -1,21 +1,27 @@
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Verification.Checks;
+using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Evaluation.Scoring;
 
 public sealed class AtomicRubricScorer
 {
-    public AtomicScoreResult Score(AtomicRubric rubric, AtomicEvidenceBatch batch)
+    public AtomicScoreResult Score(AtomicRubric rubric, AtomicEvidenceBatch batch, bool applyDeterministicChecks = false)
     {
         ArgumentNullException.ThrowIfNull(rubric);
         ArgumentNullException.ThrowIfNull(batch);
         if (!string.Equals(rubric.Sha256, batch.RubricSha256, StringComparison.Ordinal))
             throw new InvalidDataException("Evidence batch belongs to a different rubric version.");
 
-        return Score(rubric, batch.Judgments, batch.Fragments.Select(f => f.Id));
+        return ScoreCore(rubric, batch.Judgments, batch.Fragments.Select(f => f.Id),
+            batch.Fragments, applyDeterministicChecks);
     }
 
     public AtomicScoreResult Score(AtomicRubric rubric, IReadOnlyList<AtomicEvidence> judgments,
-        IEnumerable<string> availableEvidenceIds)
+        IEnumerable<string> availableEvidenceIds) => ScoreCore(rubric, judgments, availableEvidenceIds, null, false);
+
+    private static AtomicScoreResult ScoreCore(AtomicRubric rubric, IReadOnlyList<AtomicEvidence> judgments,
+        IEnumerable<string> availableEvidenceIds, IReadOnlyList<EvidenceFragment>? fragments, bool applyDeterministicChecks)
     {
         ArgumentNullException.ThrowIfNull(rubric);
         ArgumentNullException.ThrowIfNull(judgments);
@@ -23,7 +29,11 @@ public sealed class AtomicRubricScorer
 
         var items = rubric.Criteria.SelectMany(c => c.Items).ToDictionary(i => i.Id, StringComparer.Ordinal);
         var evidence = ValidateJudgments(items, judgments, availableEvidenceIds);
-        var conflictingItems = FindSharedEvidence(items, evidence);
+        var proofs = ValidateProofs(items, evidence, fragments);
+        var conflictingItems = FindSharedEvidence(items, evidence, proofs);
+        var forwardConflict = applyDeterministicChecks && fragments is not null &&
+            items.Values.Any(i => i.DeterministicCheck == "routeros-forward-shadowing-v1")
+            ? RouterOsForwardOrderCheck.FindConflict(fragments) : null;
         var totalWeight = rubric.Criteria.Sum(c => c.Weight);
         var criteria = new List<AtomicCriterionScore>();
         double candidate = 0, unresolved = 0;
@@ -34,11 +44,13 @@ public sealed class AtomicRubricScorer
             var scores = criterion.Items.Select(item =>
             {
                 var judgment = evidence[item.Id];
-                var conflict = conflictingItems.Contains(item.Id);
-                var state = conflict ? AtomicEvidenceState.InsufficientEvidence : judgment.State;
+                var issue = conflictingItems.Contains(item.Id) ? "shared_distinct_evidence" : null;
+                if (item.DeterministicCheck == "routeros-forward-shadowing-v1" && forwardConflict is not null)
+                    issue = forwardConflict;
+                var state = issue is not null ? AtomicEvidenceState.InsufficientEvidence : judgment.State;
                 return new AtomicItemScore(item, judgment, state,
                     criterionCredit * (item.Points / criterion.MaxScore),
-                    conflict ? "shared_distinct_evidence" : null);
+                    issue);
             }).ToArray();
 
             var confirmed = scores.Where(s => s.State == AtomicEvidenceState.Supported).ToArray();
@@ -90,21 +102,57 @@ public sealed class AtomicRubricScorer
         return result;
     }
 
+    private sealed record ProofSpan(string FragmentId, int Start, int End, string Text);
+
+    private static Dictionary<string, ProofSpan> ValidateProofs(
+        IReadOnlyDictionary<string, AtomicRubricItem> items,
+        IReadOnlyDictionary<string, AtomicEvidence> evidence, IReadOnlyList<EvidenceFragment>? fragments)
+    {
+        var byId = fragments?.ToDictionary(f => f.Id, StringComparer.Ordinal);
+        var proofs = new Dictionary<string, ProofSpan>(StringComparer.Ordinal);
+        foreach (var judgment in evidence.Values.Where(j => j.DistinctProof is not null))
+        {
+            var proof = judgment.DistinctProof!;
+            if (items[judgment.ItemId].DistinctEvidenceGroup is null || judgment.State != AtomicEvidenceState.Supported ||
+                string.IsNullOrWhiteSpace(proof.Text) || string.IsNullOrWhiteSpace(proof.EvidenceId) ||
+                !judgment.EvidenceIds.Contains(proof.EvidenceId, StringComparer.Ordinal) || byId is null ||
+                !byId.TryGetValue(proof.EvidenceId, out var fragment))
+                throw new InvalidDataException($"Invalid distinct proof for '{judgment.ItemId}'.");
+
+            var start = fragment.Text.IndexOf(proof.Text, StringComparison.Ordinal);
+            if (start < 0 || fragment.Text.IndexOf(proof.Text, start + 1, StringComparison.Ordinal) >= 0)
+                throw new InvalidDataException($"Distinct proof must be a unique exact substring for '{judgment.ItemId}'.");
+            proofs.Add(judgment.ItemId, new(proof.EvidenceId, start, start + proof.Text.Length, proof.Text));
+        }
+        return proofs;
+    }
+
     private static HashSet<string> FindSharedEvidence(
         IReadOnlyDictionary<string, AtomicRubricItem> items,
-        IReadOnlyDictionary<string, AtomicEvidence> evidence)
+        IReadOnlyDictionary<string, AtomicEvidence> evidence,
+        IReadOnlyDictionary<string, ProofSpan> proofs)
     {
-        // Only opt-in groups require disjoint fragment IDs. This detects exact reuse,
-        // not semantic duplicates or proof of distinct real-world entities.
-        // Do not arbitrarily give shared credit to the first item in the input.
-        return items.Values
-            .Where(item => item.DistinctEvidenceGroup is not null &&
-                           evidence[item.Id].State == AtomicEvidenceState.Supported)
-            .SelectMany(item => evidence[item.Id].EvidenceIds.Select(id =>
-                new { Group = item.DistinctEvidenceGroup, EvidenceId = id, ItemId = item.Id }))
-            .GroupBy(x => (x.Group, x.EvidenceId))
-            .Where(group => group.Count() > 1)
-            .SelectMany(group => group.Select(x => x.ItemId))
-            .ToHashSet(StringComparer.Ordinal);
+        var conflicts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var group in items.Values.Where(i => i.DistinctEvidenceGroup is not null &&
+                     evidence[i.Id].State == AtomicEvidenceState.Supported).GroupBy(i => i.DistinctEvidenceGroup))
+        {
+            var members = group.ToArray();
+            for (var a = 0; a < members.Length; a++)
+            for (var b = a + 1; b < members.Length; b++)
+            {
+                var first = members[a].Id;
+                var second = members[b].Id;
+                // Context can overlap if both have different, non-overlapping exact proof spans.
+                // Different spans still do not prove distinct real-world events; review remains required.
+                var conflict = proofs.TryGetValue(first, out var p) && proofs.TryGetValue(second, out var q)
+                    ? string.Equals(p.Text.Trim(), q.Text.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                      (p.FragmentId == q.FragmentId && p.Start < q.End && q.Start < p.End)
+                    : evidence[first].EvidenceIds.Intersect(evidence[second].EvidenceIds, StringComparer.Ordinal).Any();
+                if (!conflict) continue;
+                conflicts.Add(first);
+                conflicts.Add(second);
+            }
+        }
+        return conflicts;
     }
 }

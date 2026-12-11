@@ -31,12 +31,26 @@ public sealed class AtomicEvidenceVerifier(
             throw new InvalidDataException("Invalid initial evidence context.");
 
         var initialRisk = riskEstimator.Assess(initialScore, partialExtraction);
-        var selections = policy.Select(initialRisk, maxUnits);
+        var auditScore = scorer.Score(rubric, initialBatch, applyDeterministicChecks: true);
+        var schedulingRisk = riskEstimator.Assess(auditScore, partialExtraction);
+        var selections = policy.Select(schedulingRisk, maxUnits);
         if (selections.Count == 0)
+        {
+            // Keep exact E1 object when the audit found nothing (including zero-budget fixtures).
+            var changed = auditScore.Criteria.SelectMany(c => c.Items).Any(i => i.Issue is not null &&
+                i.Issue.StartsWith(Checks.RouterOsForwardOrderCheck.IssuePrefix, StringComparison.Ordinal));
             return new(initialBatch, initialScore, initialRisk, maxUnits, selections, AtomicVerificationStatus.Skipped,
-                [], [], [], null, initialBatch, initialScore, initialRisk);
+                [], [], [], null, initialBatch, changed ? auditScore : initialScore, changed ? schedulingRisk : initialRisk);
+        }
 
         var selectedIds = selections.Select(s => s.ItemId).ToHashSet(StringComparer.Ordinal);
+        var selectedGroups = rubric.Criteria.SelectMany(c => c.Items)
+            .Where(i => selectedIds.Contains(i.Id) && i.DistinctEvidenceGroup is not null)
+            .Select(i => i.DistinctEvidenceGroup).ToHashSet(StringComparer.Ordinal);
+        // Keep related criteria/groups for dependencies, not unrelated rubric text. Full document evidence
+        // remains available because retrieving only positive citations would hide counterevidence.
+        var verificationCriteria = rubric.Criteria.Where(c => c.Items.Any(i => selectedIds.Contains(i.Id) ||
+            (i.DistinctEvidenceGroup is not null && selectedGroups.Contains(i.DistinctEvidenceGroup)))).ToArray();
         // Use the scorer's validated judgment snapshots rather than mutable caller lists.
         var original = initialScore.Criteria.SelectMany(c => c.Items).Select(i => i.Judgment).ToArray();
         IReadOnlyList<AtomicEvidence> verification = [];
@@ -48,9 +62,9 @@ public sealed class AtomicEvidenceVerifier(
             var output = await prompts.RunAsync<AtomicRubricResponse>("VerifyAtomicRubric", new
             {
                 Question = question,
-                // Preserve the whole locked rubric for context (e.g. ordered distinct slots),
-                // but request judgments only for the selected IDs. No E1 decisions or scores.
-                Criteria = rubric.Criteria.Select(c => new
+                // Request judgments only for selected IDs, with the relevant rubric context.
+                // No E1 decisions or scores.
+                Criteria = verificationCriteria.Select(c => new
                 {
                     c.Id,
                     Items = c.Items.Select(i => new { i.Id, i.Requirement, i.EvidenceRule, i.DistinctEvidenceGroup })
@@ -98,22 +112,29 @@ public sealed class AtomicEvidenceVerifier(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        // A removed duplicate must not make an unselected, previously unresolved item
-        // gain credit on rescore. Preserve all first-pass distinctness failures in v1.
-        var initialConflicts = initialScore.Criteria.SelectMany(c => c.Items)
-            .Where(i => i.Issue is not null).Select(i => i.Item.Id).ToHashSet(StringComparer.Ordinal);
+        // A removed duplicate must not make an unselected, previously unresolved item gain credit.
+        // Only a complete, validated group recheck may replace the group's evidence allocation.
+        var initialItems = initialScore.Criteria.SelectMany(c => c.Items).ToArray();
+        var initialConflicts = initialItems.Where(i => i.Issue == "shared_distinct_evidence")
+            .Select(i => i.Item.Id).ToHashSet(StringComparer.Ordinal);
+        var repairedGroups = initialItems.Where(i => i.Item.DistinctEvidenceGroup is not null)
+            .GroupBy(i => i.Item.DistinctEvidenceGroup)
+            .Where(g => failure is null && g.Any(i => initialConflicts.Contains(i.Item.Id)) &&
+                        g.All(i => selectedIds.Contains(i.Item.Id)))
+            .SelectMany(g => g.Select(i => i.Item.Id)).ToHashSet(StringComparer.Ordinal);
         var agreed = new List<string>();
         var disputed = new List<string>();
         var finalJudgments = original.Select(first =>
         {
             var merged = Fuse(first);
-            return initialConflicts.Contains(first.ItemId) && merged.State != AtomicEvidenceState.InsufficientEvidence
+            return initialConflicts.Contains(first.ItemId) && !repairedGroups.Contains(first.ItemId) &&
+                merged.State != AtomicEvidenceState.InsufficientEvidence
                 ? Unresolved(merged, "Initial distinct-evidence conflict remains unresolved.")
                 : merged;
         }).ToArray();
 
         var finalBatch = initialBatch with { Judgments = Array.AsReadOnly(finalJudgments) };
-        var finalScore = scorer.Score(rubric, finalBatch);
+        var finalScore = scorer.Score(rubric, finalBatch, applyDeterministicChecks: true);
         var finalRisk = riskEstimator.Assess(finalScore, partialExtraction, agreed.ToHashSet(StringComparer.Ordinal));
         return new AtomicVerificationResult(initialBatch, initialScore, initialRisk, maxUnits, selections,
             failure is null ? AtomicVerificationStatus.Completed : AtomicVerificationStatus.Failed,
@@ -133,9 +154,9 @@ public sealed class AtomicEvidenceVerifier(
             if (first.State == second.State)
             {
                 agreed.Add(first.ItemId);
-                // Preserve original provenance. A repeated label is not independent proof;
-                // the final scorer must still enforce distinct-evidence constraints.
-                return first;
+                // An agreed raw state in a complete group repair can use the verifier's refined
+                // proof allocation. The final scorer still checks every pair of supported items.
+                return repairedGroups.Contains(first.ItemId) ? second : first;
             }
 
             disputed.Add(first.ItemId);
@@ -146,6 +167,7 @@ public sealed class AtomicEvidenceVerifier(
     private static AtomicEvidence Unresolved(AtomicEvidence first, string explanation) => first with
     {
         State = AtomicEvidenceState.InsufficientEvidence,
+        DistinctProof = null,
         Explanation = explanation
     };
 }
