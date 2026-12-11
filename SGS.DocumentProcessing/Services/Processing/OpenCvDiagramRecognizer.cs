@@ -60,17 +60,7 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
         Cv2.Threshold(gray, dark, 105, 255, ThresholdTypes.BinaryInv);
         using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(9, 9));
         Cv2.Dilate(dark, dark, kernel);
-        var edges = new List<DiagramEdge>();
-        for (int i = 0; i < shapes.Length; i++)
-        for (int j = i + 1; j < shapes.Length; j++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            double coverage = MeasureLine(dark, shapes, badges, i, j);
-            if (coverage >= MinLineCoverage)
-            {
-                edges.Add(new(NodeId(i), NodeId(j), Math.Round(coverage, 3)));
-            }
-        }
+        var edges = FindEdges(dark, shapes, badges, cancellationToken);
 
         // Reject unrelated UI shapes and disconnected/ambiguous candidates rather than inventing edges.
         if (!IsConnected(shapes.Length, edges))
@@ -83,6 +73,35 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
             Cv2.Rectangle(gray, badge, Scalar.All(236), -1);
         }
 
+        var nodes = await ReadNodesAsync(image, gray, shapes, cancellationToken);
+
+        // A geometry candidate with no readable device names is not useful as grading evidence.
+        return nodes.Count(n => n.Label is not null) >= 2 ? new(nodes, edges) : null;
+    }
+
+    private static List<DiagramEdge> FindEdges(Mat dark, Rect[] shapes, Rect[] badges,
+        CancellationToken cancellationToken)
+    {
+        var edges = new List<DiagramEdge>();
+        for (int i = 0; i < shapes.Length; i++)
+        {
+            for (int j = i + 1; j < shapes.Length; j++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                double coverage = MeasureLine(dark, shapes, badges, i, j);
+                if (coverage >= MinLineCoverage)
+                {
+                    edges.Add(new(NodeId(i), NodeId(j), Math.Round(coverage, 3)));
+                }
+            }
+        }
+
+        return edges;
+    }
+
+    private async Task<List<DiagramNode>> ReadNodesAsync(DocumentImage image, Mat gray, Rect[] shapes,
+        CancellationToken cancellationToken)
+    {
         var nodes = new List<DiagramNode>(shapes.Length);
         for (int i = 0; i < shapes.Length; i++)
         {
@@ -93,20 +112,25 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
             nodes.Add(new(NodeId(i), label.Text, label.Confidence,
                 new(shape.X, shape.Y, shape.Width, shape.Height), ClassifyIcon(shape)));
         }
-        // A geometry candidate with no readable device names is not useful as grading evidence.
-        return nodes.Count(n => n.Label is not null) >= 2 ? new(nodes, edges) : null;
+
+        return nodes;
     }
 
     private static Scalar EstimateBackground(Mat raster)
     {
         // Bounded sampling, robust to the minority of pixels occupied by icons, lines and text.
         var channels = new[] { new List<byte>(), new List<byte>(), new List<byte>() };
-        int height = raster.Height, width = raster.Width;
+        int height = raster.Height;
+        int width = raster.Width;
         for (int y = 0; y < height; y += 8)
-        for (int x = 0; x < width; x += 8)
         {
-            var bgr = raster.At<Vec3b>(y, x);
-            channels[0].Add(bgr.Item0); channels[1].Add(bgr.Item1); channels[2].Add(bgr.Item2);
+            for (int x = 0; x < width; x += 8)
+            {
+                var bgr = raster.At<Vec3b>(y, x);
+                channels[0].Add(bgr.Item0);
+                channels[1].Add(bgr.Item1);
+                channels[2].Add(bgr.Item2);
+            }
         }
         foreach (var channel in channels)
         {
@@ -162,10 +186,12 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
 
     private static double MeasureLine(Mat dark, Rect[] nodes, Rect[] badges, int from, int to)
     {
-        var a = Center(nodes[from]); var b = Center(nodes[to]);
+        var a = Center(nodes[from]);
+        var b = Center(nodes[to]);
         double length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
         int steps = (int)Math.Ceiling(length);
-        int samples = 0; int hits = 0;
+        int samples = 0;
+        int hits = 0;
         for (int step = 0; step <= steps; step++)
         {
             double t = step / (double)Math.Max(steps, 1);
@@ -187,7 +213,11 @@ public sealed class OpenCvDiagramRecognizer(IImageOcrProvider ocrProvider) : IDi
             bool obscured = false;
             foreach (var badge in badges)
             {
-                if (Contains(badge, p, 3)) { obscured = true; break; }
+                if (Contains(badge, p, 3))
+                {
+                    obscured = true;
+                    break;
+                }
             }
 
             if (obscured)

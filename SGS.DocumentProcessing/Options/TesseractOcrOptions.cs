@@ -13,6 +13,17 @@ public sealed class TesseractOcrOptions
     public bool ConvertToGrayscale { get; set; }
     public bool FallbackToSparseText { get; set; } = true;
 
+    public void Validate()
+    {
+        if (PageSegmentationMode is < 0 or > 13
+            || ImageScaleFactor is < 1 or > 3
+            || string.IsNullOrWhiteSpace(Languages)
+            || string.IsNullOrWhiteSpace(TessDataPath))
+        {
+            throw new InvalidOperationException("Invalid DocumentOcr configuration.");
+        }
+    }
+
     public int GetEffectiveScaleFactor(int width, int height)
     {
         if (ImageScaleFactor is < 1 or > 3)
