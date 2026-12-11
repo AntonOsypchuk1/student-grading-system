@@ -60,7 +60,7 @@ public sealed class SemanticEvidenceRetrievalTests
     public async Task Frozen_embeddings_feed_existing_benchmark_and_preserve_canonical_evidence()
     {
         var (dataset, rubric, submission) = Fixture();
-        var path = Path.GetTempFileName();
+        string path = Path.GetTempFileName();
         try
         {
             var snapshot = Snapshot();

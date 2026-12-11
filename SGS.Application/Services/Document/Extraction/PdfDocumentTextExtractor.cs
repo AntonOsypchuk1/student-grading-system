@@ -41,19 +41,24 @@ public class PdfDocumentTextExtractor(ILogger<PdfDocumentTextExtractor> logger)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var page = pdf.GetPage(pageNumber);
-                var text = ExtractionTextUtilities.Normalize(
+                string text = ExtractionTextUtilities.Normalize(
                     PdfTextExtractor.GetTextFromPage(page, new LocationTextExtractionStrategy()));
-                var hasImages = ContainsImages(page.GetResources().GetPdfObject());
-                var sourceId = $"pdf-page-{pageNumber:D4}";
-                var empty = string.IsNullOrWhiteSpace(text);
+                bool hasImages = ContainsImages(page.GetResources().GetPdfObject());
+                string sourceId = $"pdf-page-{pageNumber:D4}";
+                bool empty = string.IsNullOrWhiteSpace(text);
                 sources.Add(new DocumentSource(sourceId, pageNumber, text,
                     empty ? SourceExtractionStatus.EmptyOrUnreadable : SourceExtractionStatus.Extracted,
                     hasImages));
 
                 if (empty)
+                {
                     warnings.Add($"PDF page {pageNumber} contains no extractable text; OCR or manual review may be needed.");
+                }
+
                 if (hasImages)
+                {
                     warnings.Add($"PDF page {pageNumber} contains images that were not interpreted.");
+                }
             }
         }
         catch (OperationCanceledException) { throw; }
@@ -75,18 +80,36 @@ public class PdfDocumentTextExtractor(ILogger<PdfDocumentTextExtractor> logger)
     // Inspect XObjects (including nested Form resources) rather than logging raw PDF streams.
     private static bool ContainsImages(PdfDictionary? resources, int depth = 0)
     {
-        if (resources is null || depth > 8) return false;
+        if (resources is null || depth > 8)
+        {
+            return false;
+        }
+
         var objects = resources.GetAsDictionary(PdfName.XObject);
-        if (objects is null) return false;
+        if (objects is null)
+        {
+            return false;
+        }
+
         foreach (var key in objects.KeySet())
         {
             var stream = objects.GetAsStream(key);
-            if (stream is null) continue;
+            if (stream is null)
+            {
+                continue;
+            }
+
             var subtype = stream.GetAsName(PdfName.Subtype);
-            if (PdfName.Image.Equals(subtype)) return true;
+            if (PdfName.Image.Equals(subtype))
+            {
+                return true;
+            }
+
             if (PdfName.Form.Equals(subtype) &&
                 ContainsImages(stream.GetAsDictionary(PdfName.Resources), depth + 1))
+            {
                 return true;
+            }
         }
         return false;
     }

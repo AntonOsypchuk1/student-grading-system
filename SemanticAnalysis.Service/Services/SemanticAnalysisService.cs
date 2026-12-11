@@ -72,7 +72,9 @@ public sealed class SemanticAnalysisService(
             };
             
             if (pageModelCall.Value is not null)
+            {
                 response.ModelCall = pageModelCall.Value;
+            }
 
             if (result.Score.HasValue)
             {
@@ -115,7 +117,10 @@ public sealed class SemanticAnalysisService(
             if (string.IsNullOrWhiteSpace(request.DocumentText) || request.Criteria.Count == 0 ||
                 request.Criteria.Any(c => string.IsNullOrWhiteSpace(c.Id) || string.IsNullOrWhiteSpace(c.Description)) ||
                 request.Criteria.Select(c => c.Id).Distinct().Count() != request.Criteria.Count)
+            {
                 throw new ArgumentException("Document and unique rubric criteria are required.");
+            }
+
             // Existing contract reports scores on 0–100, independent of criterion max_grade.
             var input = new InternalRequest(request.DocumentText, "Evaluate the submission against the supplied rubric.",
                 request.Criteria.Select(c => new RubricCriterion(c.Id, c.Description, 100, c.Weight, [])).ToList());

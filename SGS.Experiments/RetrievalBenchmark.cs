@@ -25,15 +25,18 @@ public static class RetrievalBenchmark
     public static async Task<RetrievalBenchmarkReport> RunAsync(string preparedPath, string annotationPath, int topK,
         CancellationToken token = default, string? embeddingPath = null)
     {
-        var preparedBytes = await File.ReadAllBytesAsync(preparedPath, token);
-        var annotationBytes = await File.ReadAllBytesAsync(annotationPath, token);
+        byte[] preparedBytes = await File.ReadAllBytesAsync(preparedPath, token);
+        byte[] annotationBytes = await File.ReadAllBytesAsync(annotationPath, token);
         var prepared = JsonSerializer.Deserialize<PreparedDataset>(preparedBytes, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Empty prepared snapshot.");
         var annotations = JsonSerializer.Deserialize<PassageAnnotations>(annotationBytes, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Empty annotations.");
-        var hash = DatasetPreparer.Sha256(preparedBytes);
+        string hash = DatasetPreparer.Sha256(preparedBytes);
         if (annotations.PreparedSha256 != hash)
+        {
             throw new InvalidDataException("Annotations must refer to the exact prepared snapshot.");
+        }
+
         var semantic = embeddingPath is null ? null : await SemanticRetrievalPreparation.LoadAsync(
             prepared, hash, embeddingPath, topK, token);
         return Run(prepared, annotations, hash, DatasetPreparer.Sha256(annotationBytes), topK, token, semantic);
@@ -52,7 +55,11 @@ public static class RetrievalBenchmark
             throw new InvalidDataException("Prepared submissions must match dataset cases.");
         }
         var submissions = prepared.Submissions.ToDictionary(s => s.CaseId, StringComparer.Ordinal);
-        if (topK is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(topK));
+        if (topK is < 1 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(topK));
+        }
+
         var modes = new List<string> { EvidenceRetrievalModes.FullDocument, EvidenceRetrievalModes.Lexical };
         if (semantic is not null)
         {
@@ -67,9 +74,12 @@ public static class RetrievalBenchmark
                 !submissions.TryGetValue(annotation.CaseId, out var submission) ||
                 !rubric.Criteria.Any(c => c.Id == annotation.CriterionId) || annotation.Passages.Count == 0 ||
                 annotation.Passages.Distinct().Count() != annotation.Passages.Count)
+            {
                 throw new InvalidDataException("Unknown annotation case/criterion or missing/duplicate passages.");
+            }
+
             ValidatePassages(annotation, submission);
-            foreach (var mode in modes)
+            foreach (string mode in modes)
             {
                 if (!contexts.TryGetValue((annotation.CaseId, mode), out var context))
                 {
@@ -146,8 +156,8 @@ public static class RetrievalBenchmark
             .Select(span => span.BlockId).ToHashSet(StringComparer.Ordinal);
         foreach (var block in submission.Blocks)
         {
-            var wholeBlockSent = context.Trace.EffectiveMode == EvidenceRetrievalModes.FullDocument ||
-                (block.Kind == DocumentContentKind.Diagram && selectedBlocks.Contains(block.BlockId));
+            bool wholeBlockSent = context.Trace.EffectiveMode == EvidenceRetrievalModes.FullDocument ||
+                                  (block.Kind == DocumentContentKind.Diagram && selectedBlocks.Contains(block.BlockId));
             if (wholeBlockSent && block.SourceId == passage.SourceId &&
                 passage.StartOffset >= block.StartOffset &&
                 passage.StartOffset + passage.Length <= block.StartOffset + block.Length)
@@ -160,14 +170,21 @@ public static class RetrievalBenchmark
 
     private static bool Covers(AnnotatedPassage gold, IReadOnlyList<DocumentChunk> chunks)
     {
-        var covered = gold.StartOffset;
-        var end = gold.StartOffset + gold.Length;
+        int covered = gold.StartOffset;
+        int end = gold.StartOffset + gold.Length;
         foreach (var span in chunks.SelectMany(c => c.Sources).Where(s => s.SourceId == gold.SourceId)
                      .OrderBy(s => s.StartOffset))
         {
-            if (span.StartOffset > covered) break;
+            if (span.StartOffset > covered)
+            {
+                break;
+            }
+
             covered = Math.Max(covered, span.StartOffset + span.Length);
-            if (covered >= end) return true;
+            if (covered >= end)
+            {
+                return true;
+            }
         }
         return false;
     }

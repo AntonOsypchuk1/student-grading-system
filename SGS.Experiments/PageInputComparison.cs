@@ -25,56 +25,88 @@ public static class PageInputComparison
     public static async Task<int> RunAsync(ExperimentSettings settings, CancellationToken token)
     {
         if (settings.ModelLabel != PageInputContract.Model)
+        {
             throw new ArgumentException($"Set Experiment:ModelLabel to {PageInputContract.Model}.");
+        }
+
         if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
             !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        {
             throw new ArgumentException("Use HTTPS or an HTTP loopback semantic service.");
+        }
+
         if (Directory.Exists(settings.OutputDirectory) && Directory.EnumerateFileSystemEntries(settings.OutputDirectory).Any())
+        {
             throw new IOException("Comparison output directory must be empty.");
+        }
 
         // The previous snapshot is provenance/configuration, NOT model input. Reprocess the real PDFs.
-        var snapshotBytes = await File.ReadAllBytesAsync(settings.PreparedPath, token);
+        byte[] snapshotBytes = await File.ReadAllBytesAsync(settings.PreparedPath, token);
         var snapshot = JsonSerializer.Deserialize<PreparedDataset>(snapshotBytes, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Missing previous snapshot.");
-        var manifestBytes = await File.ReadAllBytesAsync(settings.DatasetPath, token);
+        byte[] manifestBytes = await File.ReadAllBytesAsync(settings.DatasetPath, token);
         var dataset = JsonSerializer.Deserialize<BenchmarkDataset>(manifestBytes, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Missing dataset manifest.");
         DatasetPreparer.Validate(dataset);
         if (JsonSerializer.Serialize(dataset, BenchmarkJson.Lines) != JsonSerializer.Serialize(snapshot.Dataset, BenchmarkJson.Lines))
+        {
             throw new InvalidDataException("Manifest and previous snapshot must describe the same dataset and rubric.");
+        }
+
         if (snapshot.ExtractionMode != "ocr" || snapshot.DiagramRecognitionProfile != DiagramGraph.Profile ||
             snapshot.Chunking is null || snapshot.OcrPageSegmentationMode is null || snapshot.OcrImageScaleFactor is null ||
             snapshot.OcrConvertToGrayscale is null || snapshot.OcrFallbackToSparseText is null)
+        {
             throw new InvalidDataException("Use the previous full OCR + diagram snapshot (c-diagrams.json).");
+        }
 
         var previous = snapshot.Submissions.ToDictionary(s => s.CaseId, StringComparer.Ordinal);
         if (!previous.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(dataset.Cases.Select(c => c.Id)))
+        {
             throw new InvalidDataException("Snapshot submissions do not match the manifest.");
+        }
+
         var pdfs = new List<PdfInput>();
-        var directory = Path.GetDirectoryName(settings.DatasetPath)!;
+        string directory = Path.GetDirectoryName(settings.DatasetPath)!;
         foreach (var c in dataset.Cases)
         {
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(c.SubmissionFile) || !string.IsNullOrEmpty(c.SubmissionText))
+            {
                 throw new InvalidDataException($"{c.Id}: real PDF file required.");
-            var path = Path.GetFullPath(c.SubmissionFile, directory);
-            var relative = Path.GetRelativePath(directory, path);
+            }
+
+            string path = Path.GetFullPath(c.SubmissionFile, directory);
+            string relative = Path.GetRelativePath(directory, path);
             if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
                 !path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
                 throw new InvalidDataException($"{c.Id}: PDF must be within the dataset directory.");
+            }
+
             if (new FileInfo(path).Length > PageInputContract.MaxPdfBytes)
+            {
                 throw new InvalidDataException($"{c.Id}: PDF exceeds the 3 MiB pilot transport limit.");
-            var bytes = await File.ReadAllBytesAsync(path, token);
-            var hash = DatasetPreparer.Sha256(bytes);
+            }
+
+            byte[] bytes = await File.ReadAllBytesAsync(path, token);
+            string hash = DatasetPreparer.Sha256(bytes);
             if (!string.Equals(hash, previous[c.Id].SourceSha256, StringComparison.OrdinalIgnoreCase))
+            {
                 throw new InvalidDataException($"{c.Id}: original PDF hash differs from previous experiment.");
+            }
+
             // Reading the physical page count is common preflight; no native-arm text extraction or OCR.
             using var stream = new MemoryStream(bytes, writable: false);
             using var reader = new PdfReader(stream);
             using var pdf = new PdfDocument(reader);
-            var pages = pdf.GetNumberOfPages();
-            if (pages <= 0) throw new InvalidDataException($"{c.Id}: empty PDF.");
+            int pages = pdf.GetNumberOfPages();
+            if (pages <= 0)
+            {
+                throw new InvalidDataException($"{c.Id}: empty PDF.");
+            }
+
             pdfs.Add(new(c, hash, ByteString.CopyFrom(bytes), pages));
         }
 
@@ -99,23 +131,29 @@ public static class PageInputComparison
                 ocr.FallbackToSparseText, DiagramGraph.Profile);
         }
         if (fresh.ManifestSha256 != DatasetPreparer.Sha256(manifestBytes))
+        {
             throw new InvalidDataException("Manifest changed during preparation.");
+        }
+
         var submissions = fresh.Submissions.ToDictionary(s => s.CaseId, StringComparer.Ordinal);
         var textInputs = new Dictionary<string, PageComparisonInput>(StringComparer.Ordinal);
         foreach (var p in pdfs)
         {
             var sub = submissions[p.Case.Id];
             if (!string.Equals(p.Hash, sub.SourceSha256, StringComparison.OrdinalIgnoreCase))
+            {
                 throw new InvalidDataException($"{p.Case.Id}: PDF changed during preparation.");
+            }
+
             textInputs[p.Case.Id] = BuildTextInput(sub, p.Pages);
         }
 
         extraction.Stop();
-        var output = settings.OutputDirectory;
+        string output = settings.OutputDirectory;
         Directory.CreateDirectory(output);
-        var freshPath = Path.Combine(output, "prepared.json");
+        string freshPath = Path.Combine(output, "prepared.json");
         await WriteJsonAsync(freshPath, fresh, token);
-        var freshHash = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(freshPath, token));
+        string freshHash = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(freshPath, token));
         await WriteJsonAsync(Path.Combine(output, "run.json"), new
         {
             datasetId = dataset.Id, datasetVersion = dataset.Version,
@@ -162,7 +200,10 @@ public static class PageInputComparison
                     {
                         token.ThrowIfCancellationRequested();
                         if (attempts.Count > 0 && settings.DelayBetweenRequestsMs > 0)
+                        {
                             await Task.Delay(settings.DelayBetweenRequestsMs, token);
+                        }
+
                         var attempt = await runner.EvaluatePageInputAsync(p.Case, submissions[p.Case.Id], input, repetition, token);
                         attempts.Add(attempt);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(attempt, BenchmarkJson.Lines).AsMemory(), token);
@@ -183,10 +224,16 @@ public static class PageInputComparison
     {
         PageComparisonInput Failed(string reason) => new(PageInputContract.SgsText, "", ByteString.Empty, pageCount, reason);
         if (submission.Status == ExtractionStatus.Unreadable || submission.Blocks is not { Count: > 0 } || string.IsNullOrWhiteSpace(submission.Text))
+        {
             return Failed("No usable SGS extraction.");
+        }
+
         if (submission.Sources.Select(s => s.SourceId).Distinct(StringComparer.Ordinal).Count() != submission.Sources.Count ||
             string.Join("\n\n", submission.Blocks.Select(b => b.Text)) != submission.Text)
+        {
             return Failed("Invalid canonical block provenance.");
+        }
+
         var sources = submission.Sources.ToDictionary(s => s.SourceId, StringComparer.Ordinal);
         var parts = new List<string>();
         int? lastPage = null;
@@ -195,7 +242,10 @@ public static class PageInputComparison
             if (!sources.TryGetValue(block.SourceId, out var source) || source.PageNumber is not int page || page < 1 || page > pageCount ||
                 source.Status != SourceExtractionStatus.Extracted || block.StartOffset < 0 || block.StartOffset > source.Text.Length ||
                 block.Length > source.Text.Length - block.StartOffset || source.Text.Substring(block.StartOffset, block.Length) != block.Text)
+            {
                 return Failed("Invalid canonical block source span or page.");
+            }
+
             if (lastPage != page)
             {
                 parts.Add($"[PDF page {page}]");
@@ -225,7 +275,7 @@ public static class PageInputComparison
             var calls = rows.Select(a => Response(a)?.ModelCall).OfType<ModelCallDiagnostics>().ToArray();
             var positive = scored.SelectMany(a => Response(a)!.Criteria.Where(c => c.NormalizedScore > 0)
                 .Select(c => (Evidence: c.Evidence.Single(), Label: rubric[a.CaseId].Reference.Criteria?.SingleOrDefault(l => l.CriterionId == c.Id)))).ToArray();
-            var costs = calls.Where(c => c.HasCostUsd).Select(c => c.CostUsd).ToArray();
+            double[] costs = calls.Where(c => c.HasCostUsd).Select(c => c.CostUsd).ToArray();
             return new
             {
                 attempts = rows.Length, scored = scored.Length, failed = rows.Length - scored.Length,
@@ -254,9 +304,9 @@ public static class PageInputComparison
             var native = group.Single(a => a.InputMode == PageInputContract.NativePdf);
             var t = Response(text)?.ModelCall;
             var n = Response(native)?.ModelCall;
-            var comparable = text.Status == AttemptStatus.Scored && native.Status == AttemptStatus.Scored &&
-                t?.TransportComparable == true && n?.TransportComparable == true &&
-                t.Model == n.Model && string.Equals(t.Provider, n.Provider, StringComparison.OrdinalIgnoreCase);
+            bool comparable = text.Status == AttemptStatus.Scored && native.Status == AttemptStatus.Scored &&
+                              t?.TransportComparable == true && n?.TransportComparable == true &&
+                              t.Model == n.Model && string.Equals(t.Provider, n.Provider, StringComparison.OrdinalIgnoreCase);
             return (Text: text, Native: native, Comparable: comparable);
         }).ToArray();
         var paired = pairs.Where(p => p.Comparable).ToArray();
@@ -298,7 +348,11 @@ public static class PageInputComparison
     private static string Csv(string? value)
     {
         value ??= "";
-        if (value.Length > 0 && "=+-@\t\r\n".Contains(value.TrimStart(' ').FirstOrDefault())) value = "'" + value;
+        if (value.Length > 0 && "=+-@\t\r\n".Contains(value.TrimStart(' ').FirstOrDefault()))
+        {
+            value = "'" + value;
+        }
+
         return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
 

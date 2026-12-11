@@ -21,9 +21,15 @@ public sealed class AtomicModelCalls
             settings.Provider != ModelProvider.OpenRouter || config.Model != model || config.MaxTokens != maxTokens ||
             !config.RequireJsonObject || string.IsNullOrWhiteSpace(config.ApiKey) ||
             config.Endpoint?.TrimEnd('/') != "https://openrouter.ai/api/v1")
+        {
             throw new ArgumentException("Atomic comparison requires matching OpenRouter model, output budget, JSON mode and endpoint.");
+        }
+
         if (ExpectedModel.Length != 0)
+        {
             throw new InvalidOperationException("Atomic model call scope already configured.");
+        }
+
         ExpectedModel = model;
         ExpectedProvider = provider;
         MaxTokens = maxTokens;
@@ -31,9 +37,16 @@ public sealed class AtomicModelCalls
 
     public IDisposable? Begin(string prompt)
     {
-        if (ExpectedModel.Length == 0) return null;
+        if (ExpectedModel.Length == 0)
+        {
+            return null;
+        }
+
         if (Current is not null || _calls.Any(c => c.Prompt == prompt) || _calls.Count >= 2)
+        {
             throw new InvalidOperationException("Atomic invocation budget exceeded.");
+        }
+
         Current = new AtomicPromptCall
         {
             Prompt = prompt, Diagnostics = new ModelCallDiagnostics { RequestedModel = ExpectedModel }
@@ -45,7 +58,10 @@ public sealed class AtomicModelCalls
     public void OwnClient(HttpClient client)
     {
         if (Current is null || _client is not null)
+        {
             throw new InvalidOperationException("No active atomic invocation or client already created.");
+        }
+
         _client = client;
     }
 

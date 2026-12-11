@@ -7,14 +7,19 @@ public static class EvaluationValidator
 {
     public static void Validate(EvaluationRequest request, bool requireConcepts = true)
     {
-        var nativePdf = request.PdfContent is { Length: > 0 };
+        bool nativePdf = request.PdfContent is { Length: > 0 };
         if (request.Pipeline == GradingStrategies.PageEvidence)
         {
             if (request.PageCount <= 0 || nativePdf == !string.IsNullOrWhiteSpace(request.DocumentText))
+            {
                 throw new ArgumentException("Supply exactly one PDF or page-tagged text and a positive page count.");
+            }
+
             if (nativePdf && (request.PdfContent!.Length > PageInputContract.MaxPdfBytes ||
-                !request.PdfContent.AsSpan().StartsWith("%PDF-"u8) || request.PartialExtraction))
+                              !request.PdfContent.AsSpan().StartsWith("%PDF-"u8) || request.PartialExtraction))
+            {
                 throw new ArgumentException("Invalid native PDF input or extraction status.");
+            }
         }
         else if (nativePdf || request.PageCount != 0)
         {

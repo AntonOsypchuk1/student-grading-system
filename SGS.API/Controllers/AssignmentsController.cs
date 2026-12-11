@@ -22,7 +22,9 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     public async Task<IActionResult> CreateAssignment([FromBody] CreateAssignmentCommand command)
     {
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         var result = await assignmentService.CreateAssignmentAsync(command);
         return HandleCreatedResult(result, nameof(GetAssignmentById), new { id = result.Data?.Id });
@@ -38,10 +40,14 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     public async Task<IActionResult> UpdateAssignment([FromRoute] Guid id, [FromBody] UpdateAssignmentCommand command)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
+        }
 
         if (!ModelState.IsValid)
+        {
             return BadRequest(ModelState);
+        }
 
         command.Id = id;
         var result = await assignmentService.UpdateAssignmentAsync(command);
@@ -56,8 +62,10 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     public async Task<IActionResult> GetAssignmentById([FromRoute] Guid id)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
-        
+        }
+
         var result = await assignmentService.GetAssignmentByIdAsync(id);
         return HandleResult(result);
     }
@@ -71,12 +79,16 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     public async Task<IActionResult> GetAssignmentsByGroupAndCourse([FromQuery] Guid groupId, [FromQuery] Guid courseId)
     {
         if (!this.IsValidGuid(courseId, out var errorResult))
+        {
             return errorResult;
-        
+        }
+
         if (groupId != Guid.Empty)
         {
             if (!this.IsValidGuid(groupId, out errorResult))
+            {
                 return errorResult;
+            }
 
             var result = await assignmentService.GetAssignmentsByGroupAndCourseAsync(groupId, courseId);
             return HandleCollectionResult(result);
@@ -97,7 +109,9 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     public async Task<IActionResult> GetAssignmentsByGroup([FromRoute] Guid groupId)
     {
         if (!this.IsValidGuid(groupId, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await assignmentService.GetAssignmentsByGroupAsync(groupId);
         return HandleCollectionResult(result);

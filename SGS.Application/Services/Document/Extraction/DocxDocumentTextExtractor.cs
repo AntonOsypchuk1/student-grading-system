@@ -47,31 +47,43 @@ public sealed class DocxDocumentTextExtractor : IStructuredDocumentTextExtractor
                     cancellationToken.ThrowIfCancellationRequested();
                     if (element is WParagraph paragraph)
                     {
-                        var text = ExtractionTextUtilities.Normalize(paragraph.InnerText).Trim();
-                        if (text.Length == 0) continue;
-                        var heading = IsHeading(paragraph);
-                        if (heading) section = text;
+                        string text = ExtractionTextUtilities.Normalize(paragraph.InnerText).Trim();
+                        if (text.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        bool heading = IsHeading(paragraph);
+                        if (heading)
+                        {
+                            section = text;
+                        }
+
                         AppendBlock(heading ? DocumentContentKind.Heading : DocumentContentKind.Paragraph, text);
                     }
                     else if (element is WTable table)
                     {
-                        var rows = table.Elements<TableRow>()
+                        string[] rows = table.Elements<TableRow>()
                             .Select(row => string.Join("	", row.Elements<TableCell>().Select(cell =>
                                 ExtractionTextUtilities.Normalize(string.Join(" ",
                                     cell.Descendants<WParagraph>().Select(p => p.InnerText))).Trim())))
                             .Where(row => !string.IsNullOrWhiteSpace(row))
                             .ToArray();
                         if (rows.Length > 0)
+                        {
                             AppendBlock(DocumentContentKind.Table, string.Join("\n", rows));
+                        }
                     }
                 }
                 hasImages = body.Descendants<Drawing>().Any() || body.Descendants<Picture>().Any();
                 if (hasImages)
+                {
                     warnings.Add("DOCX has images/drawings that were not interpreted.");
+                }
             }
         }
 
-        var textSource = sourceText.ToString();
+        string textSource = sourceText.ToString();
         var source = new DocumentSource("docx-body", null, textSource,
             string.IsNullOrWhiteSpace(textSource)
                 ? SourceExtractionStatus.EmptyOrUnreadable
@@ -94,7 +106,7 @@ public sealed class DocxDocumentTextExtractor : IStructuredDocumentTextExtractor
                 sourceText.Append('\n');
             }
             
-            var offset = sourceText.Length;
+            int offset = sourceText.Length;
             sourceText.Append(text);
             
             blocks.Add(new DocumentBlock($"b-{blocks.Count + 1:D6}", kind,
@@ -104,7 +116,7 @@ public sealed class DocxDocumentTextExtractor : IStructuredDocumentTextExtractor
 
     private static bool IsHeading(WParagraph p)
     {
-        var style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "";
+        string style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "";
         return style.StartsWith("Heading", StringComparison.OrdinalIgnoreCase) ||
                style.StartsWith("Title", StringComparison.OrdinalIgnoreCase) ||
                style.StartsWith("Заголовок", StringComparison.OrdinalIgnoreCase) ||

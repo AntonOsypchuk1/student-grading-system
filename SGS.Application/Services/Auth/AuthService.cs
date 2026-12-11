@@ -21,13 +21,17 @@ public class AuthService(
     {
         var user = await UnitOfWork.Users.GetByEmailAsync(email, cancellationToken);
         if (user == null || !PasswordHelper.VerifyPassword(password, user.PasswordHash))
+        {
             return Result<AuthResponseDto>.Failure("Invalid credentials.");
+        }
 
-        var accessToken = tokenService.GenerateToken(user);
+        string accessToken = tokenService.GenerateToken(user);
         var refreshToken = await refreshTokenService.CreateRefreshTokenAsync(user.Id, cancellationToken);
         if (!refreshToken.IsSuccess || refreshToken.Data == null)
+        {
             return Result<AuthResponseDto>.Failure("Failed to create refresh token.");
-        
+        }
+
         var userDto = Mapper.Map<UserDto>(user);
 
         return Result<AuthResponseDto>.Success(new AuthResponseDto
@@ -44,10 +48,14 @@ public class AuthService(
         {
             var existingUser = await UnitOfWork.Users.GetByEmailAsync(command.Email, cancellationToken);
             if (existingUser != null)
+            {
                 throw new Exception("User with this email already exists.");
+            }
 
             if (!Enum.TryParse(command.Role, true, out UserRole role))
+            {
                 throw new Exception("Invalid role provided.");
+            }
 
             var user = new Domain.Entities.User
             {

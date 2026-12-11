@@ -11,10 +11,12 @@ public sealed class AdaptiveVerificationPolicy
     {
         ArgumentNullException.ThrowIfNull(risk);
         if (maxUnits is < 0 or > MaxUnits)
+        {
             throw new ArgumentOutOfRangeException(nameof(maxUnits));
+        }
 
         var ranked = risk.Items.Where(i => i.Uncertainty > 0 &&
-                !i.Factors.Any(f => f.StartsWith(RouterOsForwardOrderCheck.IssuePrefix, StringComparison.Ordinal)))
+                                           !i.Factors.Any(f => f.StartsWith(RouterOsForwardOrderCheck.IssuePrefix, StringComparison.Ordinal)))
             .OrderByDescending(i => i.Priority)
             .ThenByDescending(i => i.Critical)
             .ThenBy(i => i.ItemId, StringComparer.Ordinal)
@@ -37,22 +39,32 @@ public sealed class AdaptiveVerificationPolicy
         foreach (var group in groups)
         {
             if (group.Count() != risk.Items.Count(i => i.DistinctEvidenceGroup == group.Key) ||
-                group.Count() > maxUnits - selected.Count) continue;
+                group.Count() > maxUnits - selected.Count)
+            {
+                continue;
+            }
+
             foreach (var item in group.OrderBy(i => i.ItemId, StringComparer.Ordinal))
+            {
                 Add(item, "distinct_group_repair");
+            }
         }
 
         // Hard critical uncertainty precedes remaining ordinary units.
         foreach (var item in ranked.Where(i => i.Critical && i.Uncertainty == 1 && !selectedIds.Contains(i.ItemId))
                      .Take(maxUnits - selected.Count))
+        {
             Add(item, "critical_conflict");
+        }
 
-        var remaining = maxUnits - selected.Count;
+        int remaining = maxUnits - selected.Count;
         var ordinary = ranked.Where(i => !selectedIds.Contains(i.ItemId)).ToArray();
-        var reserveAudit = maxUnits > 1 && remaining > 0 &&
-                           ordinary.Any(i => i.State == AtomicEvidenceState.Supported);
+        bool reserveAudit = maxUnits > 1 && remaining > 0 &&
+                            ordinary.Any(i => i.State == AtomicEvidenceState.Supported);
         foreach (var item in ordinary.Take(remaining - (reserveAudit ? 1 : 0)))
+        {
             Add(item, "credit_weighted");
+        }
 
         if (reserveAudit)
         {
@@ -62,12 +74,16 @@ public sealed class AdaptiveVerificationPolicy
                 .ThenBy(i => i.ItemId, StringComparer.Ordinal)
                 .FirstOrDefault();
             if (audit is not null)
+            {
                 Add(audit, "supported_audit");
+            }
         }
 
         // Refill an unused audit slot; never duplicate a selected item.
         foreach (var item in ranked.Where(i => !selectedIds.Contains(i.ItemId)).Take(maxUnits - selected.Count))
+        {
             Add(item, "credit_weighted");
+        }
 
         return selected.AsReadOnly();
     }

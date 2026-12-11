@@ -50,7 +50,7 @@ public sealed class OpenAnswerEvaluationPipeline(
                 batches.Add(new EvidenceBatch(provider.Source, [], "provider_failed:" + provider.Source));
                 if (Name != GradingStrategies.LegacyHybrid)
                 {
-                    var reason = ex switch
+                    string reason = ex switch
                     {
                         HttpOperationException { StatusCode: { } status } => $"http_{(int)status}",
                         HttpRequestException { StatusCode: { } status } => $"http_{(int)status}",
@@ -72,7 +72,7 @@ public sealed class OpenAnswerEvaluationPipeline(
             .Select(b => b.Failure!)
             .ToList();
 
-        foreach (var required in requiredSources)
+        foreach (string required in requiredSources)
         {
             if (batches.Count(b => b.Source == required && b.Failure is null) != 1)
             {
@@ -101,9 +101,9 @@ public sealed class OpenAnswerEvaluationPipeline(
             return fusion.Fuse(c, evidence);
         }).ToList();
         
-        var totalWeight = request.Criteria.Sum(c => c.Weight);
+        double totalWeight = request.Criteria.Sum(c => c.Weight);
         
-        var score = criteria.Zip(request.Criteria, (c, rubric) =>
+        double score = criteria.Zip(request.Criteria, (c, rubric) =>
                         c.NormalizedScore * (rubric.Weight / totalWeight)).Sum() * request.MaxScore;
         
         var assessment = Name == GradingStrategies.LegacyHybrid

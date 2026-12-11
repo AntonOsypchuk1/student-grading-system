@@ -28,7 +28,9 @@ public sealed class ComparativeStrategyTests
         Assert.Equal(method == GradingStrategies.LexicalOnly ? 0 : 1, runner.Calls);
         Assert.Equal(GradingStrategies.RequiredSources(method).Count, result.Criteria.Single().Evidence.Count);
         if (method is GradingStrategies.AgreementHybrid or GradingStrategies.LegacyHybrid or GradingStrategies.LexicalOnly)
+        {
             Assert.True(result.Risk.RequiresTeacherReview);
+        }
     }
 
     [Fact]

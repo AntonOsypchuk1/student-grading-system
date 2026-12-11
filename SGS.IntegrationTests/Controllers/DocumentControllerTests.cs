@@ -23,7 +23,7 @@ public class DocumentControllerTests(CustomWebApplicationFactory<Program> factor
         // Arrange
         var multipartContent = new MultipartFormDataContent();
 
-        var fileBytes = "Test file content"u8.ToArray();
+        byte[] fileBytes = "Test file content"u8.ToArray();
         var fileContent = new ByteArrayContent(fileBytes);
         fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse("application/pdf");
 
@@ -43,7 +43,7 @@ public class DocumentControllerTests(CustomWebApplicationFactory<Program> factor
         
         // Check if uploaded time is within a reasonable window
         var now = DateTime.UtcNow;
-        var timeDifference = Math.Abs((now - documentDto.UploadedAt).TotalSeconds);
+        double timeDifference = Math.Abs((now - documentDto.UploadedAt).TotalSeconds);
         Assert.True(timeDifference < 10, "Document upload timestamp should be close to current time");
     }
     

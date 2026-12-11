@@ -11,7 +11,9 @@ public sealed class AtomicRubricScorer
         ArgumentNullException.ThrowIfNull(rubric);
         ArgumentNullException.ThrowIfNull(batch);
         if (!string.Equals(rubric.Sha256, batch.RubricSha256, StringComparison.Ordinal))
+        {
             throw new InvalidDataException("Evidence batch belongs to a different rubric version.");
+        }
 
         return ScoreCore(rubric, batch.Judgments, batch.Fragments.Select(f => f.Id),
             batch.Fragments, applyDeterministicChecks);
@@ -31,22 +33,25 @@ public sealed class AtomicRubricScorer
         var evidence = ValidateJudgments(items, judgments, availableEvidenceIds);
         var proofs = ValidateProofs(items, evidence, fragments);
         var conflictingItems = FindSharedEvidence(items, evidence, proofs);
-        var forwardConflict = applyDeterministicChecks && fragments is not null &&
-            items.Values.Any(i => i.DeterministicCheck == "routeros-forward-shadowing-v1")
+        string? forwardConflict = applyDeterministicChecks && fragments is not null &&
+                                  items.Values.Any(i => i.DeterministicCheck == "routeros-forward-shadowing-v1")
             ? RouterOsForwardOrderCheck.FindConflict(fragments) : null;
-        var totalWeight = rubric.Criteria.Sum(c => c.Weight);
+        double totalWeight = rubric.Criteria.Sum(c => c.Weight);
         var criteria = new List<AtomicCriterionScore>();
         double candidate = 0, unresolved = 0;
 
         foreach (var criterion in rubric.Criteria)
         {
-            var criterionCredit = rubric.MaxScore * (criterion.Weight / totalWeight);
+            double criterionCredit = rubric.MaxScore * (criterion.Weight / totalWeight);
             var scores = criterion.Items.Select(item =>
             {
                 var judgment = evidence[item.Id];
-                var issue = conflictingItems.Contains(item.Id) ? "shared_distinct_evidence" : null;
+                string? issue = conflictingItems.Contains(item.Id) ? "shared_distinct_evidence" : null;
                 if (item.DeterministicCheck == "routeros-forward-shadowing-v1" && forwardConflict is not null)
+                {
                     issue = forwardConflict;
+                }
+
                 var state = issue is not null ? AtomicEvidenceState.InsufficientEvidence : judgment.State;
                 return new AtomicItemScore(item, judgment, state,
                     criterionCredit * (item.Points / criterion.MaxScore),
@@ -80,25 +85,34 @@ public sealed class AtomicRubricScorer
         {
             if (judgment is null || string.IsNullOrWhiteSpace(judgment.ItemId) ||
                 !items.ContainsKey(judgment.ItemId) || result.ContainsKey(judgment.ItemId))
+            {
                 throw new InvalidDataException("Judgments must reference known, unique rubric item IDs.");
+            }
 
             if (judgment.State is not (AtomicEvidenceState.Supported or AtomicEvidenceState.Contradicted
-                or AtomicEvidenceState.InsufficientEvidence) || string.IsNullOrWhiteSpace(judgment.Explanation) ||
+                    or AtomicEvidenceState.InsufficientEvidence) || string.IsNullOrWhiteSpace(judgment.Explanation) ||
                 judgment.EvidenceIds is null)
+            {
                 throw new InvalidDataException($"Invalid judgment for '{judgment.ItemId}'.");
+            }
 
-            var ids = judgment.EvidenceIds.ToArray();
+            string[] ids = judgment.EvidenceIds.ToArray();
             if (ids.Any(id => string.IsNullOrWhiteSpace(id) || !available.Contains(id)) ||
                 ids.Distinct(StringComparer.Ordinal).Count() != ids.Length ||
                 (ids.Length == 0 && judgment.State != AtomicEvidenceState.InsufficientEvidence))
+            {
                 throw new InvalidDataException($"Invalid evidence references for '{judgment.ItemId}'.");
+            }
 
             // Snapshot mutable input collections so the returned trace is auditable.
             result.Add(judgment.ItemId, judgment with { EvidenceIds = Array.AsReadOnly(ids) });
         }
 
         if (result.Count != items.Count)
+        {
             throw new InvalidDataException("A judgment is required for every rubric item; use InsufficientEvidence explicitly.");
+        }
+
         return result;
     }
 
@@ -117,11 +131,16 @@ public sealed class AtomicRubricScorer
                 string.IsNullOrWhiteSpace(proof.Text) || string.IsNullOrWhiteSpace(proof.EvidenceId) ||
                 !judgment.EvidenceIds.Contains(proof.EvidenceId, StringComparer.Ordinal) || byId is null ||
                 !byId.TryGetValue(proof.EvidenceId, out var fragment))
+            {
                 throw new InvalidDataException($"Invalid distinct proof for '{judgment.ItemId}'.");
+            }
 
-            var start = fragment.Text.IndexOf(proof.Text, StringComparison.Ordinal);
+            int start = fragment.Text.IndexOf(proof.Text, StringComparison.Ordinal);
             if (start < 0 || fragment.Text.IndexOf(proof.Text, start + 1, StringComparison.Ordinal) >= 0)
+            {
                 throw new InvalidDataException($"Distinct proof must be a unique exact substring for '{judgment.ItemId}'.");
+            }
+
             proofs.Add(judgment.ItemId, new(proof.EvidenceId, start, start + proof.Text.Length, proof.Text));
         }
         return proofs;
@@ -137,18 +156,22 @@ public sealed class AtomicRubricScorer
                      evidence[i.Id].State == AtomicEvidenceState.Supported).GroupBy(i => i.DistinctEvidenceGroup))
         {
             var members = group.ToArray();
-            for (var a = 0; a < members.Length; a++)
-            for (var b = a + 1; b < members.Length; b++)
+            for (int a = 0; a < members.Length; a++)
+            for (int b = a + 1; b < members.Length; b++)
             {
-                var first = members[a].Id;
-                var second = members[b].Id;
+                string first = members[a].Id;
+                string second = members[b].Id;
                 // Context can overlap if both have different, non-overlapping exact proof spans.
                 // Different spans still do not prove distinct real-world events; review remains required.
-                var conflict = proofs.TryGetValue(first, out var p) && proofs.TryGetValue(second, out var q)
+                bool conflict = proofs.TryGetValue(first, out var p) && proofs.TryGetValue(second, out var q)
                     ? string.Equals(p.Text.Trim(), q.Text.Trim(), StringComparison.OrdinalIgnoreCase) ||
                       (p.FragmentId == q.FragmentId && p.Start < q.End && q.Start < p.End)
                     : evidence[first].EvidenceIds.Intersect(evidence[second].EvidenceIds, StringComparer.Ordinal).Any();
-                if (!conflict) continue;
+                if (!conflict)
+                {
+                    continue;
+                }
+
                 conflicts.Add(first);
                 conflicts.Add(second);
             }

@@ -31,16 +31,24 @@ public sealed class ExperimentRunnerTests
             [c with { Reference = c.Reference with { Score = 7 } }])));
         Assert.Throws<InvalidDataException>(() => DatasetPreparer.Validate(new("fixture", "1",
             [c with { Reference = c.Reference with { Criteria = [new("wrong", 5, "note", [1])] } }])));
-        var calls = 0;
+        int calls = 0;
         var runner = new ExperimentRunner((request, _) =>
         {
             Assert.DoesNotContain("PRIVATE_REFERENCE", request.ToString());
             var result = new EvaluateDocumentResponse { Score = 8, MaxScore = 10, RiskIndicator = .2 };
-            if (calls++ == 0) result.Criteria.Add(new HybridCriterionResult { Id = "mechanism", NormalizedScore = .8 });
+            if (calls++ == 0)
+            {
+                result.Criteria.Add(new HybridCriterionResult { Id = "mechanism", NormalizedScore = .8 });
+            }
+
             return Task.FromResult(result);
         });
         var attempts = new List<EvaluationAttempt>();
-        await foreach (var attempt in runner.RunAsync(prepared, "open-answer-v1", 2)) attempts.Add(attempt);
+        await foreach (var attempt in runner.RunAsync(prepared, "open-answer-v1", 2))
+        {
+            attempts.Add(attempt);
+        }
+
         Assert.Equal(8, Assert.Single(attempts[0].CriterionComparisons!).Score);
         Assert.Null(Assert.Single(attempts[1].CriterionComparisons!).Score);
         var metrics = ExperimentMetrics.Calculate(attempts)[0];
@@ -86,7 +94,7 @@ public sealed class ExperimentRunnerTests
         var dir = Directory.CreateTempSubdirectory("sgs-experiment-");
         try
         {
-            var manifest = Path.Combine(dir.FullName, "dataset.json");
+            string manifest = Path.Combine(dir.FullName, "dataset.json");
             var input = new BenchmarkDataset("test", "1", [Case("a")]);
             await File.WriteAllTextAsync(manifest, JsonSerializer.Serialize(input, BenchmarkJson.Options));
             var processor = new Mock<IDocumentProcessor>(MockBehavior.Strict);
@@ -111,8 +119,8 @@ public sealed class ExperimentRunnerTests
         var dir = Directory.CreateTempSubdirectory("sgs-experiment-chunking-");
         try
         {
-            var manifest = Path.Combine(dir.FullName, "dataset.json");
-            var answer = string.Join(" ", Enumerable.Repeat("isolation isolates processes", 15));
+            string manifest = Path.Combine(dir.FullName, "dataset.json");
+            string answer = string.Join(" ", Enumerable.Repeat("isolation isolates processes", 15));
             await File.WriteAllTextAsync(manifest, JsonSerializer.Serialize(
                 new BenchmarkDataset("test", "1", [Case("a") with { SubmissionText = answer }]), BenchmarkJson.Options));
             var processor = new Mock<IDocumentProcessor>(MockBehavior.Strict);
@@ -143,14 +151,18 @@ public sealed class ExperimentRunnerTests
     {
         var data = Prepared(Case("a"), Case("b", 100, 50), Case("c", 10, 10, ReferenceKind.Synthetic),
             Case("d", 10, null, ReferenceKind.Unlabeled));
-        var calls = 0;
+        int calls = 0;
         var runner = new ExperimentRunner((request, _) =>
         {
             Assert.Equal("open-answer-v1", request.Pipeline);
             Assert.Equal("Processes are separate.", request.DocumentText);
             Assert.Single(request.Criteria);
-            var n = calls++;
-            if (n == 5) throw new RpcException(new Status(StatusCode.Unavailable, "private detail"));
+            int n = calls++;
+            if (n == 5)
+            {
+                throw new RpcException(new Status(StatusCode.Unavailable, "private detail"));
+            }
+
             return Task.FromResult(new EvaluateDocumentResponse
             {
                 Score = request.MaxScore * (n == 4 ? .4 : .6), MaxScore = request.MaxScore,
@@ -158,7 +170,11 @@ public sealed class ExperimentRunnerTests
             });
         });
         var attempts = new List<EvaluationAttempt>();
-        await foreach (var attempt in runner.RunAsync(data, "open-answer-v1", 2)) attempts.Add(attempt);
+        await foreach (var attempt in runner.RunAsync(data, "open-answer-v1", 2))
+        {
+            attempts.Add(attempt);
+        }
+
         Assert.Equal(8, attempts.Count);
         Assert.Equal(AttemptStatus.RpcFailure, attempts[5].Status);
         Assert.Null(attempts[5].Score);
@@ -182,14 +198,18 @@ public sealed class ExperimentRunnerTests
     {
         var data = Prepared(Case("a"), Case("b"));
         data = data with { Submissions = [data.Submissions[0] with { Status = ExtractionStatus.Unreadable }, data.Submissions[1]] };
-        var calls = 0;
+        int calls = 0;
         var runner = new ExperimentRunner((_, _) =>
         {
             calls++;
             return Task.FromResult(new EvaluateDocumentResponse { MaxScore = 10, RiskIndicator = 1 });
         });
         var attempts = new List<EvaluationAttempt>();
-        await foreach (var a in runner.RunAsync(data, "open-answer-v1", 1)) attempts.Add(a);
+        await foreach (var a in runner.RunAsync(data, "open-answer-v1", 1))
+        {
+            attempts.Add(a);
+        }
+
         Assert.Equal(1, calls);
         Assert.Equal(AttemptStatus.ExtractionUnavailable, attempts[0].Status);
         Assert.Equal(AttemptStatus.NoScore, attempts[1].Status);

@@ -21,35 +21,53 @@ public static class AtomicGradingComparison
 
     public static async Task<int> RunAsync(ExperimentSettings settings, CancellationToken token)
     {
-        var verifiedMethod = settings.CompactVerificationContext ? CompactVerifiedMethod : FullVerifiedMethod;
+        string verifiedMethod = settings.CompactVerificationContext ? CompactVerifiedMethod : FullVerifiedMethod;
         if (string.IsNullOrWhiteSpace(settings.Revision))
+        {
             throw new ArgumentException("Set Experiment__Revision to the actual code revision before running the comparison.");
+        }
+
         if (settings.ModelLabel != PageInputContract.Model || settings.Repetitions != 1)
+        {
             throw new ArgumentException($"The controlled pilot requires {PageInputContract.Model} and one repetition.");
+        }
+
         if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
             !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        {
             throw new ArgumentException("Use HTTPS or HTTP on loopback for the semantic service.");
+        }
+
         if (Directory.Exists(settings.OutputDirectory) && Directory.EnumerateFileSystemEntries(settings.OutputDirectory).Any())
+        {
             throw new IOException("Atomic comparison output directory must be empty.");
-        var preparedBytes = await File.ReadAllBytesAsync(settings.PreparedPath, token);
+        }
+
+        byte[] preparedBytes = await File.ReadAllBytesAsync(settings.PreparedPath, token);
         var prepared = JsonSerializer.Deserialize<PreparedDataset>(preparedBytes, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Missing frozen prepared dataset.");
-        var manifestBytes = await File.ReadAllBytesAsync(settings.DatasetPath, token);
+        byte[] manifestBytes = await File.ReadAllBytesAsync(settings.DatasetPath, token);
         var manifest = JsonSerializer.Deserialize<BenchmarkDataset>(manifestBytes, BenchmarkJson.Options)
             ?? throw new InvalidDataException("Missing original rubric manifest.");
         DatasetPreparer.Validate(manifest);
         if (prepared.ManifestSha256 != DatasetPreparer.Sha256(manifestBytes) ||
             JsonSerializer.Serialize(manifest, BenchmarkJson.Lines) != JsonSerializer.Serialize(prepared.Dataset, BenchmarkJson.Lines))
+        {
             throw new InvalidDataException("Prepared dataset and original manifest differ.");
-        var rubricsBytes = await File.ReadAllBytesAsync(settings.AtomicRubricPath, token);
+        }
+
+        byte[] rubricsBytes = await File.ReadAllBytesAsync(settings.AtomicRubricPath, token);
         using var rubricsJson = JsonDocument.Parse(rubricsBytes);
         var rubrics = rubricsJson.RootElement.EnumerateArray()
             .Select(r => JsonParser.Default.Parse<AtomicRubricInput>(r.GetRawText())).ToDictionary(r => r.AssignmentId, StringComparer.Ordinal);
         var submissions = prepared.Submissions.ToDictionary(s => s.CaseId, StringComparer.Ordinal);
         var ids = manifest.Cases.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         if (!ids.SetEquals(rubrics.Keys) || !ids.SetEquals(submissions.Keys))
+        {
             throw new InvalidDataException("Frozen submissions and atomic rubric assignments must match the original cases.");
+        }
+
         var inputs = new List<Input>();
         foreach (var c in manifest.Cases)
         {
@@ -57,18 +75,24 @@ public static class AtomicGradingComparison
             var rubric = rubrics[c.Id];
             ValidateRubric(c, rubric);
             var sub = submissions[c.Id];
-            var pages = sub.Sources.Select(s => s.PageNumber ?? 0).DefaultIfEmpty().Max();
+            int pages = sub.Sources.Select(s => s.PageNumber ?? 0).DefaultIfEmpty().Max();
             var text = PageInputComparison.BuildTextInput(sub, pages);
             if (pages <= 0 || text.Failure is not null || text.Text.Length > 100_000 || string.IsNullOrWhiteSpace(text.Text) ||
                 sub.SourceSha256.Length != 64 || !sub.SourceSha256.All(Uri.IsHexDigit))
+            {
                 throw new InvalidDataException($"{c.Id}: invalid frozen page-text input or provenance.");
+            }
+
             inputs.Add(new(c, sub, text, rubric));
         }
-        var planned = checked(3 * inputs.Count);
+        int planned = checked(3 * inputs.Count);
         if (settings.MaxModelRequests < planned)
+        {
             throw new ArgumentException($"Set Experiment__MaxModelRequests to at least {planned} to authorize the planned HTTP request budget.");
+        }
+
         Console.WriteLine($"Preflight passed: {inputs.Count} frozen documents, at most {planned} model HTTP requests.");
-        var output = settings.OutputDirectory;
+        string output = settings.OutputDirectory;
         Directory.CreateDirectory(output);
         await WriteAsync(Path.Combine(output, "run.json"), new
         {
@@ -93,11 +117,13 @@ public static class AtomicGradingComparison
         var baselineRunner = new ExperimentRunner(async (request, ct) => await client.EvaluateDocumentAsync(request,
             headers: Headers(), deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: ct));
         var pairs = new List<Pair>();
-        var rpcCount = 0;
+        int rpcCount = 0;
         async Task DelayAsync()
         {
             if (rpcCount++ > 0 && settings.DelayBetweenRequestsMs > 0)
+            {
                 await Task.Delay(settings.DelayBetweenRequestsMs, token);
+            }
         }
         await using (var writer = new StreamWriter(new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write)))
         {
@@ -123,20 +149,20 @@ public static class AtomicGradingComparison
                 var initialCall = response?.ModelCalls.FirstOrDefault(c => c.Prompt == "EvaluateAtomicRubric")?.Diagnostics;
                 var verifierCall = response?.ModelCalls.FirstOrDefault(c => c.Prompt is "VerifyAtomicRubric" or "VerifyAtomicRubricCompact")?.Diagnostics;
                 var baseCall = BaselineCall(baseline);
-                var contextMatches = response is not null && response.ContextSha256 == ContextHash(input.Text.Text) &&
-                    response.RubricSha256.Length == 64 && response.RubricSha256.All(Uri.IsHexDigit);
+                bool contextMatches = response is not null && response.ContextSha256 == ContextHash(input.Text.Text) &&
+                                      response.RubricSha256.Length == 64 && response.RubricSha256.All(Uri.IsHexDigit);
                 if (response is not null && !contextMatches)
                 {
                     initial = Invalid(initial, "Atomic context or rubric identity mismatch.");
                     verified = Invalid(verified, "Atomic context or rubric identity mismatch.");
                 }
-                var comparable = contextMatches && baseline.Status == AttemptStatus.Scored && initial.Status == AttemptStatus.Scored &&
-                    verified.Status == AttemptStatus.Scored && SameRoute(baseCall, initialCall) &&
-                    response!.ModelCalls.Count(c => c.Prompt == "EvaluateAtomicRubric") == 1 &&
-                    response.ModelCalls.Count == (response.VerificationStatus == "skipped" ? 1 : 2) &&
-                    (response!.VerificationStatus is "completed" or "skipped") &&
-                    (response.VerificationStatus == "skipped" ? verifierCall is null && response.VerificationInvocations == 0
-                        : response.VerificationInvocations == 1 && SameRoute(baseCall, verifierCall));
+                bool comparable = contextMatches && baseline.Status == AttemptStatus.Scored && initial.Status == AttemptStatus.Scored &&
+                                  verified.Status == AttemptStatus.Scored && SameRoute(baseCall, initialCall) &&
+                                  response!.ModelCalls.Count(c => c.Prompt == "EvaluateAtomicRubric") == 1 &&
+                                  response.ModelCalls.Count == (response.VerificationStatus == "skipped" ? 1 : 2) &&
+                                  (response!.VerificationStatus is "completed" or "skipped") &&
+                                  (response.VerificationStatus == "skipped" ? verifierCall is null && response.VerificationInvocations == 0
+                                      : response.VerificationInvocations == 1 && SameRoute(baseCall, verifierCall));
                 var pair = new Pair(baseline, initial, verified, response is null ? null : ToJson(response), atomic.LatencyMs, comparable);
                 pairs.Add(pair);
                 await writer.WriteLineAsync(JsonSerializer.Serialize(pair, BenchmarkJson.Lines).AsMemory(), token);
@@ -180,7 +206,10 @@ public static class AtomicGradingComparison
         if (rubric.AssignmentId != original.Id || string.IsNullOrWhiteSpace(rubric.Version) || rubric.MaxScore != original.MaxScore ||
             rubric.Criteria.Count != original.Criteria.Count || rubric.Criteria.Count > 50 ||
             rubric.Criteria.Sum(c => c.Items.Count) > 100 || rubric.Criteria.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() != rubric.Criteria.Count)
+        {
             throw new InvalidDataException($"{original.Id}: atomic rubric does not match original scale or criteria.");
+        }
+
         var itemIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in rubric.Criteria)
         {
@@ -191,7 +220,9 @@ public static class AtomicGradingComparison
                     (i.DistinctEvidenceGroup.Length > 0 && string.IsNullOrWhiteSpace(i.DistinctEvidenceGroup)) ||
                     i.DeterministicCheck is not ("" or "routeros-forward-shadowing-v1")) ||
                 Math.Abs(c.Items.Sum(i => i.Points) / c.MaxScore - 1) > 1e-9)
+            {
                 throw new InvalidDataException($"{original.Id}/{c.Id}: invalid atomic scoring units or weights.");
+            }
         }
     }
 
@@ -202,7 +233,11 @@ public static class AtomicGradingComparison
             pass is null ? AttemptStatus.RpcFailure : AttemptStatus.NoScore, input.Submission.Status,
             c.MaxScore, c.Reference.Score, null, true, pass?.RiskIndicator, pass?.LatencyMs, method,
             rpcFailure ?? pass?.Failure, null, CriterionComparisonBuilder.Build(c, [])) { PageCount = input.Text.PageCount, InputMode = PageInputContract.SgsText };
-        if (pass is null || !pass.HasCandidateScore) return attempt;
+        if (pass is null || !pass.HasCandidateScore)
+        {
+            return attempt;
+        }
+
         if (pass.MethodVersion != method || pass.MaxScore != c.MaxScore || !pass.RequiresTeacherReview ||
             !double.IsFinite(pass.CandidateScore) || pass.CandidateScore < 0 || pass.CandidateScore > c.MaxScore ||
             !double.IsFinite(pass.RiskIndicator) || pass.RiskIndicator is < 0 or > 1 ||
@@ -210,8 +245,11 @@ public static class AtomicGradingComparison
             Math.Abs(pass.CandidateScore + pass.UnresolvedCredit - pass.ConditionalUpperScore) > 1e-8 || pass.ConditionalUpperScore > c.MaxScore + 1e-8 ||
             pass.Criteria.Count != c.Criteria.Count || !pass.Criteria.Select(r => r.Id).ToHashSet(StringComparer.Ordinal).SetEquals(c.Criteria.Select(x => x.Id)) ||
             pass.Criteria.Any(r => !double.IsFinite(r.ConfirmedPoints) || r.ConfirmedPoints < 0 || r.ConfirmedPoints > r.MaxScore + 1e-8 ||
-                r.MaxScore != c.Criteria.Single(x => x.Id == r.Id).MaxScore))
+                                   r.MaxScore != c.Criteria.Single(x => x.Id == r.Id).MaxScore))
+        {
             return Invalid(attempt, "Invalid atomic pass score or criterion contract.");
+        }
+
         return attempt with { Status = AttemptStatus.Scored, Score = pass.CandidateScore,
             CriterionComparisons = CriterionComparisonBuilder.Build(c, pass.Criteria.Select(r => (r.Id, Math.Clamp(r.ConfirmedPoints / r.MaxScore, 0, 1)))) };
     }
@@ -276,7 +314,11 @@ public static class AtomicGradingComparison
         foreach (var pair in pairs)
         {
             var response = AtomicResponse(pair);
-            if (response is null) continue;
+            if (response is null)
+            {
+                continue;
+            }
+
             foreach (var pass in new[] { response.Initial, response.Verified }.Where(p => p is not null))
             foreach (var criterion in pass.Criteria)
             foreach (var item in criterion.Items)
@@ -291,7 +333,11 @@ public static class AtomicGradingComparison
     }
     private static string Csv(string value)
     {
-        if (value.Length > 0 && "=+-@\t\r\n".Contains(value.TrimStart(' ').FirstOrDefault())) value = "'" + value;
+        if (value.Length > 0 && "=+-@\t\r\n".Contains(value.TrimStart(' ').FirstOrDefault()))
+        {
+            value = "'" + value;
+        }
+
         return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
     private static async Task WriteAsync<T>(string path, T value, CancellationToken token)

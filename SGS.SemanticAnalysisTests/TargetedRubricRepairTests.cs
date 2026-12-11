@@ -47,11 +47,11 @@ public sealed class TargetedRubricRepairTests
     [InlineData(true)]
     public async Task OnlyFailedOrMissingCriterionIsRepaired(bool missing)
     {
-        const string document = "Original evidence.";
-        var request = TwoCriteria(document);
-        var first = Row("meaning", 8, document);
+        const string Document = "Original evidence.";
+        var request = TwoCriteria(Document);
+        var first = Row("meaning", 8, Document);
         var initial = missing ? Response(first) : Response(first, Row("second", 10, "invented"));
-        var runner = new StubRunner(initial, Response(Row("second", 7, document)));
+        var runner = new StubRunner(initial, Response(Row("second", 7, Document)));
         var batch = await new LlmRubricEvidenceProvider(runner).CollectAsync(request, default);
 
         Assert.Equal(new[] { "EvaluateRubric", "RepairRubricEvidence" }, runner.Prompts);
@@ -66,12 +66,12 @@ public sealed class TargetedRubricRepairTests
     [Fact]
     public async Task RepairCannotOverwriteAnAlreadyValidatedCriterion()
     {
-        const string document = "Original evidence.";
+        const string Document = "Original evidence.";
         var runner = new StubRunner(
-            Response(Row("meaning", 8, document), Row("second", 10, "invented")),
-            Response(Row("second", 7, document), Row("meaning", 10, document)));
+            Response(Row("meaning", 8, Document), Row("second", 10, "invented")),
+            Response(Row("second", 7, Document), Row("meaning", 10, Document)));
         await Assert.ThrowsAsync<InvalidDataException>(() => new LlmRubricEvidenceProvider(runner)
-            .CollectAsync(TwoCriteria(document), default));
+            .CollectAsync(TwoCriteria(Document), default));
         Assert.Equal(new[] { "second" }, runner.LastCriterionIds());
         Assert.Equal(2, runner.Prompts.Count);
     }
@@ -79,11 +79,11 @@ public sealed class TargetedRubricRepairTests
     [Fact]
     public async Task UnknownCriterionTriggersFullRepair()
     {
-        const string document = "Original evidence.";
+        const string Document = "Original evidence.";
         var runner = new StubRunner(
-            Response(Row("meaning", 8, document), Row("second", 7, document), Row("unknown", 10, document)),
-            Response(Row("meaning", 8, document), Row("second", 7, document)));
-        var batch = await new LlmRubricEvidenceProvider(runner).CollectAsync(TwoCriteria(document), default);
+            Response(Row("meaning", 8, Document), Row("second", 7, Document), Row("unknown", 10, Document)),
+            Response(Row("meaning", 8, Document), Row("second", 7, Document)));
+        var batch = await new LlmRubricEvidenceProvider(runner).CollectAsync(TwoCriteria(Document), default);
         Assert.Equal(new[] { "meaning", "second" }, runner.LastCriterionIds());
         Assert.All(batch.Items, item => Assert.True(item.HadRetry));
     }
@@ -101,20 +101,20 @@ public sealed class TargetedRubricRepairTests
     private sealed class StubRunner(params RubricResponse[] responses) : IStructuredPromptRunner
     {
         public List<string> Prompts { get; } = [];
-        private string lastInput = "";
+        private string _lastInput = "";
 
         public Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var response = responses[Prompts.Count];
             Prompts.Add(prompt);
-            lastInput = JsonSerializer.Serialize(input);
+            _lastInput = JsonSerializer.Serialize(input);
             return Task.FromResult(new PromptOutput<T>((T)(object)response, false));
         }
 
         public string[] LastCriterionIds()
         {
-            using var json = JsonDocument.Parse(lastInput);
+            using var json = JsonDocument.Parse(_lastInput);
             return json.RootElement.GetProperty("Criteria").EnumerateArray()
                 .Select(c => c.GetProperty("Id").GetString()!).ToArray();
         }

@@ -13,9 +13,9 @@ public class FileStorageExtensionsTests
     public async Task GetFileTextAsync_ShouldExtractTextFromFile()
     {
         // Arrange
-        var filePath = "test.pdf";
-        var fileBytes = new byte[] { 1, 2, 3 };
-        var extractedText = "Test document content";
+        string filePath = "test.pdf";
+        byte[] fileBytes = new byte[] { 1, 2, 3 };
+        string extractedText = "Test document content";
 
         _fileStorageServiceMock.Setup(x => x.GetFileAsync(filePath, It.IsAny<CancellationToken>()))
             .ReturnsAsync(fileBytes);
@@ -23,7 +23,7 @@ public class FileStorageExtensionsTests
             .ReturnsAsync(extractedText);
 
         // Act
-        var result = await _fileStorageServiceMock.Object.GetFileTextAsync(
+        string result = await _fileStorageServiceMock.Object.GetFileTextAsync(
             filePath, _extractionManagerMock.Object);
 
         // Assert

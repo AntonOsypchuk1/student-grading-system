@@ -22,14 +22,18 @@ public sealed class AtomicEvidenceVerifier(
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000)
+        {
             throw new ArgumentException("A question within the service limits is required.", nameof(question));
+        }
 
         // Validate the complete E1 result before spending another model invocation.
         var initialScore = scorer.Score(rubric, initialBatch);
         var fragments = initialBatch.Fragments.ToDictionary(f => f.Id, f => f.Text, StringComparer.Ordinal);
         if (fragments.Count == 0 || fragments.Any(f => string.IsNullOrWhiteSpace(f.Key) || string.IsNullOrWhiteSpace(f.Value)) ||
             fragments.Values.Sum(text => (long)text.Length) > 100_000)
+        {
             throw new InvalidDataException("Invalid initial evidence context.");
+        }
 
         var initialRisk = riskEstimator.Assess(initialScore, partialExtraction);
         var auditScore = scorer.Score(rubric, initialBatch, applyDeterministicChecks: true);
@@ -38,7 +42,7 @@ public sealed class AtomicEvidenceVerifier(
         if (selections.Count == 0)
         {
             // Keep exact E1 object when the audit found nothing (including zero-budget fixtures).
-            var changed = auditScore.Criteria.SelectMany(c => c.Items).Any(i => i.Issue is not null &&
+            bool changed = auditScore.Criteria.SelectMany(c => c.Items).Any(i => i.Issue is not null &&
                 i.Issue.StartsWith(Checks.RouterOsForwardOrderCheck.IssuePrefix, StringComparison.Ordinal));
             return new(initialBatch, initialScore, initialRisk, maxUnits, selections, AtomicVerificationStatus.Skipped,
                 [], [], [], null, initialBatch, changed ? auditScore : initialScore, changed ? schedulingRisk : initialRisk);
@@ -77,18 +81,24 @@ public sealed class AtomicEvidenceVerifier(
             }, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (output.HadRetry)
+            {
                 throw new InvalidDataException("Atomic verification unexpectedly retried.");
+            }
 
             verification = AtomicEvidenceProvider.ParseJudgments(output.Value);
             if (verification.Count != selectedIds.Count ||
                 verification.Select(v => v.ItemId).Distinct(StringComparer.Ordinal).Count() != selectedIds.Count ||
                 verification.Any(v => !selectedIds.Contains(v.ItemId)))
+            {
                 throw new InvalidDataException("Verifier must return exactly the selected item IDs.");
+            }
 
             // Validate against the actual request, not merely the complete original document.
             if (verification.Any(v => v.EvidenceIds.Any(id => !context.Fragments.ContainsKey(id)) ||
                 (v.DistinctProof is { } proof && !context.Fragments.ContainsKey(proof.EvidenceId))))
+            {
                 throw new InvalidDataException("Verifier cited evidence outside its supplied context.");
+            }
 
             verifiedById = verification.ToDictionary(v => v.ItemId, StringComparer.Ordinal);
             // Reuse the scorer's complete-set contract, including evidence IDs and explanations.
@@ -159,7 +169,10 @@ public sealed class AtomicEvidenceVerifier(
         AtomicEvidence Fuse(AtomicEvidence first)
         {
             if (!selectedIds.Contains(first.ItemId))
+            {
                 return first;
+            }
+
             if (failure is not null)
             {
                 disputed.Add(first.ItemId);

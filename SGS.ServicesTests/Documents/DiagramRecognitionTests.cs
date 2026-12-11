@@ -12,7 +12,7 @@ public sealed class DiagramRecognitionTests
 {
     private static async Task<ExtractedDocument> ExtractImages(string file)
     {
-        var bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Documents", "Fixtures", file));
+        byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Documents", "Fixtures", file));
         var native = await new PdfDocumentTextExtractor(NullLogger<PdfDocumentTextExtractor>.Instance)
             .ExtractStructuredAsync(bytes);
         return new DocumentImageExtractor().ExtractImages(bytes, native);
@@ -33,7 +33,10 @@ public sealed class DiagramRecognitionTests
         foreach (var image in document.Images)
         {
             var graph = await recognizer.RecognizeAsync(image);
-            if (graph is not null) graphs.Add(graph);
+            if (graph is not null)
+            {
+                graphs.Add(graph);
+            }
         }
         Assert.Equal(expected, string.Join(",", graphs.OrderBy(g => g.Nodes.Count)
             .Select(g => $"{g.Nodes.Count}:{g.Edges.Count}")));
@@ -63,7 +66,7 @@ public sealed class DiagramRecognitionTests
     [Fact]
     public async Task Diagram_evidence_survives_empty_ocr_and_preserves_chunk_provenance()
     {
-        var bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Documents", "Fixtures", "lab1.pdf"));
+        byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Documents", "Fixtures", "lab1.pdf"));
         using var processor = new DocumentProcessor(
             [new PdfDocumentTextExtractor(NullLogger<PdfDocumentTextExtractor>.Instance)],
             new StructureAwareChunker(), ocrProvider: new LabelOcr(),
@@ -97,7 +100,7 @@ public sealed class DiagramRecognitionTests
     public async Task Empty_primary_result_attempts_sparse_fallback_without_inventing_text()
     {
         using var blank = new Mat(100, 240, MatType.CV_8UC3, Scalar.All(255));
-        Cv2.ImEncode(".png", blank, out var bytes);
+        Cv2.ImEncode(".png", blank, out byte[] bytes);
         using var ocr = new TesseractImageOcrProvider(new TesseractOcrOptions
         {
             TessDataPath = Environment.GetEnvironmentVariable("SGS_OCR_TESSDATA_PATH") ?? "tessdata",

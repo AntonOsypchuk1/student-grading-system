@@ -182,17 +182,24 @@ internal sealed class FakePromptRunner(double score) : IStructuredPromptRunner
     public Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (Failure is not null) throw Failure;
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
         if (prompt == "GenerateSummary")
+        {
             return Task.FromResult(new PromptOutput<T>((T)(object)new SummaryOutput
             {
                 Summary = "Deterministic summary.", Strengths = ["Clear explanation"], Improvements = []
             }, HadRetry));
+        }
+
         var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
         if (prompt == "EvaluateGroundedRubric")
         {
-            var criterionId = json.GetProperty("Criteria")[0].GetProperty("Id").GetString()!;
-            var fragmentId = json.GetProperty("EvidenceFragments").EnumerateObject().First().Name;
+            string criterionId = json.GetProperty("Criteria")[0].GetProperty("Id").GetString()!;
+            string fragmentId = json.GetProperty("EvidenceFragments").EnumerateObject().First().Name;
             return Task.FromResult(new PromptOutput<T>((T)(object)new GroundedRubricResponse
             {
                 Criteria = [new GroundedRubricRow
@@ -202,9 +209,9 @@ internal sealed class FakePromptRunner(double score) : IStructuredPromptRunner
                 }]
             }, HadRetry));
         }
-        var document = json.GetProperty("DocumentText").GetString()!;
-        var id = json.GetProperty("Criteria")[0].GetProperty("Id").GetString()!;
-        var quote = Quote ?? document;
+        string document = json.GetProperty("DocumentText").GetString()!;
+        string id = json.GetProperty("Criteria")[0].GetProperty("Id").GetString()!;
+        string quote = Quote ?? document;
         var response = new RubricResponse { Criteria = [new RubricRow
         {
             Id = id, Score = score, Explanation = "Deterministic test response; not a live experiment.",

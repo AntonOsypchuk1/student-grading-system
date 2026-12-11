@@ -28,7 +28,9 @@ public sealed class AtomicRubric
     {
         if (string.IsNullOrWhiteSpace(AssignmentId) || string.IsNullOrWhiteSpace(Version) ||
             !IsPositive(MaxScore) || Criteria.Count == 0)
+        {
             throw new ArgumentException("A rubric requires an assignment, version, positive scale and criteria.");
+        }
 
         var criterionIds = new HashSet<string>(StringComparer.Ordinal);
         var itemIds = new HashSet<string>(StringComparer.Ordinal);
@@ -37,7 +39,9 @@ public sealed class AtomicRubric
             if (criterion is null || string.IsNullOrWhiteSpace(criterion.Id) ||
                 !criterionIds.Add(criterion.Id) || !IsPositive(criterion.MaxScore) ||
                 !IsPositive(criterion.Weight) || criterion.Items.Count == 0)
+            {
                 throw new ArgumentException("Criteria require unique IDs, positive scales/weights and scoring items.");
+            }
 
             foreach (var item in criterion.Items)
             {
@@ -46,16 +50,22 @@ public sealed class AtomicRubric
                     string.IsNullOrWhiteSpace(item.EvidenceRule) ||
                     (item.DistinctEvidenceGroup is not null && string.IsNullOrWhiteSpace(item.DistinctEvidenceGroup)) ||
                     (item.DeterministicCheck is not null && item.DeterministicCheck != "routeros-forward-shadowing-v1"))
+                {
                     throw new ArgumentException("Scoring items require globally unique IDs, positive points, explicit requirements/evidence rules and a recognized optional deterministic check.");
+                }
             }
 
-            var points = criterion.Items.Sum(item => item.Points);
+            double points = criterion.Items.Sum(item => item.Points);
             if (!double.IsFinite(points) || Math.Abs(points / criterion.MaxScore - 1) > 1e-9)
+            {
                 throw new ArgumentException($"Item points must sum to the maximum for criterion '{criterion.Id}'.");
+            }
         }
 
         if (!double.IsFinite(Criteria.Sum(criterion => criterion.Weight)))
+        {
             throw new ArgumentException("Total criterion weight must be finite.");
+        }
     }
 
     private string ComputeHash()

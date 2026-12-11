@@ -22,7 +22,9 @@ public sealed class DocumentProcessor(
     public void Dispose()
     {
         if (_ownsOcrProvider && _ocrProvider is IDisposable disposable)
+        {
             disposable.Dispose();
+        }
     }
 
     public Task<DocumentProcessingResult> ProcessAsync(
@@ -42,9 +44,15 @@ public sealed class DocumentProcessor(
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentNullException.ThrowIfNull(fileBytes);
         
-        if (fileBytes.Length == 0) throw new InvalidDataException("Empty document is not supported.");
+        if (fileBytes.Length == 0)
+        {
+            throw new InvalidDataException("Empty document is not supported.");
+        }
+
         if (fileBytes.Length > MaxBytes)
+        {
             throw new InvalidDataException("Document exceeds the 32 MiB extraction limit.");
+        }
 
         options ??= new ChunkingOptions();
         options.Validate();
@@ -55,7 +63,10 @@ public sealed class DocumentProcessor(
         var document = await extractor.ExtractStructuredAsync(fileBytes, cancellationToken);
         document = _imageExtractor.ExtractImages(fileBytes, document, cancellationToken);
         if (recognizeImages)
+        {
             document = await AddOcrEvidenceAsync(document, cancellationToken);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         return new DocumentProcessingResult(document, chunker.Chunk(document, options));
     }
@@ -105,7 +116,9 @@ public sealed class DocumentProcessor(
             if (status != OcrStatus.Recognized)
             {
                 if (status == OcrStatus.Failed)
+                {
                     warnings.Add($"OCR failed for {image.ImageId}: {recognition.Reason}");
+                }
             }
             else
             {
@@ -117,7 +130,11 @@ public sealed class DocumentProcessor(
             }
 
             // A diagram may contain recognizable labels even if whole-image OCR failed.
-            if (diagramRecognizer is null || key is null) continue;
+            if (diagramRecognizer is null || key is null)
+            {
+                continue;
+            }
+
             try
             {
                 if (!diagramCache.TryGetValue(key, out var graph))
@@ -125,9 +142,13 @@ public sealed class DocumentProcessor(
                     graph = await diagramRecognizer.RecognizeAsync(image, cancellationToken);
                     diagramCache.Add(key, graph);
                 }
-                if (graph is null) continue;
-                var diagramText = graph.ToEvidenceText();
-                var diagramId = $"diagram-{image.ImageId}";
+                if (graph is null)
+                {
+                    continue;
+                }
+
+                string diagramText = graph.ToEvidenceText();
+                string diagramId = $"diagram-{image.ImageId}";
                 sources.Add(new DocumentSource(diagramId, image.PageNumber, diagramText,
                     SourceExtractionStatus.Extracted) { ImageId = image.ImageId, Diagram = graph });
                 blocks.Add(new DocumentBlock(diagramId, DocumentContentKind.Diagram,

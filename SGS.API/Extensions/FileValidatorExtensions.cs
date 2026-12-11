@@ -8,7 +8,7 @@ public static class FileValidatorExtensions
 
     public static bool IsValidFileType(this DocumentController controller, IFormFile file, out string errorMessage)
     {
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
 
         if (string.IsNullOrEmpty(extension) || !AllowedExtensions.Contains(extension))
         {

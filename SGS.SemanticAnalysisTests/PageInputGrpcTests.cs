@@ -53,8 +53,11 @@ public sealed class PageInputGrpcTests
         Assert.DoesNotContain("partial_extraction", second.RiskFactors);
         var a = handler.Bodies[0];
         var b = handler.Bodies[1];
-        foreach (var key in new[] { "model", "temperature", "max_tokens", "response_format", "provider" })
+        foreach (string key in new[] { "model", "temperature", "max_tokens", "response_format", "provider" })
+        {
             Assert.Equal(a.GetProperty(key).GetRawText(), b.GetProperty(key).GetRawText());
+        }
+
         Assert.Equal(PageInputContract.Model, a.GetProperty("model").GetString());
         Assert.False(a.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
         Assert.Equal(a.GetProperty("messages")[0].GetRawText(), b.GetProperty("messages")[0].GetRawText());
@@ -64,7 +67,7 @@ public sealed class PageInputGrpcTests
         Assert.Equal(text.DocumentText, textParts[1].GetProperty("text").GetString());
         Assert.False(a.TryGetProperty("plugins", out _));
         Assert.Equal("native", b.GetProperty("plugins")[0].GetProperty("pdf").GetProperty("engine").GetString());
-        var data = pdfParts[1].GetProperty("file").GetProperty("file_data").GetString()!;
+        string data = pdfParts[1].GetProperty("file").GetProperty("file_data").GetString()!;
         Assert.Equal("data:application/pdf;base64," + Convert.ToBase64String(pdf.PdfContent.ToByteArray()), data);
     }
 
@@ -155,7 +158,7 @@ public sealed class PageInputGrpcTests
             Assert.Equal("https://openrouter.ai/api/v1/chat/completions", request.RequestUri!.ToString());
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             Bodies.Add(json.RootElement.Clone());
-            var response = JsonSerializer.Serialize(new
+            string response = JsonSerializer.Serialize(new
             {
                 id = "fixture-response", model = PageInputContract.Model, provider,
                 choices = new[] { new { finish_reason = finish, message = new { content = output } } },

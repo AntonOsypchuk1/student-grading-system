@@ -18,13 +18,22 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
         var call = invocation.Diagnostics;
         // The SDK must not turn one budgeted invocation into additional HTTP requests.
         if (call.Requests != 0)
+        {
             throw new InvalidOperationException("Atomic HTTP retry blocked by experiment budget.");
+        }
+
         if (request.Method != HttpMethod.Post || request.RequestUri?.AbsoluteUri != "https://openrouter.ai/api/v1/chat/completions" || request.Content is null)
+        {
             throw new InvalidOperationException("Unexpected atomic completion endpoint.");
+        }
+
         var body = JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken)) as JsonObject
-            ?? throw new InvalidDataException("Expected an OpenRouter JSON request.");
+                   ?? throw new InvalidDataException("Expected an OpenRouter JSON request.");
         if (body["model"]?.GetValue<string>() != calls.ExpectedModel || body["stream"]?.GetValue<bool>() == true)
+        {
             throw new InvalidDataException("Unexpected model or streaming request.");
+        }
+
         body["temperature"] = 0;
         body.Remove("max_completion_tokens");
         body["max_tokens"] = calls.MaxTokens;
@@ -46,7 +55,7 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
         {
             response = await _inner.SendAsync(request, cancellationToken);
             call.HttpStatus = (int)response.StatusCode;
-            var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+            string payload = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 // Some error envelopes include billed usage; absent values stay absent.
@@ -63,7 +72,10 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
             var choices = Property(root, "choices");
             if (Property(root, "error").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
                 choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1)
+            {
                 throw new InvalidDataException("Invalid atomic completion envelope.");
+            }
+
             var choice = choices[0];
             var message = Property(choice, "message");
             call.FinishReason = Text(choice, "finish_reason");
@@ -75,11 +87,20 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
                 (call.Model == calls.ExpectedModel || call.Model.StartsWith(calls.ExpectedModel + "-", StringComparison.Ordinal)) &&
                 call.FileAnnotationCount == 0;
             if (!call.TransportComparable)
+            {
                 throw new InvalidDataException("Atomic model/provider routing mismatch.");
+            }
+
             if (call.FinishReason == "length")
+            {
                 throw new PromptOutputLimitException(invocation.Prompt);
+            }
+
             if (call.FinishReason != "stop" || string.IsNullOrWhiteSpace(call.RawOutput) || !string.IsNullOrEmpty(Text(message, "refusal")))
+            {
                 throw new InvalidDataException("Incomplete or refused atomic output.");
+            }
+
             // ReadAsStringAsync buffers content; the existing SK connector still parses the same response.
             return response;
         }
@@ -94,21 +115,39 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
     private static void ReadUsage(JsonElement root, ModelCallDiagnostics call)
     {
         var usage = Property(root, "usage");
-        if (Integer(usage, "prompt_tokens") is int input) call.PromptTokens = input;
-        if (Integer(usage, "completion_tokens") is int output) call.CompletionTokens = output;
-        if (Integer(usage, "total_tokens") is int total) call.TotalTokens = total;
+        if (Integer(usage, "prompt_tokens") is int input)
+        {
+            call.PromptTokens = input;
+        }
+
+        if (Integer(usage, "completion_tokens") is int output)
+        {
+            call.CompletionTokens = output;
+        }
+
+        if (Integer(usage, "total_tokens") is int total)
+        {
+            call.TotalTokens = total;
+        }
+
         var cost = Property(usage, "cost");
-        if (cost.ValueKind == JsonValueKind.Number && cost.TryGetDouble(out var dollars) && double.IsFinite(dollars) && dollars >= 0)
+        if (cost.ValueKind == JsonValueKind.Number && cost.TryGetDouble(out double dollars) && double.IsFinite(dollars) && dollars >= 0)
+        {
             call.CostUsd = dollars;
+        }
     }
 
     private static JsonElement Property(JsonElement node, string name) =>
         node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var value) ? value : default;
     private static string Text(JsonElement node, string name) => Property(node, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() ?? "" : "";
-    private static int? Integer(JsonElement node, string name) => Property(node, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var n) && n >= 0 ? n : null;
+    private static int? Integer(JsonElement node, string name) => Property(node, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int n) && n >= 0 ? n : null;
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _inner.Dispose();
+        if (disposing)
+        {
+            _inner.Dispose();
+        }
+
         base.Dispose(disposing);
     }
 }
