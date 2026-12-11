@@ -183,6 +183,7 @@ message AtomicDocumentRequest {
   string expected_provider = 7; // OpenRouter provider slug/name, checked against the response.
   int32 expected_max_tokens = 8;
   bool compact_verification_context = 9; // Opt-in citation-seeded verification with full-context fallback.
+  optional uint32 criterion_review_budget = 10; // Advisory criterion count per document; absent disables plan.
 }
 message AtomicRubricInput {
   string assignment_id = 1;
@@ -237,6 +238,23 @@ message AtomicPassResult {
   repeated AtomicCriterionResult criteria = 8;
   string failure = 9;
   double latency_ms = 10; // E2 includes the reused E1 phase, not an additional full RPC.
+  optional double evidence_risk_indicator = 11; // Experimental diagnostic; not used for scoring.
+  AtomicCriterionReviewPlan criterion_review_plan = 12; // Advisory only, absent on failed or unrequested passes.
+}
+message AtomicCriterionReviewPlan {
+  string policy_version = 1;
+  uint32 requested_budget = 2;
+  int32 recommended_count = 3;
+  int32 mandatory_count = 4;
+  bool budget_exceeded = 5;
+  repeated AtomicCriterionReviewDecision decisions = 6; // In priority order.
+}
+message AtomicCriterionReviewDecision {
+  string criterion_id = 1;
+  double priority = 2; // Uncalibrated local evidence-risk indicator, not error probability.
+  bool recommended = 3;
+  bool mandatory = 4;
+  string reason = 5;
 }
 message AtomicCriterionResult {
   string id = 1;
@@ -244,6 +262,19 @@ message AtomicCriterionResult {
   double confirmed_points = 3;
   double unresolved_points = 4;
   repeated AtomicItemResult items = 5;
+  AtomicCriterionRisk risk = 6; // Absent in historical responses; not a probability.
+}
+message AtomicCriterionRisk {
+  double indicator = 1;
+  double contribution = 2;
+  double effective_credit = 3;
+  double unresolved_credit = 4;
+  double maximum_item_uncertainty = 5;
+  bool has_critical_conflict = 6;
+  repeated string factors = 7;
+  optional double distinct_proof_gap_fraction = 8;
+  optional double evidence_risk_indicator = 9;
+  optional double evidence_risk_contribution = 10;
 }
 message AtomicItemResult {
   AtomicItemJudgment judgment = 1;
