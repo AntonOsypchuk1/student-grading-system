@@ -26,15 +26,21 @@ public class UserRepository(AppDbContext context)
     public async Task AddUserAsync(User user, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(user.Email))
+        {
             throw new ArgumentException("User must have an email");
-            
+        }
+
         if (string.IsNullOrEmpty(user.FullName))
+        {
             throw new ArgumentException("User must have a full name");
-            
+        }
+
         var existingUser = await GetByEmailAsync(user.Email, cancellationToken);
         if (existingUser != null)
+        {
             throw new InvalidOperationException($"Email {user.Email} is already in use");
-            
+        }
+
         await CreateAsync(user, cancellationToken);
         switch (user.Role)
         {

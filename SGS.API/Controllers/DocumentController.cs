@@ -21,15 +21,21 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     public async Task<IActionResult> UploadDocument([FromForm] UploadDocumentDto apiDto)
     {
         if (apiDto.File is null || apiDto.File.Length == 0)
+        {
             return BadRequest(new { error = "No file uploaded." });
+        }
 
         // TODO: Store it somewhere
         if (apiDto.File.Length > 10485760) // 10MB limit
+        {
             return BadRequest(new { error = "File size exceeds limit of 10MB." });
+        }
 
-        if (!this.IsValidFileType(apiDto.File, out var errorMessage))
+        if (!this.IsValidFileType(apiDto.File, out string errorMessage))
+        {
             return BadRequest(new { error = errorMessage });
-        
+        }
+
         byte[] fileContent;
         using (var memoryStream = new MemoryStream())
         {
@@ -57,7 +63,9 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     public async Task<IActionResult> GetDocumentById([FromRoute] Guid id)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await documentService.GetDocumentByIdAsync(id);
         return HandleResult(result);
@@ -72,7 +80,9 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     public async Task<IActionResult> GetDocumentsByUserId(Guid userId)
     {
         if (!this.IsValidGuid(userId, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await documentService.GetDocumentsByUserIdAsync(userId);
         return HandleCollectionResult(result);
@@ -87,7 +97,9 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     public async Task<IActionResult> GetDocumentsByAssignmentId(Guid assignmentId)
     {
         if (!this.IsValidGuid(assignmentId, out var errorResult))
+        {
             return errorResult;
+        }
 
         var result = await documentService.GetDocumentsByAssignmentIdAsync(assignmentId);
         return HandleCollectionResult(result);
@@ -102,7 +114,9 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     public async Task<IActionResult> GetDocumentByUserIdAndAssignmentId([FromQuery]Guid userId, [FromQuery]Guid assignmentId)
     {
         if (!this.IsValidGuid(userId, out var errorResult) || !this.IsValidGuid(assignmentId, out errorResult))
+        {
             return errorResult;
+        }
 
         var result = await documentService.GetDocumentByUserIdAndAssignmentIdAsync(userId, assignmentId);
         return HandleResult(result);
@@ -116,17 +130,23 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     public async Task<IActionResult> DownloadDocument([FromRoute] Guid id)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
-            
+        }
+
         var documentResult = await documentService.GetDocumentByIdAsync(id);
         if (!documentResult.IsSuccess || documentResult.Data == null)
+        {
             return NotFound(new { error = documentResult.Error });
-            
+        }
+
         var contentResult = await documentService.GetDocumentContentBytesAsync(id);
         if (!contentResult.IsSuccess)
+        {
             return StatusCode(500, new { error = contentResult.Error });
-            
-        var contentType = GetContentType(documentResult.Data.FileName);
+        }
+
+        string contentType = GetContentType(documentResult.Data.FileName);
         return File(
             contentResult.Data!,
             contentType,
@@ -142,8 +162,10 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     public async Task<IActionResult> DeleteDocument([FromRoute] Guid id)
     {
         if (!this.IsValidGuid(id, out var errorResult))
+        {
             return errorResult;
-            
+        }
+
         var result = await documentService.DeleteDocumentAsync(id);
         return HandleResult(result);
     }
@@ -151,9 +173,11 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     private static string GetContentType(string fileName)
     {
         var provider = new FileExtensionContentTypeProvider();
-        if (!provider.TryGetContentType(fileName, out var contentType))
+        if (!provider.TryGetContentType(fileName, out string? contentType))
+        {
             contentType = "application/octet-stream"; // Default content type
-        
+        }
+
         return contentType;
     }
 }

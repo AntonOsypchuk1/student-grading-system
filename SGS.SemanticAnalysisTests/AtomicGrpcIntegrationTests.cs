@@ -51,7 +51,7 @@ public sealed class AtomicGrpcIntegrationTests
             Assert.Equal(0.001, call.Diagnostics.CostUsd, 8);
             Assert.Equal(64, call.PromptSha256.Length);
         });
-        foreach (var body in handler.Bodies)
+        foreach (string body in handler.Bodies)
         {
             using var json = JsonDocument.Parse(body);
             Assert.Equal("openai", json.RootElement.GetProperty("provider").GetProperty("only")[0].GetString());
@@ -108,15 +108,19 @@ public sealed class AtomicGrpcIntegrationTests
     [Fact]
     public async Task V2_proof_spans_and_separate_uncertainty_survive_grpc()
     {
-        const string output = """{"items":[{"id":"one","state":"Supported","evidenceIds":["E0001"],"explanation":"First","distinctProof":{"evidenceId":"E0001","text":"Router A reset."}},{"id":"two","state":"Supported","evidenceIds":["E0001"],"explanation":"Second","distinctProof":{"evidenceId":"E0001","text":"Router B reset."}}]}""";
-        using var handler = new ModelHandler([output]);
+        const string Output = """{"items":[{"id":"one","state":"Supported","evidenceIds":["E0001"],"explanation":"First","distinctProof":{"evidenceId":"E0001","text":"Router A reset."}},{"id":"two","state":"Supported","evidenceIds":["E0001"],"explanation":"Second","distinctProof":{"evidenceId":"E0001","text":"Router B reset."}}]}""";
+        using var handler = new ModelHandler([Output]);
         using var factory = Factory(handler);
         using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
         var request = Request();
         request.Verify = false;
         request.PartialExtraction = true;
         request.DocumentText = "Router A reset. Router B reset.";
-        foreach (var item in request.Rubric.Criteria[0].Items) item.DistinctEvidenceGroup = "resets";
+        foreach (var item in request.Rubric.Criteria[0].Items)
+        {
+            item.DistinctEvidenceGroup = "resets";
+        }
+
         var response = await new GrpcService.SemanticAnalysisServiceClient(channel).EvaluateAtomicDocumentAsync(request, Headers());
         Assert.Equal("llm-atomic-v2", response.Initial.MethodVersion);
         Assert.Equal(100, response.Initial.CandidateScore, 8);
@@ -172,9 +176,9 @@ public sealed class AtomicGrpcIntegrationTests
         public List<string> Bodies { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var output = outputs[Bodies.Count];
+            string output = outputs[Bodies.Count];
             Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
-            var json = JsonSerializer.Serialize(new
+            string json = JsonSerializer.Serialize(new
             {
                 id = $"test-{Bodies.Count}", @object = "chat.completion", created = 1,
                 model = "openai/gpt-4.1-mini", provider = "OpenAI",

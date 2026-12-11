@@ -26,7 +26,9 @@ public static partial class RouterOsForwardOrderCheck
         foreach (var drop in drops)
         {
             if (drop.Offset > accept.Offset && (long)drop.Offset - accept.Offset <= MaximumDistance)
+            {
                 return $"{IssuePrefix}{accept.Id}:{drop.Id}";
+            }
         }
         return null;
     }

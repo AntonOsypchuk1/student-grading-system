@@ -29,15 +29,21 @@ public class GroupController(
         CancellationToken cancellationToken = default)
     {
         if (!this.IsValidGuid(groupId, out var groupErrorResult))
+        {
             return groupErrorResult;
+        }
 
         if (!this.IsValidGuid(studentId, out var studentErrorResult))
+        {
             return studentErrorResult;
+        }
 
         var result = await groupService.AssignUserToGroupAsync(studentId, groupId, cancellationToken);
 
         if (!result.IsSuccess)
+        {
             return BadRequest(new ProblemDetails { Detail = result.Error });
+        }
 
         return Ok(result.Data);
     }
@@ -88,15 +94,19 @@ public class GroupController(
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetGroupByStudentId(CancellationToken cancellationToken = default)
     {
-        var email = User.FindFirst(ClaimTypes.Email)?.Value
-                    ?? User.FindFirst(JwtRegisteredClaimNames.Email)?.Value;
+        string? email = User.FindFirst(ClaimTypes.Email)?.Value
+                        ?? User.FindFirst(JwtRegisteredClaimNames.Email)?.Value;
         if (string.IsNullOrEmpty(email))
+        {
             return Unauthorized(new { error = "Invalid token." });
-        
+        }
+
         var userResult = await userService.GetUserByEmailAsync(email, cancellationToken);
         if (!userResult.IsSuccess || userResult.Data is null)
+        {
             return NotFound(new ProblemDetails { Detail = "User not found." });
-        
+        }
+
         var result = await groupService.GetGroupByStudentIdAsync(userResult.Data.Id, cancellationToken);
         return HandleResult(result);
     }
@@ -119,8 +129,10 @@ public class GroupController(
     public async Task<IActionResult> GetByCourseId([FromRoute] Guid courseId)
     {
         if (!this.IsValidGuid(courseId, out var errorResult))
+        {
             return errorResult;
-    
+        }
+
         var result = await groupService.GetGroupByCourseIdAsync(courseId);
         return HandleCollectionResult(result);
     }
@@ -147,7 +159,9 @@ public class GroupController(
     public async Task<IActionResult> UpdateGroup(Guid id, [FromBody] GroupDto groupDto, CancellationToken cancellationToken = default)
     {
         if (id != groupDto.Id)
+        {
             return BadRequest(new ProblemDetails { Detail = "The ID in the URL must match the ID in the request body." });
+        }
 
         var result = await groupService.UpdateGroupAsync(id, groupDto, cancellationToken);
         return HandleResult(result);
@@ -164,8 +178,10 @@ public class GroupController(
         var result = await groupService.DeleteGroupAsync(id, cancellationToken);
         
         if (!result.IsSuccess)
+        {
             return HandleResult(result);
-            
+        }
+
         return NoContent();
     }
 }

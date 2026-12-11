@@ -150,16 +150,16 @@ public sealed class EvidenceSourceResolver
     private void AddMatches(string quote, DocumentChunk chunk, ChunkSourceSpan span, List<EvidenceCitation> citations)
     {
         var source = _sources[span.SourceId];
-        var text = source.Text.Substring(span.StartOffset, span.Length);
-        var start = 0;
+        string text = source.Text.Substring(span.StartOffset, span.Length);
+        int start = 0;
         while (start <= text.Length - quote.Length)
         {
-            var index = text.IndexOf(quote, start, StringComparison.Ordinal);
+            int index = text.IndexOf(quote, start, StringComparison.Ordinal);
             if (index < 0)
             {
                 break;
             }
-            var section = _blocks.TryGetValue(span.BlockId, out var block) ? block.SectionPath : chunk.SectionPath;
+            string? section = _blocks.TryGetValue(span.BlockId, out var block) ? block.SectionPath : chunk.SectionPath;
             citations.Add(new EvidenceCitation(chunk.ChunkId, source.SourceId, source.PageNumber, section,
                 span.StartOffset + index, quote.Length, source.ImageId, GetSourceKind(source)));
             start = index + 1;

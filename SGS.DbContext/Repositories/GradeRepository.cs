@@ -28,8 +28,10 @@ public class GradeRepository(AppDbContext context)
     public async Task AddGradeAsync(Grade grade, CancellationToken cancellationToken = default)
     {
         if (grade.DocumentId == Guid.Empty)
+        {
             throw new ArgumentException("Grade must be associated with a document");
-            
+        }
+
         await CreateAsync(grade, cancellationToken);
     }
 }

@@ -25,7 +25,7 @@ public class SemanticKernelAiService(
             logger.LogInformation("Beginning analysis of document: {DocumentId}", document.Id);
             var evaluationResults = await EvaluateCriteriaAsync(criteria, document, cancellationToken);
 
-            var (evaluationDetails, totalWeightedScore) = AnalysePromptResult(criteria, evaluationResults, _promptLanguage);
+            (string evaluationDetails, double totalWeightedScore) = AnalysePromptResult(criteria, evaluationResults, _promptLanguage);
 
             var summaryResponse = await GenerateSummaryAsync(document, evaluationDetails, totalWeightedScore, cancellationToken);
 
@@ -48,7 +48,7 @@ public class SemanticKernelAiService(
         CancellationToken cancellationToken)
     {
         var documentResult = await documentService.GetDocumentContentTextAsync(document.Id, cancellationToken);
-        var documentText = documentResult.Data;
+        string? documentText = documentResult.Data;
 
         if (string.IsNullOrWhiteSpace(documentText))
         {
@@ -89,21 +89,21 @@ public class SemanticKernelAiService(
         EvaluateCriteriaResponse results,
         string promptLanguage)
     {
-        var isUk = promptLanguage.StartsWith("ua", StringComparison.OrdinalIgnoreCase);
-        var titleTpl      = isUk
+        bool isUk = promptLanguage.StartsWith("ua", StringComparison.OrdinalIgnoreCase);
+        string titleTpl      = isUk
             ? "## {0} (Бал: {1:F1}/100, Вага: {2:F2})"
             : "## {0} (Score: {1:F1}/100, Weight: {2:F2})";
-        var feedbackLbl   = isUk ? "**Відгук**: {0}" : "**Feedback**: {0}";
-        var strengthsHdr  = isUk ? "**Сильні сторони**:" : "**Strengths**:";
-        var improveHdr    = isUk ? "**Напрями для покращення**:" : "**Areas for Improvement**:";
+        string feedbackLbl   = isUk ? "**Відгук**: {0}" : "**Feedback**: {0}";
+        string strengthsHdr  = isUk ? "**Сильні сторони**:" : "**Strengths**:";
+        string improveHdr    = isUk ? "**Напрями для покращення**:" : "**Areas for Improvement**:";
 
         var sb = new StringBuilder();
         double totalWeighted = 0;
-        var totalWeight = criteria.Sum(c => c.Weight);
+        double totalWeight = criteria.Sum(c => c.Weight);
 
         foreach (var r in results.CriteriaResults)
         {
-            var w = r.Score * (r.Weight / totalWeight);
+            double w = r.Score * (r.Weight / totalWeight);
             totalWeighted += w;
 
             sb.AppendLine(string.Format(titleTpl, r.Title, r.Score, r.Weight));
@@ -112,15 +112,19 @@ public class SemanticKernelAiService(
             if (r.Strengths.Count != 0)
             {
                 sb.AppendLine(strengthsHdr);
-                foreach (var s in r.Strengths)
+                foreach (string s in r.Strengths)
+                {
                     sb.AppendLine($"- {s}");
+                }
             }
 
             if (r.Improvements.Count != 0)
             {
                 sb.AppendLine(improveHdr);
-                foreach (var i in r.Improvements)
+                foreach (string i in r.Improvements)
+                {
                     sb.AppendLine($"- {i}");
+                }
             }
 
             sb.AppendLine();

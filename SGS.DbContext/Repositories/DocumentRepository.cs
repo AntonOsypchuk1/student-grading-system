@@ -31,8 +31,10 @@ public class DocumentRepository(AppDbContext context)
         var user = await Context.Students
             .FirstOrDefaultAsync(s => s.Id == studentId || s.UserId == studentId, cancellationToken);
         if (user == null)
+        {
             throw new ArgumentException("User not found", nameof(studentId));
-        
+        }
+
         return await Context.Documents
             .OrderByDescending(d => d.UploadedAt)
             .FirstOrDefaultAsync(d => d.UserId == user.UserId && d.AssignmentId == assignmentId, cancellationToken);
@@ -50,14 +52,20 @@ public class DocumentRepository(AppDbContext context)
     public async Task AddDocumentAsync(Document document, CancellationToken cancellationToken = default)
     {
         if (document.UserId == Guid.Empty)
+        {
             throw new ArgumentException("Document must be associated with a user");
-            
+        }
+
         if (document.AssignmentId == Guid.Empty)
+        {
             throw new ArgumentException("Document must be associated with an assignment");
-            
+        }
+
         if (document.UploadedAt == default)
+        {
             document.UploadedAt = DateTime.UtcNow;
-            
+        }
+
         await CreateAsync(document, cancellationToken);
     }
 }

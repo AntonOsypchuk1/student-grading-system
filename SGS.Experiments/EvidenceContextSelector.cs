@@ -83,7 +83,7 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
             return FullDocument(submission, traces, null, watch);
         }
 
-        var text = BuildSelectedText(selected, submission);
+        string text = BuildSelectedText(selected, submission);
         if (_estimator.Estimate(text) >= _estimator.Estimate(submission.Text))
         {
             return FullDocument(submission, traces, "no_context_savings", watch);
@@ -100,7 +100,7 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
         var results = new List<RetrievalResult>();
         foreach (var criterion in rubric.Criteria)
         {
-            var alternatives = criterion.Concepts.SelectMany(concept => concept.Alternatives).ToArray();
+            string[] alternatives = criterion.Concepts.SelectMany(concept => concept.Alternatives).ToArray();
             var query = new EvidenceQuery(criterion.Id, criterion.Description, alternatives, rubric.Id);
             results.Add(retriever.Retrieve(submission.Chunks, query, topK));
         }
@@ -175,8 +175,8 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
 
     private static void AddBlockExcerpts(DocumentBlock block, IReadOnlyList<ChunkSourceSpan> spans, List<string> pieces)
     {
-        var start = spans[0].StartOffset;
-        var end = start + spans[0].Length;
+        int start = spans[0].StartOffset;
+        int end = start + spans[0].Length;
         foreach (var span in spans.Skip(1))
         {
             if (span.StartOffset > end)
@@ -222,7 +222,7 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
         {
             foreach (var evidence in criterion.Evidence)
             {
-                foreach (var quote in evidence.Quotes)
+                foreach (string quote in evidence.Quotes)
                 {
                     var citations = resolver.Resolve(quote, context.Chunks);
                     quotes.Add(new QuoteTrace(criterion.Id, evidence.Source, quote, citations));
@@ -234,8 +234,8 @@ public sealed class EvidenceContextSelector(IEvidenceRetriever retriever, int to
 
     public static bool HasUnknownZero(EvaluateDocumentResponse response, EvidenceContext context, PreparedCase submission)
     {
-        var incomplete = context.Trace.EffectiveMode != EvidenceRetrievalModes.FullDocument ||
-            submission.Status != ExtractionStatus.Complete;
+        bool incomplete = context.Trace.EffectiveMode != EvidenceRetrievalModes.FullDocument ||
+                          submission.Status != ExtractionStatus.Complete;
         if (!incomplete)
         {
             return false;

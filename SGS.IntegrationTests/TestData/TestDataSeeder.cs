@@ -27,17 +27,20 @@ public static class TestDataSeeder
     public static GradingCriteria Criteria { get; private set; }
 
     // Track if the seeder has been initialized
-    private static bool _isInitialized;
-    private static readonly object _lockObj = new();
+    private static bool IsInitialized;
+    private static readonly object LockObj = new();
 
     /// <summary>
     /// Seeds the database with test data and initializes static entity references
     /// </summary>
     public static void Seed(AppDbContext context)
     {
-        lock (_lockObj)
+        lock (LockObj)
         {
-            if (_isInitialized) return;
+            if (IsInitialized)
+            {
+                return;
+            }
 
             // Only seed if no users exist
             bool needSeeding = !context.Users.Any();
@@ -50,7 +53,7 @@ public static class TestDataSeeder
             // Load entity references regardless if we just seeded
             LoadEntityReferences(context);
 
-            _isInitialized = true;
+            IsInitialized = true;
         }
     }
 
