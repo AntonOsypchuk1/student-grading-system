@@ -19,7 +19,8 @@ public sealed class CreditRiskEstimator
         var criteria = score.Criteria.Select(c => AssessCriterion(c, byId, score.MaxScore)).ToArray();
         return new CreditRiskAssessment(Math.Clamp(risk, 0, 1), Array.AsReadOnly(items))
         {
-            Criteria = Array.AsReadOnly(criteria)
+            Criteria = Array.AsReadOnly(criteria),
+            EvidenceRiskIndicator = Math.Clamp(criteria.Sum(c => c.EvidenceRiskContribution), 0, 1)
         };
     }
 
@@ -30,13 +31,30 @@ public sealed class CreditRiskEstimator
         // Local normalization uses rubric points; criterion weight cancels out.
         // Keep it distinct from contribution to the document-wide indicator.
         var local = criterion.Items.Sum(i => (i.Item.Points / criterion.MaxScore) * byId[i.Item.Id].Uncertainty);
+        // A distinct fragment is not necessarily a distinct achievement. Flag accepted group
+        // items without a distinguishing proof or full-context verification agreement.
+        bool HasGap(AtomicItemScore i) => i.State == AtomicEvidenceState.Supported &&
+            i.Item.DistinctEvidenceGroup is not null && i.Judgment.DistinctProof is null &&
+            !byId[i.Item.Id].Factors.Contains("verification_agreement");
+        double Shadow(AtomicItemScore i)
+        {
+            var u = byId[i.Item.Id].Uncertainty;
+            // Fixed experimental penalty, not fitted or calibrated. Never reduce uncertainty.
+            return HasGap(i) ? u + (1 - u) * 0.25 : u;
+        }
         return new CriterionRiskAssessment(criterion.CriterionId, Math.Clamp(local, 0, 1),
             items.Sum(i => (i.EffectiveCredit / documentMaxScore) * i.Uncertainty),
             items.Sum(i => i.EffectiveCredit),
             items.Where(i => i.State == AtomicEvidenceState.InsufficientEvidence).Sum(i => i.EffectiveCredit),
             items.Max(i => i.Uncertainty),
             items.Any(i => i.Critical && i.Uncertainty == 1),
-            Array.AsReadOnly(items.SelectMany(i => i.Factors).Distinct(StringComparer.Ordinal).ToArray()));
+            Array.AsReadOnly(items.SelectMany(i => i.Factors).Distinct(StringComparer.Ordinal).ToArray()))
+        {
+            DistinctProofGapFraction = Math.Clamp(criterion.Items.Where(HasGap)
+                .Sum(i => i.Item.Points / criterion.MaxScore), 0, 1),
+            EvidenceRiskIndicator = Math.Clamp(criterion.Items.Sum(i => (i.Item.Points / criterion.MaxScore) * Shadow(i)), 0, 1),
+            EvidenceRiskContribution = criterion.Items.Sum(i => (i.EffectiveCredit / documentMaxScore) * Shadow(i))
+        };
     }
 
     private static AtomicItemRisk AssessItem(AtomicItemScore item, bool partialExtraction, bool agreed)

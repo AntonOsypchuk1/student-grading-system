@@ -237,6 +237,7 @@ message AtomicPassResult {
   repeated AtomicCriterionResult criteria = 8;
   string failure = 9;
   double latency_ms = 10; // E2 includes the reused E1 phase, not an additional full RPC.
+  optional double evidence_risk_indicator = 11; // Shadow diagnostic; not used for scoring or review.
 }
 message AtomicCriterionResult {
   string id = 1;
@@ -254,6 +255,9 @@ message AtomicCriterionRisk {
   double maximum_item_uncertainty = 5;
   bool has_critical_conflict = 6;
   repeated string factors = 7;
+  optional double distinct_proof_gap_fraction = 8;
+  optional double evidence_risk_indicator = 9;
+  optional double evidence_risk_contribution = 10;
 }
 message AtomicItemResult {
   AtomicItemJudgment judgment = 1;

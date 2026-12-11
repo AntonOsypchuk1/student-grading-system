@@ -24,11 +24,18 @@ public sealed record CriterionRiskAssessment(
     double UnresolvedCredit,
     double MaximumItemUncertainty,
     bool HasCriticalConflict,
-    IReadOnlyList<string> Factors);
+    IReadOnlyList<string> Factors)
+{
+    public double DistinctProofGapFraction { get; init; }
+    public double EvidenceRiskIndicator { get; init; }
+    public double EvidenceRiskContribution { get; init; }
+}
 
 // A scheduling/review indicator, not a calibrated probability of grading error.
 public sealed record CreditRiskAssessment(double Indicator, IReadOnlyList<AtomicItemRisk> Items)
 {
     public IReadOnlyList<CriterionRiskAssessment> Criteria { get; init; } = [];
+    // Shadow diagnostic only; the existing Indicator and scheduling remain authoritative.
+    public double EvidenceRiskIndicator { get; init; }
     public bool RequiresReview => true;
 }

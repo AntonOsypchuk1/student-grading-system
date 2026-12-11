@@ -71,6 +71,7 @@ internal static class AtomicDocumentMapper
             RiskIndicator = risk?.Indicator ?? 1, LatencyMs = elapsed, Failure = failure ?? ""
         };
         if (score is null || risk is null) return result;
+        result.EvidenceRiskIndicator = risk.EvidenceRiskIndicator;
         result.CandidateScore = score.CandidateScore;
         result.UnresolvedCredit = score.UnresolvedCredit;
         result.ConditionalUpperScore = score.ConditionalUpperScore;
@@ -100,6 +101,9 @@ internal static class AtomicDocumentMapper
         UnresolvedCredit = risk.UnresolvedCredit,
         MaximumItemUncertainty = risk.MaximumItemUncertainty,
         HasCriticalConflict = risk.HasCriticalConflict,
+        DistinctProofGapFraction = risk.DistinctProofGapFraction,
+        EvidenceRiskIndicator = risk.EvidenceRiskIndicator,
+        EvidenceRiskContribution = risk.EvidenceRiskContribution,
         Factors = { risk.Factors }
     };
 
