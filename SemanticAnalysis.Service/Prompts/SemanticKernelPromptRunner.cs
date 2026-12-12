@@ -11,7 +11,7 @@ using SemanticAnalysis.Service.Prompts.Transport;
 
 namespace SemanticAnalysis.Service.Prompts;
 
-public sealed class SemanticKernelPromptRunner(
+public sealed partial class SemanticKernelPromptRunner(
     ISemanticKernelFactory kernels,
     IHostEnvironment environment,
     ILogger<SemanticKernelPromptRunner> logger,
@@ -70,15 +70,14 @@ public sealed class SemanticKernelPromptRunner(
                 var usage = metadata?.GetValueOrDefault("Usage") as ChatTokenUsage;
                 finishReason = metadata?.GetValueOrDefault("FinishReason")?.ToString();
                 responseId = metadata?.GetValueOrDefault("Id")?.ToString();
-                logger.LogInformation(
-                    "Model response: {Prompt} attempt={Attempt} id={ResponseId} finish={FinishReason} input={InputTokens} output={OutputTokens} reasoning={ReasoningTokens} chars={Characters} ms={ElapsedMs}",
-                    prompt, attempt + 1, responseId, finishReason, usage?.InputTokenCount, usage?.OutputTokenCount,
-                    usage?.OutputTokenDetails?.ReasoningTokenCount, rawResponse?.Length ?? 0, watch.ElapsedMilliseconds);
+                LogModelResponse(logger, prompt, attempt + 1, responseId, finishReason,
+                    usage?.InputTokenCount, usage?.OutputTokenCount, usage?.OutputTokenDetails?.ReasoningTokenCount,
+                    rawResponse?.Length ?? 0, watch.ElapsedMilliseconds);
 
                 // Optional local debugging; output can include student evidence.
                 if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
                 {
-                    logger.LogDebug("Model output: {ResponseId} {Content}", responseId, rawResponse);
+                    LogModelOutput(logger, responseId, rawResponse);
                 }
 
                 if (definition.IsAtomic &&
@@ -96,22 +95,8 @@ public sealed class SemanticKernelPromptRunner(
             }
             catch (JsonException ex)
             {
-                logger.LogWarning(
-                    "Invalid JSON for {Prompt}. " +
-                    "Attempt: {Attempt}. " +
-                    "Response ID: {ResponseId}. Finish reason: {FinishReason}. " +
-                    "Response length: {Length}. " +
-                    "JSON path: {Path}. " +
-                    "Line: {Line}. " +
-                    "Byte position: {Position}.",
-                    prompt,
-                    attempt + 1,
-                    responseId,
-                    finishReason,
-                    rawResponse?.Length ?? 0,
-                    ex.Path,
-                    ex.LineNumber,
-                    ex.BytePositionInLine);
+                LogInvalidJson(logger, prompt, attempt + 1, responseId, finishReason,
+                    rawResponse?.Length ?? 0, ex.Path, ex.LineNumber, ex.BytePositionInLine);
 
                 // Repeating the same request does not resolve an exhausted output budget.
                 if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
