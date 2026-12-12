@@ -1,7 +1,9 @@
 using System.Text.Json;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Processing;
-using SGS.Experiments;
+using SGS.Experiments.Models;
+using SGS.Experiments.Retrieval;
+using SGS.Experiments.Serialization;
 
 namespace SGS.ServicesTests.Documents;
 

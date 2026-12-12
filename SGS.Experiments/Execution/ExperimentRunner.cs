@@ -7,60 +7,11 @@ using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
 using SGS.Experiments.Mappings;
 using SGS.Grading;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Models;
+using SGS.Experiments.Retrieval;
 
-namespace SGS.Experiments;
-
-public enum AttemptStatus { Scored, ExtractionUnavailable, InputTooLong, NoScore, InvalidResponse, RpcFailure }
-
-public sealed record EvaluationAttempt(
-    string CaseId,
-    WorkType WorkType,
-    ReferenceKind ReferenceKind,
-    int Repetition,
-    AttemptStatus Status,
-    ExtractionStatus ExtractionStatus,
-    double MaxScore,
-    double? ReferenceScore,
-    double? Score,
-    bool RequiresReview,
-    double? RiskIndicator,
-    double? LatencyMs,
-    string? MethodVersion,
-    string? Failure,
-    JsonElement? Response,
-    IReadOnlyList<CriterionComparison>? CriterionComparisons = null)
-{
-    public RetrievalTrace? Retrieval { get; init; }
-    public string? InputMode { get; init; }
-    public int? PageCount { get; init; }
-
-    // A zero predicted from incomplete evidence is not a confirmed absence of credit.
-    public IReadOnlyList<string> UncertainZeroCriterionIds { get; init; } = [];
-}
-
-public sealed record CriterionComparison(string CriterionId, double MaxScore, double ReferenceScore, double? Score);
-
-public static class CriterionComparisonBuilder
-{
-    public static IReadOnlyList<CriterionComparison>? Build(BenchmarkCase c, IEnumerable<(string Id, double Score)> results)
-    {
-        if (c.Reference.Criteria is null)
-        {
-            return null;
-        }
-
-        var scores = results.ToLookup(r => r.Id, StringComparer.Ordinal);
-        var rubric = c.Criteria.ToDictionary(x => x.Id, StringComparer.Ordinal);
-        return c.Reference.Criteria.Select(label =>
-        {
-            var criterion = rubric[label.CriterionId];
-            var matches = scores[label.CriterionId].ToArray();
-            double? score = matches.Length == 1 && double.IsFinite(matches[0].Score) && matches[0].Score is >= 0 and <= 1
-                ? matches[0].Score * criterion.MaxScore : null;
-            return new CriterionComparison(label.CriterionId, criterion.MaxScore, label.Score, score);
-        }).ToArray();
-    }
-}
+namespace SGS.Experiments.Execution;
 
 public sealed class ExperimentRunner(
     Func<EvaluateDocumentRequest, CancellationToken, Task<EvaluateDocumentResponse>> evaluate,

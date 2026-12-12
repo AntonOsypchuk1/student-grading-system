@@ -2,8 +2,9 @@ using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Processing;
 using SGS.Grading;
+using SGS.Experiments.Models;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Retrieval;
 
 internal static class RetrievalGradingPolicy
 {

@@ -1,6 +1,6 @@
 using Google.Protobuf;
 using SemanticAnalysis.Service.Protos;
-using SGS.Experiments;
+using SGS.Experiments.Models;
 using SGS.Experiments.Mappings;
 
 namespace SGS.ServicesTests.Mappings;

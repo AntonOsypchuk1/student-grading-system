@@ -1,7 +1,7 @@
 using SGS.DocumentProcessing.Options;
 using SGS.DocumentProcessing.Services.Processing;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Configuration;
 
 public sealed class ExperimentSettings
 {

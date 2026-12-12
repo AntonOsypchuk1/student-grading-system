@@ -3,11 +3,17 @@ using System.Text;
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
-using Grpc.Net.Client;
 using SemanticAnalysis.Service.Protos;
+using SGS.Experiments.Configuration;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Execution;
+using SGS.Experiments.Mappings;
+using SGS.Experiments.Models;
+using SGS.Experiments.Reporting;
+using SGS.Experiments.Serialization;
 using SGS.Grading;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Comparisons;
 
 // The runner orchestrates RPCs and reports results; all atomic scoring remains in the service.
 public static class AtomicGradingComparison
@@ -32,17 +38,13 @@ public static class AtomicGradingComparison
             throw new ArgumentException($"The controlled pilot requires {PageInputContract.Model} and one repetition.");
         }
 
-        if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
-            !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        if (!ExperimentGrpcClient.TryValidateEndpoint(settings.ServiceUrl, out var uri))
         {
             throw new ArgumentException("Use HTTPS or HTTP on loopback for the semantic service.");
         }
 
-        if (Directory.Exists(settings.OutputDirectory) && Directory.EnumerateFileSystemEntries(settings.OutputDirectory).Any())
-        {
-            throw new IOException("Atomic comparison output directory must be empty.");
-        }
+        ExperimentArtifactWriter.EnsureEmptyOutputDirectory(settings.OutputDirectory,
+            "Atomic comparison output directory must be empty.");
 
         byte[] preparedBytes = await File.ReadAllBytesAsync(settings.PreparedPath, token);
         var prepared = JsonSerializer.Deserialize<PreparedDataset>(preparedBytes, BenchmarkJson.Options)
@@ -94,7 +96,7 @@ public static class AtomicGradingComparison
         Console.WriteLine($"Preflight passed: {inputs.Count} frozen documents, at most {planned} model HTTP requests.");
         string output = settings.OutputDirectory;
         Directory.CreateDirectory(output);
-        await WriteAsync(Path.Combine(output, "run.json"), new
+        await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "run.json"), new
         {
             datasetId = manifest.Id, datasetVersion = manifest.Version, settings.Revision,
             manifestSha256 = prepared.ManifestSha256, preparedSha256 = DatasetPreparer.Sha256(preparedBytes),
@@ -109,13 +111,10 @@ public static class AtomicGradingComparison
             cases = inputs.Select(i => new { caseId = i.Case.Id, i.Submission.SourceSha256, i.Submission.Status,
                 rubricVersion = i.Rubric.Version, i.Text.PageCount, contextSha256 = ContextHash(i.Text.Text),
                 characters = i.Text.Text.Length, items = i.Rubric.Criteria.Sum(c => c.Items.Count) })
-        }, token);
+        }, token, createDirectory: false);
 
-        using var channel = GrpcChannel.ForAddress(uri);
-        var client = new SemanticAnalysisService.SemanticAnalysisServiceClient(channel);
-        Metadata Headers() => new() { { "x-api-key", settings.ApiKey! } };
-        var baselineRunner = new ExperimentRunner(async (request, ct) => await client.EvaluateDocumentAsync(request,
-            headers: Headers(), deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: ct));
+        using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
+        var baselineRunner = new ExperimentRunner(client.EvaluateDocumentAsync);
         var pairs = new List<Pair>();
         int rpcCount = 0;
         async Task DelayAsync()
@@ -125,7 +124,7 @@ public static class AtomicGradingComparison
                 await Task.Delay(settings.DelayBetweenRequestsMs, token);
             }
         }
-        await using (var writer = new StreamWriter(new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write)))
+        await using (var writer = ExperimentArtifactWriter.CreateJsonLines(Path.Combine(output, "results.jsonl")))
         {
             for (int index = 0; index < inputs.Count; index++)
             {
@@ -165,12 +164,11 @@ public static class AtomicGradingComparison
                                       : response.VerificationInvocations == 1 && SameRoute(baseCall, verifierCall));
                 var pair = new Pair(baseline, initial, verified, response is null ? null : ToJson(response), atomic.LatencyMs, comparable);
                 pairs.Add(pair);
-                await writer.WriteLineAsync(JsonSerializer.Serialize(pair, BenchmarkJson.Lines).AsMemory(), token);
-                await writer.FlushAsync(token);
+                await ExperimentArtifactWriter.WriteJsonLineAsync(writer, pair, token);
                 Console.WriteLine($"{input.Case.Id}: E0={baseline.Score}, E1={initial.Score}, E2={verified.Score}; comparable={comparable}");
             }
         }
-        await WriteAsync(Path.Combine(output, "summary.json"), Summarize(pairs), token);
+        await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "summary.json"), Summarize(pairs), token, createDirectory: false);
         await WriteReviewAsync(Path.Combine(output, "atomic-review.csv"), pairs, token);
         return pairs.All(p => p.Baseline.Status == AttemptStatus.Scored && p.Initial.Status == AttemptStatus.Scored &&
             p.Verified.Status == AttemptStatus.Scored && p.Comparable) ? 0 : 2;
@@ -192,7 +190,7 @@ public static class AtomicGradingComparison
                     PartialExtraction = i.Submission.Status == SGS.DocumentProcessing.Models.ExtractionStatus.Partial,
                     Verify = true, CompactVerificationContext = settings.CompactVerificationContext, ExpectedModel = PageInputContract.Model, ExpectedProvider = PageInputContract.Provider,
                     ExpectedMaxTokens = PageInputContract.MaxTokens
-                }, headers: Headers(), deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: token);
+                }, token);
                 return (response, watch.Elapsed.TotalMilliseconds, null);
             }
             catch (RpcException ex) when (!token.IsCancellationRequested)
@@ -309,7 +307,7 @@ public static class AtomicGradingComparison
 
     private static async Task WriteReviewAsync(string path, IReadOnlyList<Pair> pairs, CancellationToken token)
     {
-        await using var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write), new UTF8Encoding(true));
+        await using var writer = ExperimentArtifactWriter.CreateCsv(path);
         await writer.WriteLineAsync("caseId,criterionId,itemId,phase,state,effectiveState,effectiveCredit,evidenceIds,explanation,uncertainty,issue,humanState,humanNote".AsMemory(), token);
         foreach (var pair in pairs)
         {
@@ -327,22 +325,8 @@ public static class AtomicGradingComparison
                     item.EffectiveState, item.EffectiveCredit.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
                     string.Join(";", item.Judgment.EvidenceIds), item.Judgment.Explanation,
                     item.Uncertainty.ToString("G", System.Globalization.CultureInfo.InvariantCulture), item.Issue, "", ""];
-                await writer.WriteLineAsync(string.Join(",", cells.Select(Csv)).AsMemory(), token);
+                await ExperimentArtifactWriter.WriteCsvRowAsync(writer, cells, token);
             }
         }
-    }
-    private static string Csv(string value)
-    {
-        if (value.Length > 0 && "=+-@\t\r\n".Contains(value.TrimStart(' ').FirstOrDefault()))
-        {
-            value = "'" + value;
-        }
-
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
-    }
-    private static async Task WriteAsync<T>(string path, T value, CancellationToken token)
-    {
-        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-        await JsonSerializer.SerializeAsync(stream, value, BenchmarkJson.Options, token);
     }
 }
