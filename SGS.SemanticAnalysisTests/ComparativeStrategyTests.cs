@@ -123,10 +123,14 @@ public sealed class ComparativeStrategyTests
         Assert.InRange(result.Score, 0, 1);
     }
 
-    private static OpenAnswerEvaluationPipeline Pipeline(string method, IStructuredPromptRunner runner) =>
-        new([new LlmRubricEvidenceProvider(runner), new LexicalConceptEvidenceProvider(), new CriterionWiseLlmEvidenceProvider(runner)],
+    private static OpenAnswerEvaluationPipeline Pipeline(string method, IStructuredPromptRunner runner)
+    {
+        var rubricProvider = new LlmRubricEvidenceProvider(runner);
+        return new([rubricProvider, new LexicalConceptEvidenceProvider(),
+                new CriterionWiseLlmEvidenceProvider(rubricProvider)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
             new EvaluationRequestValidator(TestEvaluationSettings.Default), method);
+    }
 
     private sealed class CountingPromptRunner(double score) : IStructuredPromptRunner
     {

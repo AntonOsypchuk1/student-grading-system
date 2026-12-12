@@ -17,7 +17,8 @@ public static class EvaluationModule
     {
         services.AddPromptInfrastructure();
         services.AddScoped<PageModelCall>();
-        services.AddScoped<IGradingEvidenceProvider, LlmRubricEvidenceProvider>();
+        services.AddScoped<LlmRubricEvidenceProvider>();
+        services.AddScoped<IGradingEvidenceProvider>(sp => sp.GetRequiredService<LlmRubricEvidenceProvider>());
         services.AddScoped<IGradingEvidenceProvider, LexicalConceptEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, CriterionWiseLlmEvidenceProvider>();
         services.AddScoped<IGradingEvidenceProvider, GroundedRubricEvidenceProvider>();

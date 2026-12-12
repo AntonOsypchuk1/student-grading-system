@@ -17,6 +17,7 @@ namespace SemanticAnalysis.Service.Services;
 public sealed class SemanticAnalysisService(
     EvaluationDispatcher dispatcher,
     IStructuredPromptRunner prompts,
+    LlmRubricEvidenceProvider rubricProvider,
     ILogger<SemanticAnalysisService> logger,
     PageModelCall pageModelCall,
     AdaptiveEvaluationPipeline atomicPipeline,
@@ -51,7 +52,7 @@ public sealed class SemanticAnalysisService(
             await criteriaValidator.ValidateRequestAsync(request, context.CancellationToken);
 
             var input = request.ToEvaluationRequest();
-            var evidence = await new LlmRubricEvidenceProvider(prompts).CollectAsync(input, context.CancellationToken);
+            var evidence = await rubricProvider.CollectAsync(input, context.CancellationToken);
             return evidence.ToResponse(request);
         }, context);
 
