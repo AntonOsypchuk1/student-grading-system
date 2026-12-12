@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Entities;
 using SGS.DbContext.Repositories.UnitOfWork;
@@ -10,9 +10,8 @@ namespace SGS.Application.Services.Grading;
 
 public class GradingService(
     IUnitOfWork unitOfWork,
-    ILogger<GradingService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IGradingService
+    ILogger<GradingService> logger)
+    : BaseService(unitOfWork, logger), IGradingService
 {
     public async Task<Result<AnalysisResultDto?>> EditGradeAsync(EditGradeCommand command,
         CancellationToken cancellationToken = default)
@@ -46,7 +45,7 @@ public class GradingService(
                     throw new Exception("Analysis result not found.");
                 }
 
-                return Result<AnalysisResultDto?>.Success(Mapper.Map<AnalysisResultDto>(analysisResult));
+                return Result<AnalysisResultDto?>.Success(analysisResult.ToDto());
             }
             catch (Exception ex)
             {
@@ -90,18 +89,7 @@ public class GradingService(
                     grade = grades.FirstOrDefault();
                 }
 
-                var gradingResult = new GradingResultDto
-                {
-                    Id = grade?.Id ?? Guid.NewGuid(),
-                    AssignmentId = assignmentId,
-                    StudentId = student.Id,
-                    DocumentId = document?.Id ?? Guid.Empty,
-                    StudentName = student.User.FullName,
-                    GeneratedGrade = grade?.GeneratedGrade,
-                    EditedGrade = grade?.EditedGrade,
-                    IsFinalized = grade?.IsFinalized,
-                    SubmissionDate = document?.UploadedAt
-                };
+                var gradingResult = student.ToGradingResult(assignmentId, document, grade, grade?.Id ?? Guid.NewGuid());
 
                 gradingResults.Add(gradingResult);
             }
@@ -142,14 +130,7 @@ public class GradingService(
             var assignments =
                 await UnitOfWork.Assignments.GetByGroupIdAndCourseIdAsync(groupId, courseId, cancellationToken);
 
-            var courseGradingDto = new CourseGradingDto
-            {
-                CourseId = courseId,
-                CourseName = course.Title,
-                GroupId = groupId,
-                GroupName = group.Name,
-                AssignmentResults = new List<AssignmentResultsDto>()
-            };
+            var courseGradingDto = course.ToGradingDto(group, courseId, groupId);
 
             foreach (var assignment in assignments)
             {
@@ -162,11 +143,7 @@ public class GradingService(
                     continue;
                 }
 
-                var assignmentResultsDto = new AssignmentResultsDto
-                {
-                    Id = assignment.Id,
-                    Results = gradingResultsResult.Data.ToList()
-                };
+                var assignmentResultsDto = assignment.ToGradingDto(gradingResultsResult.Data);
 
                 courseGradingDto.AssignmentResults.Add(assignmentResultsDto);
             }
@@ -214,7 +191,7 @@ public class GradingService(
                     throw new Exception("Associated analysis result not found.");
                 }
 
-                return Result<AnalysisResultDto?>.Success(Mapper.Map<AnalysisResultDto>(analysisResults.First()));
+                return Result<AnalysisResultDto?>.Success(analysisResults.First().ToDto());
             }
             catch (Exception ex)
             {

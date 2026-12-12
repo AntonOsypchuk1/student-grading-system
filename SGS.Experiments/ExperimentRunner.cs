@@ -5,6 +5,7 @@ using Google.Protobuf;
 using Grpc.Core;
 using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
+using SGS.Experiments.Mappings;
 using SGS.Grading;
 
 namespace SGS.Experiments;
@@ -154,22 +155,9 @@ public sealed class ExperimentRunner(
             return Failed(AttemptStatus.InputTooLong, "Document context RPC limit exceeded; input was not truncated.");
         }
 
-        var request = new EvaluateDocumentRequest
-        {
-            DocumentText = documentText, Question = c.Question, MaxScore = c.MaxScore, Pipeline = pipeline,
-            PartialExtraction = !nativePdf && submission.Status == ExtractionStatus.Partial,
-            PageCount = pageInput?.PageCount ?? 0,
-            PdfContent = pageInput?.Pdf ?? ByteString.Empty,
-            Criteria = { c.Criteria.Select(criterion => new EvaluationCriterion
-            {
-                Id = criterion.Id, Description = criterion.Description, MaxScore = criterion.MaxScore, Weight = criterion.Weight,
-                Concepts = { criterion.Concepts.Select(concept => new ExpectedConcept
-                {
-                    Id = concept.Id, Required = concept.Required, Alternatives = { concept.Alternatives }
-                }) }
-            }) }
-        };
-        
+        var request = c.ToGrpcRequest(documentText, pipeline,
+            !nativePdf && submission.Status == ExtractionStatus.Partial, pageInput);
+
         // Reference grades and provenance never enter the service request.
         var watch = Stopwatch.StartNew();
         EvaluateDocumentResponse response;

@@ -1,17 +1,14 @@
 using Grpc.Core;
 using SemanticAnalysis.Service.Evaluation;
-using SemanticAnalysis.Service.Evaluation.Abstractions;
-using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Evaluation.Providers;
+using SemanticAnalysis.Service.Mappings;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Protos;
 using SemanticAnalysis.Service.Settings;
 using Microsoft.Extensions.Options;
-using InternalRequest = SemanticAnalysis.Service.Evaluation.Models.EvaluationRequest;
-using InternalConcept = SemanticAnalysis.Service.Evaluation.Models.ExpectedConcept;
 
 namespace SemanticAnalysis.Service.Services;
 
@@ -38,76 +35,9 @@ public sealed class SemanticAnalysisService(
     public override Task<EvaluateDocumentResponse> EvaluateDocument(EvaluateDocumentRequest request, ServerCallContext context)
         => HandleAsync(async () =>
         {
-            var criteria = request.Criteria.Select(c =>
-                {
-                    var concepts = c.Concepts
-                        .Select(x => new InternalConcept(x.Id, x.Alternatives.ToList(), x.Required))
-                        .ToList();
-                    
-                    return new RubricCriterion(c.Id, c.Description, c.MaxScore, c.Weight, concepts);
-                })
-                .ToList();
-            
-            var input = new InternalRequest(
-                request.DocumentText,
-                request.Question,
-                criteria,
-                request.HasMaxScore ? request.MaxScore : 100,
-                string.IsNullOrEmpty(request.Pipeline) ? "open-answer-v1" : request.Pipeline,
-                request.PartialExtraction)
-            {
-                PdfContent = request.PdfContent.IsEmpty ? null : request.PdfContent.ToByteArray(),
-                PageCount = request.PageCount
-            };
-            
+            var input = request.ToEvaluationRequest();
             var result = await dispatcher.EvaluateAsync(input, context.CancellationToken);
-            
-            var response = new EvaluateDocumentResponse
-            {
-                MaxScore = result.MaxScore,
-                RiskIndicator = result.Risk.Indicator,
-                RequiresTeacherReview = result.Risk.RequiresTeacherReview,
-                RiskFactors = { result.Risk.Factors },
-                MethodVersion = result.MethodVersion
-            };
-            
-            if (pageModelCall.Value is not null)
-            {
-                response.ModelCall = pageModelCall.Value;
-            }
-
-            if (result.Score.HasValue)
-            {
-                response.Score = result.Score.Value;
-            }
-            
-            response.Criteria.AddRange(result.Criteria.Select(c =>
-            {
-                var evidence = c.Evidence.Select(e => new GradingEvidence
-                {
-                    Source = e.Source,
-                    NormalizedScore = e.NormalizedScore,
-                    Quotes = { e.Quotes },
-                    MissingRequiredConcepts = { e.MissingRequiredConcepts },
-                    Explanation = e.Explanation,
-                    HadRetry = e.HadRetry,
-                    EvidenceIds = { e.EvidenceIds },
-                    PageObservations = { e.PageObservations.Select(p => new Protos.PageObservation
-                    { Page = p.Page, Observation = p.Observation }) },
-                    CitationIssues = { e.CitationIssues }
-                });
-                
-                return new HybridCriterionResult
-                {
-                    Id = c.Id,
-                    NormalizedScore = c.NormalizedScore,
-                    EffectiveLlmWeight = c.LlmWeight,
-                    Disagreement = c.Disagreement,
-                    Evidence = { evidence }
-                };
-            }));
-            
-            return response;
+            return result.ToResponse(pageModelCall.Value);
         }, context);
 
     // Compatibility adapters: the current SGS backend still consumes these RPCs.
@@ -121,21 +51,9 @@ public sealed class SemanticAnalysisService(
                 throw new ArgumentException("Document and unique rubric criteria are required.");
             }
 
-            // Existing contract reports scores on 0–100, independent of criterion max_grade.
-            var input = new InternalRequest(request.DocumentText, "Evaluate the submission against the supplied rubric.",
-                request.Criteria.Select(c => new RubricCriterion(c.Id, c.Description, 100, c.Weight, [])).ToList());
+            var input = request.ToEvaluationRequest();
             var evidence = await new LlmRubricEvidenceProvider(prompts).CollectAsync(input, context.CancellationToken);
-            var response = new EvaluateCriteriaResponse();
-            response.CriteriaResults.AddRange(evidence.Items.Select(e =>
-            {
-                var criterion = request.Criteria.Single(c => c.Id == e.CriterionId);
-                return new CriterionResultResponse
-                {
-                    Id = e.CriterionId, Title = criterion.Title, Score = e.NormalizedScore * 100,
-                    Weight = criterion.Weight, Justification = e.Explanation
-                };
-            }));
-            return response;
+            return evidence.ToResponse(request);
         }, context);
 
     public override Task<GenerateSummaryResponse> GenerateSummary(GenerateSummaryRequest request, ServerCallContext context)
@@ -165,11 +83,7 @@ public sealed class SemanticAnalysisService(
                 throw new InvalidDataException("Invalid summary output.");
             }
 
-            return new GenerateSummaryResponse
-            {
-                Summary = output.Value.Summary,
-                Strengths = { output.Value.Strengths }, Improvements = { output.Value.Improvements }
-            };
+            return output.Value.ToResponse();
         }, context);
 
     private async Task<T> HandleAsync<T>(Func<Task<T>> action, ServerCallContext context)

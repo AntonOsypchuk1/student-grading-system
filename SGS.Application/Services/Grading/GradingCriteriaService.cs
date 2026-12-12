@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Entities;
 using SGS.DbContext.Repositories.UnitOfWork;
@@ -10,9 +10,8 @@ namespace SGS.Application.Services.Grading;
 
 public class GradingCriteriaService(
     IUnitOfWork unitOfWork,
-    ILogger<GradingCriteriaService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IGradingCriteriaService
+    ILogger<GradingCriteriaService> logger)
+    : BaseService(unitOfWork, logger), IGradingCriteriaService
 {
     public async Task<Result<GradingCriteriaDto>> CreateCriteriaAsync
         (CreateGradingCriteriaCommand command, CancellationToken cancellationToken = default)
@@ -30,12 +29,12 @@ public class GradingCriteriaService(
                     throw new Exception($"Assignment with ID {command.AssignmentId} not found.");
                 }
 
-                var criteria = Mapper.Map<GradingCriteria>(command);
+                var criteria = command.ToEntity();
 
                 await UnitOfWork.GradingCriteria.AddCriteriaAsync(criteria, cancellationToken);
                 Logger.LogInformation("Successfully created grading criteria with ID: {CriteriaId}", criteria.Id);
 
-                return Result<GradingCriteriaDto>.Success(Mapper.Map<GradingCriteriaDto>(criteria));
+                return Result<GradingCriteriaDto>.Success(criteria.ToDto());
             }
             catch (Exception ex)
             {
@@ -56,12 +55,12 @@ public class GradingCriteriaService(
 
             try
             {
-                var criteria = Mapper.Map<List<GradingCriteria>>(command);
+                var criteria = command.Criteria.Select(GradingCriteriaMapper.ToEntity).ToList();
 
                 await UnitOfWork.GradingCriteria.AddCriteriaBatchAsync(criteria, cancellationToken);
                 Logger.LogInformation("Successfully created grading criterias for assignment with ID: {AssignmentID}", assignmentId);
 
-                return Result<IEnumerable<GradingCriteriaDto>>.Success(Mapper.Map<IEnumerable<GradingCriteriaDto>>(criteria));
+                return Result<IEnumerable<GradingCriteriaDto>>.Success(criteria.Select(GradingCriteriaMapper.ToDto).ToList());
             }
             catch (Exception ex)
             {
@@ -87,7 +86,7 @@ public class GradingCriteriaService(
             }
 
             Logger.LogInformation("Successfully retrieved grading criteria with ID: {CriteriaId}", id);
-            return Result<GradingCriteriaDto?>.Success(Mapper.Map<GradingCriteriaDto>(criteria));
+            return Result<GradingCriteriaDto?>.Success(criteria.ToDto());
         }
         catch (Exception ex)
         {
@@ -107,7 +106,7 @@ public class GradingCriteriaService(
             Logger.LogInformation("Successfully retrieved {Count} grading criteria",
                 criteriaList.Count());
 
-            return Result<IEnumerable<GradingCriteriaDto>>.Success(Mapper.Map<IEnumerable<GradingCriteriaDto>>(criteriaList));
+            return Result<IEnumerable<GradingCriteriaDto>>.Success(criteriaList.Select(GradingCriteriaMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
@@ -127,7 +126,7 @@ public class GradingCriteriaService(
             Logger.LogInformation("Successfully retrieved {Count} criteria for assignment: {AssignmentId}",
                 criteria.Count(), assignmentId);
 
-            return Result<IEnumerable<GradingCriteriaDto>>.Success(Mapper.Map<IEnumerable<GradingCriteriaDto>>(criteria));
+            return Result<IEnumerable<GradingCriteriaDto>>.Success(criteria.Select(GradingCriteriaMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {

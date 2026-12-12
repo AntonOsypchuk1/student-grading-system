@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Application.Services.Auth.Helpers;
 using SGS.Domain.Enums;
@@ -11,11 +11,10 @@ namespace SGS.Application.Services.Auth;
 
 public class AuthService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
     ILogger<AuthService> logger,
     ITokenService tokenService,
     IRefreshTokenService refreshTokenService)
-    : BaseService(unitOfWork, logger, mapper), IAuthService
+    : BaseService(unitOfWork, logger), IAuthService
 {
     public async Task<Result<AuthResponseDto>> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
@@ -32,7 +31,7 @@ public class AuthService(
             return Result<AuthResponseDto>.Failure("Failed to create refresh token.");
         }
 
-        var userDto = Mapper.Map<UserDto>(user);
+        var userDto = user.ToDto();
 
         return Result<AuthResponseDto>.Success(new AuthResponseDto
         {
@@ -57,18 +56,13 @@ public class AuthService(
                 throw new Exception("Invalid role provided.");
             }
 
-            var user = new Domain.Entities.User
-            {
-                Id = Guid.NewGuid(),
-                Login = command.Login,
-                FullName = command.FullName,
-                Email = command.Email,
-                PasswordHash = PasswordHelper.HashPassword(command.Password),
-                Role = role
-            };
+            var user = command.ToEntity();
+            user.Id = Guid.NewGuid();
+            user.PasswordHash = PasswordHelper.HashPassword(command.Password);
+            user.Role = role;
 
             await UnitOfWork.Users.AddUserAsync(user, cancellationToken);
-            return Result<UserDto>.Success(Mapper.Map<UserDto>(user));
+            return Result<UserDto>.Success(user.ToDto());
         }, cancellationToken);
     }
 }

@@ -2,7 +2,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SGS.Application.Common.Options;
 using SGS.Application.Interfaces;
-using SGS.Application.Mappings;
 using SGS.Application.Services.Analysis;
 using SGS.Application.Services.Assignment;
 using SGS.Application.Services.Auth;
@@ -21,7 +20,6 @@ public static class ApplicationModule
     {
         services.AddLogging();
         services.AddServices();
-        services.AddAutoMapper();
         services.AddDocumentStorageServices(configuration);
         services.AddDocumentProcessing(configuration);
         services.AddScoped<IDocumentService, DocumentService>();
@@ -78,8 +76,4 @@ public static class ApplicationModule
         }
     }
 
-    private static void AddAutoMapper(this IServiceCollection services)
-    {
-        services.AddAutoMapper(typeof(MappingProfile));
-    }
 }

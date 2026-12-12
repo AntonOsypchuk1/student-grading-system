@@ -1,13 +1,13 @@
 ﻿using Microsoft.Extensions.Logging;
-using SemanticAnalysis.Service.Protos;
-using CriterionResultResponse = SGS.Domain.Structures.PromptResponses.CriterionResultResponse;
-using EvaluateCriteriaResponse = SGS.Domain.Structures.PromptResponses.EvaluateCriteriaResponse;
-using GenerateSummaryResponse = SGS.Domain.Structures.PromptResponses.GenerateSummaryResponse;
+using SGS.SemanticAnalysis.Client.Mappings;
+using Contracts = SemanticAnalysis.Service.Protos;
+using DomainRequests = SGS.Domain.Structures.PromptRequests;
+using DomainResponses = SGS.Domain.Structures.PromptResponses;
 
 namespace SGS.SemanticAnalysis.Client;
 
 public class PromptServiceExecutor(
-    SemanticAnalysisService.SemanticAnalysisServiceClient client,
+    Contracts.SemanticAnalysisService.SemanticAnalysisServiceClient client,
     ILogger<PromptServiceExecutor> logger)
     : IPromptServiceExecutor
 {
@@ -17,68 +17,35 @@ public class PromptServiceExecutor(
     {
         return request switch
         {
-            EvaluateCriteriaRequest evalReq =>
-                (TResult?)(object)await ExecuteEvaluateCriteriaAsync(evalReq, cancellationToken),
+            DomainRequests.EvaluateCriteriaRequest criteriaRequest =>
+                (TResult?)(object)await ExecuteEvaluateCriteriaAsync(criteriaRequest.ToGrpc(), cancellationToken),
 
-            GenerateSummaryRequest summaryReq =>
-                (TResult?)(object)await ExecuteGenerateSummaryAsync(summaryReq, cancellationToken),
+            DomainRequests.GenerateSummaryRequest summaryRequest =>
+                (TResult?)(object)await ExecuteGenerateSummaryAsync(summaryRequest.ToGrpc(), cancellationToken),
+
+            Contracts.EvaluateCriteriaRequest criteriaRequest =>
+                (TResult?)(object)await ExecuteEvaluateCriteriaAsync(criteriaRequest, cancellationToken),
+
+            Contracts.GenerateSummaryRequest summaryRequest =>
+                (TResult?)(object)await ExecuteGenerateSummaryAsync(summaryRequest, cancellationToken),
 
             _ => throw new NotSupportedException($"Request type {typeof(TRequest).Name} is not supported via gRPC.")
         };
     }
 
-    private async Task<EvaluateCriteriaResponse> ExecuteEvaluateCriteriaAsync(
-        EvaluateCriteriaRequest request,
+    private async Task<DomainResponses.EvaluateCriteriaResponse> ExecuteEvaluateCriteriaAsync(
+        Contracts.EvaluateCriteriaRequest request,
         CancellationToken cancellationToken)
     {
-        var grpcRequest = new EvaluateCriteriaRequest
-        {
-            DocumentText = request.DocumentText,
-            Criteria = { request.Criteria.Select(c => new CriterionInfoRequest
-            {
-                Id = c.Id,
-                Title = c.Title,
-                Description = c.Description,
-                MaxGrade = c.MaxGrade,
-                Weight = c.Weight
-            }) }
-        };
-
-        var response = await client.EvaluateCriteriaAsync(grpcRequest, cancellationToken: cancellationToken);
-
-        return new EvaluateCriteriaResponse
-        {
-            CriteriaResults = response.CriteriaResults.Select(r => new CriterionResultResponse
-            {
-                Id = r.Id,
-                Title = r.Title,
-                Score = r.Score,
-                Weight = r.Weight,
-                Justification = r.Justification,
-                Strengths = r.Strengths.ToList(),
-                Improvements = r.Improvements.ToList()
-            }).ToList()
-        };
+        var response = await client.EvaluateCriteriaAsync(request, cancellationToken: cancellationToken);
+        return response.ToDomain();
     }
 
-    private async Task<GenerateSummaryResponse> ExecuteGenerateSummaryAsync(
-        GenerateSummaryRequest request,
+    private async Task<DomainResponses.GenerateSummaryResponse> ExecuteGenerateSummaryAsync(
+        Contracts.GenerateSummaryRequest request,
         CancellationToken cancellationToken)
     {
-        var grpcRequest = new GenerateSummaryRequest
-        {
-            EvaluationResult = request.EvaluationResult,
-            Score = request.Score,
-            MaxScore = request.MaxScore
-        };
-
-        var response = await client.GenerateSummaryAsync(grpcRequest, cancellationToken: cancellationToken);
-
-        return new GenerateSummaryResponse
-        {
-            Summary = response.Summary,
-            Strengths = response.Strengths.ToList(),
-            Improvements = response.Improvements.ToList()
-        };
+        var response = await client.GenerateSummaryAsync(request, cancellationToken: cancellationToken);
+        return response.ToDomain();
     }
 }

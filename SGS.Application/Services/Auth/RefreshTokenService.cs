@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.Interfaces;
 using SGS.Application.Models;
@@ -10,9 +9,8 @@ namespace SGS.Application.Services.Auth;
 
 public class RefreshTokenService(
     IUnitOfWork unitOfWork,
-    ILogger<RefreshTokenService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IRefreshTokenService
+    ILogger<RefreshTokenService> logger)
+    : BaseService(unitOfWork, logger), IRefreshTokenService
 {
     public async Task<Result<RefreshToken>> CreateRefreshTokenAsync(Guid userId, CancellationToken cancellationToken = default)
     {
