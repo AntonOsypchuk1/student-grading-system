@@ -8,7 +8,6 @@ using OpenAI.Chat;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Prompts.Transport;
-using System.Security.Cryptography;
 
 namespace SemanticAnalysis.Service.Prompts;
 
@@ -26,35 +25,31 @@ public sealed class SemanticKernelPromptRunner(
 
     public async Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
-        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary" or "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact"))
-        {
-            throw new ArgumentException("Unknown prompt.", nameof(prompt));
-        }
-        
-        bool isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact";
-        using var invocation = isAtomic ? atomicCalls?.Begin(prompt) : null;
+        var definition = PromptDefinition.Resolve(prompt);
+        using var invocation = definition.IsAtomic ? atomicCalls?.Begin(prompt) : null;
         var runtime = kernels.Create();
-        string yamlPath = Path.Combine(environment.ContentRootPath, "Prompts", prompt + ".prompt.yaml");
-        byte[] yamlBytes = await File.ReadAllBytesAsync(yamlPath, cancellationToken);
-        // Match the BOM handling of File.ReadAllTextAsync for the existing YAML files.
-        using var yamlReader = new StreamReader(new MemoryStream(yamlBytes), detectEncodingFromByteOrderMarks: true);
-        string yaml = await yamlReader.ReadToEndAsync(cancellationToken);
+        var template = await PromptTemplateLoader.LoadAsync(environment.ContentRootPath, definition, cancellationToken);
         if (invocation is not null && atomicCalls?.Current is { } call)
         {
-            call.PromptSha256 = Convert.ToHexString(SHA256.HashData(yamlBytes)).ToLowerInvariant();
+            call.PromptSha256 = template.ComputeSha256();
         }
 
-        var function = runtime.Kernel.CreateFunctionFromPromptYaml(yaml, new HandlebarsPromptTemplateFactory());
-        
+        var function = runtime.Kernel.CreateFunctionFromPromptYaml(template.Yaml, new HandlebarsPromptTemplateFactory());
+
         var arguments = new KernelArguments(runtime.ExecutionSettings)
         {
             ["InputJson"] = JsonSerializer.Serialize(input, JsonOptions),
             ["Language"] = kernels.Language is "ua" or "uk" ? "Ukrainian" : "English"
         };
-        
-        // Atomic evaluation is budgeted as a single application-level invocation.
-        int maxAttempts = isAtomic ? 1 : 2;
-        for (int attempt = 0; attempt < maxAttempts; attempt++)
+
+        return await ExecuteAsync<T>(definition, runtime, function, arguments, cancellationToken);
+    }
+
+    private async Task<PromptOutput<T>> ExecuteAsync<T>(PromptDefinition definition, SemanticKernelRuntime runtime,
+        KernelFunction function, KernelArguments arguments, CancellationToken cancellationToken)
+    {
+        string prompt = definition.Name;
+        for (int attempt = 0; attempt < definition.MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -86,7 +81,7 @@ public sealed class SemanticKernelPromptRunner(
                     logger.LogDebug("Model output: {ResponseId} {Content}", responseId, rawResponse);
                 }
 
-                if (isAtomic &&
+                if (definition.IsAtomic &&
                     string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
                 {
                     throw new PromptOutputLimitException(prompt);
@@ -124,7 +119,7 @@ public sealed class SemanticKernelPromptRunner(
                     throw new PromptOutputLimitException(prompt);
                 }
 
-                if (attempt + 1 == maxAttempts)
+                if (attempt + 1 == definition.MaxAttempts)
                 {
                     throw;
                 }

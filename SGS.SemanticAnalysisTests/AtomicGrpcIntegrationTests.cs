@@ -50,6 +50,10 @@ public sealed class AtomicGrpcIntegrationTests
             Assert.Equal(50, call.Diagnostics.CompletionTokens);
             Assert.Equal(0.001, call.Diagnostics.CostUsd, 8);
             Assert.Equal(64, call.PromptSha256.Length);
+            string path = Path.Combine(AppContext.BaseDirectory, "Prompts", call.Prompt + ".prompt.yaml");
+            string expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))
+                .ToLowerInvariant();
+            Assert.Equal(expectedHash, call.PromptSha256);
         });
         foreach (string body in handler.Bodies)
         {
