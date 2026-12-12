@@ -102,11 +102,6 @@ public class GradingController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> EditGrade([FromBody] EditGradeCommand command)
     {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
-        }
-
         var result = await gradingService.EditGradeAsync(command);
         return HandleResult(result);
     }
