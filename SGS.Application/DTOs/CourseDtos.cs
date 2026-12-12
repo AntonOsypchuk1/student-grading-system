@@ -17,10 +17,7 @@ public class CourseDto : CourseBasicDto
 
 public class CreateCourseCommand
 {
-    [StringLength(100, MinimumLength = 3)]
     public string Title { get; set; } = string.Empty;
-    
-    [StringLength(500, MinimumLength = 10)]
     public string Description { get; set; } = string.Empty;
 }
 
