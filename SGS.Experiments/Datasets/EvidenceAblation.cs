@@ -1,7 +1,8 @@
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Processing;
+using SGS.Experiments.Models;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Datasets;
 
 // Derive both smaller evidence profiles from one frozen OCR+diagram run. Never
 // rerun OCR or infer blocks from overlapping chunks: only evidence is removed.

@@ -1,7 +1,7 @@
 using System.Collections;
 using Microsoft.Extensions.Configuration;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Configuration;
 
 public static class ExperimentConfiguration
 {

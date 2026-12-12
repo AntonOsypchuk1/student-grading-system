@@ -12,10 +12,14 @@ using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Extraction;
 using SGS.DocumentProcessing.Services.Processing;
 using SGS.Grading;
+using SGS.Experiments.Configuration;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Execution;
+using SGS.Experiments.Models;
+using SGS.Experiments.Reporting;
+using SGS.Experiments.Serialization;
 
-namespace SGS.Experiments;
-
-public sealed record PageComparisonInput(string Mode, string Text, ByteString Pdf, int PageCount, string? Failure = null);
+namespace SGS.Experiments.Comparisons;
 
 // A real, paired .NET experiment. Both arms reuse ExperimentRunner and EvaluateDocument.
 public static class PageInputComparison

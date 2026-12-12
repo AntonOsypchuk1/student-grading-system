@@ -5,8 +5,10 @@ using SGS.DocumentProcessing.Interfaces;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Processing;
 using ProcessingFormat = SGS.DocumentProcessing.Models.DocumentFormat;
+using SGS.Experiments.Models;
+using SGS.Experiments.Serialization;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Datasets;
 
 public static class DatasetPreparer
 {

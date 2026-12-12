@@ -6,8 +6,15 @@ using Grpc.Core;
 using Grpc.Net.Client;
 using SemanticAnalysis.Service.Protos;
 using SGS.Grading;
+using SGS.Experiments.Configuration;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Execution;
+using SGS.Experiments.Mappings;
+using SGS.Experiments.Models;
+using SGS.Experiments.Reporting;
+using SGS.Experiments.Serialization;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Comparisons;
 
 // The runner orchestrates RPCs and reports results; all atomic scoring remains in the service.
 public static class AtomicGradingComparison

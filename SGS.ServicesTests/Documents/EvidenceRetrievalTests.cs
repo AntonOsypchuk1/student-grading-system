@@ -1,7 +1,11 @@
 using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Processing;
-using SGS.Experiments;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Execution;
+using SGS.Experiments.Models;
+using SGS.Experiments.Reporting;
+using SGS.Experiments.Retrieval;
 using SGS.Grading;
 
 namespace SGS.ServicesTests.Documents;

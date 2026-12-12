@@ -1,6 +1,7 @@
 using SGS.DocumentProcessing.Services.Processing;
+using SGS.Experiments.Models;
 
-namespace SGS.Experiments;
+namespace SGS.Experiments.Reporting;
 
 // These are per-RPC context estimates, not provider billing tokens. Criterionwise
 // grading may transmit the context multiple times within one RPC.

@@ -3,19 +3,13 @@ using Google.Protobuf;
 using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
 using SGS.Grading;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Mappings;
+using SGS.Experiments.Models;
+using SGS.Experiments.Reporting;
+using SGS.Experiments.Serialization;
 
-namespace SGS.Experiments;
-
-public sealed record StrategyComparisonReport(string DatasetId, string DatasetVersion, string PreparedSha256,
-    string SourceResultsSha256, string SourceMethod, string DeclaredModel, int PlannedAttempts, int PairedAttempts,
-    IReadOnlyList<StrategyComparisonMethod> Methods);
-
-public sealed record StrategyComparisonMethod(string Method, IReadOnlyList<MetricGroup> Metrics,
-    IReadOnlyList<ComparisonAttempt> Attempts);
-
-public sealed record ComparisonAttempt(string CaseId, int Repetition, double? ReferenceScore, double? Score,
-    bool RequiresReview, double? RiskIndicator, string? Failure,
-    IReadOnlyList<CriterionComparison>? CriterionComparisons = null);
+namespace SGS.Experiments.Comparisons;
 
 public static class StrategyComparison
 {

@@ -1,4 +1,4 @@
-using SGS.Experiments;
+using SGS.Experiments.Configuration;
 
 namespace SGS.ServicesTests.Documents;
 

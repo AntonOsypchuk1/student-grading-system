@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SGS.Experiments.Serialization;
 
 namespace SGS.Experiments.Reporting;
 

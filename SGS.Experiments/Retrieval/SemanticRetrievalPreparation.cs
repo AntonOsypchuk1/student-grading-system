@@ -1,19 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using SGS.DocumentProcessing.Services.Processing;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Models;
+using SGS.Experiments.Serialization;
 
-namespace SGS.Experiments;
-
-public sealed record EmbeddingEntry(string Id, float[] Vector);
-public sealed record DocumentEmbeddings(string CaseId, IReadOnlyList<EmbeddingEntry> Chunks,
-    IReadOnlyList<EmbeddingEntry> Queries);
-public sealed record EmbeddingSnapshot(string PreparedSha256, string Model, string ModelRevision,
-    string InputFormat, int Dimensions, int MaxSequenceLength, int MaxInputTokens,
-    double EmbeddingLatencyMs, string Backend, IReadOnlyList<DocumentEmbeddings> Documents);
-public sealed record SemanticRetrievalMetadata(string EmbeddingSha256, string Model, string ModelRevision,
-    string InputFormat, int Dimensions, int MaxSequenceLength, int MaxInputTokens, double EmbeddingLatencyMs,
-    string Backend, string Index, double PreparationLatencyMs, double SearchLatencyMs, int Searches);
-public sealed record PreparedSemanticRetrieval(SemanticEvidenceRetriever Retriever, SemanticRetrievalMetadata Metadata);
+namespace SGS.Experiments.Retrieval;
 
 public static class SemanticRetrievalPreparation
 {

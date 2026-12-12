@@ -2,7 +2,10 @@ using System.Text.Json;
 using Google.Protobuf;
 using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
-using SGS.Experiments;
+using SGS.Experiments.Comparisons;
+using SGS.Experiments.Datasets;
+using SGS.Experiments.Models;
+using SGS.Experiments.Serialization;
 using SGS.Grading;
 
 namespace SGS.ServicesTests.Documents;
