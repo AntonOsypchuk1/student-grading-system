@@ -17,7 +17,7 @@ public sealed class EvaluationTests
     internal static OpenAnswerEvaluationPipeline Pipeline(IStructuredPromptRunner runner) => new(
         [new LlmRubricEvidenceProvider(runner), new LexicalConceptEvidenceProvider()],
         new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
-        new EvaluationRequestValidator());
+        new EvaluationRequestValidator(TestEvaluationSettings.Default));
 
     [Fact]
     public async Task CompleteAnswerProducesGradeAndVerbatimEvidence()
@@ -132,7 +132,7 @@ public sealed class EvaluationTests
              new("b", "llm-rubric-v1", 0, [], [], "second")]);
         var pipeline = new OpenAnswerEvaluationPipeline([new StaticProvider(evidence), new LexicalConceptEvidenceProvider()],
             new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
-            new EvaluationRequestValidator());
+            new EvaluationRequestValidator(TestEvaluationSettings.Default));
         var result = await pipeline.EvaluateAsync(request);
         Assert.Equal(17.5, result.Score!.Value, 8);
         Assert.True(result.Risk.RequiresTeacherReview); // Severe disagreement on one criterion.
@@ -146,14 +146,14 @@ public sealed class EvaluationTests
     public void InvalidScalesAreRejected(double scale)
     {
         var input = new EvaluationValidationInput(Request() with { MaxScore = scale }, true);
-        Assert.False(new EvaluationRequestValidator().Validate(input).IsValid);
+        Assert.False(new EvaluationRequestValidator(TestEvaluationSettings.Default).Validate(input).IsValid);
     }
 
     [Fact]
     public void DuplicateCriteriaAndMissingConceptsAreRejected()
     {
         var request = Request();
-        var validator = new EvaluationRequestValidator();
+        var validator = new EvaluationRequestValidator(TestEvaluationSettings.Default);
         Assert.False(validator.Validate(new EvaluationValidationInput(request with
             { Criteria = [request.Criteria[0], request.Criteria[0]] }, true)).IsValid);
         Assert.False(validator.Validate(new EvaluationValidationInput(request with
@@ -170,7 +170,7 @@ public sealed class EvaluationTests
     {
         var pipeline = new OpenAnswerEvaluationPipeline([new LexicalConceptEvidenceProvider()],
             new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
-            new EvaluationRequestValidator());
+            new EvaluationRequestValidator(TestEvaluationSettings.Default));
         Assert.Null((await pipeline.EvaluateAsync(Request())).Score);
     }
 

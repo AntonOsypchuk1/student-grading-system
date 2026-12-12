@@ -186,7 +186,7 @@ public sealed class AtomicV2Tests
     }
 
     private AtomicEvidenceVerifier Verifier(StubRunner runner) =>
-        new(runner, _scorer, _risk, _policy, NullLogger<AtomicEvidenceVerifier>.Instance);
+        new(runner, _scorer, _risk, _policy, NullLogger<AtomicEvidenceVerifier>.Instance, TestEvaluationSettings.Default);
     private static AtomicRubric GroupRubric(int count) => new("a", "v2", 10, [new("reset", 10, 1,
         Enumerable.Range(1, count).Select(i => new AtomicRubricItem($"slot-{i}", 10d / count,
             "One distinct reset", "Distinct observed occurrence", DistinctEvidenceGroup: "resets")).ToArray())]);

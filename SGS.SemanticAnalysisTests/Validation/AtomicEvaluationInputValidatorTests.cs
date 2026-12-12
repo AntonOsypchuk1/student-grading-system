@@ -7,12 +7,13 @@ namespace SGS.SemanticAnalysisTests.Validation;
 
 public sealed class AtomicEvaluationInputValidatorTests
 {
-    private readonly AtomicEvaluationInputValidator _validator = new();
+    private readonly AtomicEvaluationInputValidator _validator = new(TestEvaluationSettings.Default);
 
     [Fact]
     public void Registration_DiscoversAtomicInputValidator()
     {
         var services = new ServiceCollection();
+        services.AddOptions();
         services.AddSemanticValidation();
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();

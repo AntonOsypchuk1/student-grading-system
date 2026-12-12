@@ -126,7 +126,7 @@ public sealed class ComparativeStrategyTests
     private static OpenAnswerEvaluationPipeline Pipeline(string method, IStructuredPromptRunner runner) =>
         new([new LlmRubricEvidenceProvider(runner), new LexicalConceptEvidenceProvider(), new CriterionWiseLlmEvidenceProvider(runner)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
-            new EvaluationRequestValidator(), method);
+            new EvaluationRequestValidator(TestEvaluationSettings.Default), method);
 
     private sealed class CountingPromptRunner(double score) : IStructuredPromptRunner
     {

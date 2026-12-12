@@ -7,6 +7,11 @@ using SemanticAnalysis.Service.Validation;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddGrpc(options => options.Interceptors.Add<ApiKeyInterceptor>());
 builder.Services.Configure<SemanticKernelSettings>(builder.Configuration.GetSection("SemanticKernelSettings"));
+builder.Services.AddOptions<EvaluationInputSettings>()
+    .BindConfiguration(EvaluationInputSettings.SectionName)
+    .Validate(settings => settings.MaxQuestionCharacters > 0 && settings.MaxDocumentCharacters > 0 &&
+        settings.MaxCriteria > 0 && settings.MaxAtomicItems > 0, "Evaluation input limits must be positive.")
+    .ValidateOnStart();
 builder.Services.AddEvaluation();
 builder.Services.AddSemanticValidation();
 var app = builder.Build();

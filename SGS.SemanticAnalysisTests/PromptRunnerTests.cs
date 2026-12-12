@@ -99,7 +99,7 @@ public sealed class PromptRunnerTests
         using var handler = new ModelHandler([AtomicOutput]);
         var rubric = new AtomicRubric("a", "v1", 10,
             [new AtomicRubricCriterion("c", 10, 1, [new AtomicRubricItem("a1", 10, "Reset router", "Actual reset result")])]);
-        var batch = await new AtomicEvidenceProvider(Runner(handler)).CollectAsync("Reset.", "Reset result.", rubric);
+        var batch = await new AtomicEvidenceProvider(Runner(handler), TestEvaluationSettings.Default).CollectAsync("Reset.", "Reset result.", rubric);
         Assert.Equal(AtomicEvidenceState.Supported, Assert.Single(batch.Judgments).State);
         Assert.Equal(1, handler.Calls);
         Assert.Contains("Reset result.", handler.LastBody);
@@ -133,9 +133,9 @@ public sealed class PromptRunnerTests
         var runner = Runner(handler);
         var rubric = new AtomicRubric("a", "v1", 10,
             [new AtomicRubricCriterion("c", 10, 1, [new AtomicRubricItem("a1", 10, "Reset router", "Actual reset result")])]);
-        var initial = await new AtomicEvidenceProvider(runner).CollectAsync("Reset.", "Reset result.", rubric);
+        var initial = await new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default).CollectAsync("Reset.", "Reset result.", rubric);
         var verifier = new AtomicEvidenceVerifier(runner, new AtomicRubricScorer(), new CreditRiskEstimator(),
-            new AdaptiveVerificationPolicy(), NullLogger<AtomicEvidenceVerifier>.Instance);
+            new AdaptiveVerificationPolicy(), NullLogger<AtomicEvidenceVerifier>.Instance, TestEvaluationSettings.Default);
         var result = await verifier.VerifyAsync("Reset.", rubric, initial, false);
         Assert.Equal(2, handler.Calls);
         Assert.Equal(AtomicVerificationStatus.Completed, result.Status);
