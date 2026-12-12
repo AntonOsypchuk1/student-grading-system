@@ -17,6 +17,8 @@ public sealed class ExperimentSettings
     public string ServiceUrl { get; set; } = "";
     public string Pipeline { get; set; } = "";
     public string ModelLabel { get; set; } = "";
+    public string ModelProvider { get; set; } = SGS.Grading.PageInputContract.Provider;
+    public int ModelMaxTokens { get; set; } = SGS.Grading.PageInputContract.MaxTokens;
     public int Repetitions { get; set; } = 3;
     public string RetrievalMode { get; set; } = EvidenceRetrievalModes.Legacy;
     public int RetrievalTopK { get; set; } = 4;

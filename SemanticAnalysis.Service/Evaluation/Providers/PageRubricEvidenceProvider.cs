@@ -38,13 +38,20 @@ public sealed class PageRubricEvidenceProvider(
     public async Task<EvidenceBatch> CollectAsync(EvaluationRequest request, CancellationToken cancellationToken)
     {
         var config = settings.Value.OpenRouter;
-        // Do not silently call a different or paid model when the service is configured for another experiment.
-        if (settings.Value.Provider != ModelProvider.OpenRouter || config.Model != PageInputContract.Model ||
-            config.MaxTokens != PageInputContract.MaxTokens || !config.RequireJsonObject ||
+        // An omitted route preserves the original controlled PDF experiment.
+        var explicitRoute = request.ExpectedModel.Length != 0 || request.ExpectedProvider.Length != 0 || request.ExpectedMaxTokens != 0;
+        var model = explicitRoute ? request.ExpectedModel : PageInputContract.Model;
+        var provider = explicitRoute ? request.ExpectedProvider : PageInputContract.Provider;
+        var maxTokens = explicitRoute ? request.ExpectedMaxTokens : PageInputContract.MaxTokens;
+        // Never call a different model or silently accept a changed output budget.
+        if ((explicitRoute && request.PdfContent is { Length: > 0 }) ||
+            string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(provider) || maxTokens <= 0 ||
+            settings.Value.Provider != ModelProvider.OpenRouter || config.Model != model ||
+            config.MaxTokens != maxTokens || !config.RequireJsonObject ||
             string.IsNullOrWhiteSpace(config.ApiKey) ||
             config.Endpoint?.TrimEnd('/') != "https://openrouter.ai/api/v1")
         {
-            throw new InvalidOperationException("Configure OpenRouter GPT-4.1 Mini with MaxTokens=4096 and JSON mode for compare-input.");
+            throw new InvalidOperationException("Page evidence comparison requires matching OpenRouter model, output budget, JSON mode and endpoint.");
         }
 
         var rubric = new
@@ -55,12 +62,12 @@ public sealed class PageRubricEvidenceProvider(
         var content = new List<object> { new { type = "text", text = JsonSerializer.Serialize(rubric, JsonOptions) } };
         var body = new Dictionary<string, object>
         {
-            ["model"] = PageInputContract.Model,
+            ["model"] = model,
             ["temperature"] = 0,
-            ["max_tokens"] = PageInputContract.MaxTokens,
+            ["max_tokens"] = maxTokens,
             ["response_format"] = new { type = "json_object" },
             ["usage"] = new { include = true },
-            ["provider"] = new { only = new[] { PageInputContract.Provider }, allow_fallbacks = false, require_parameters = true },
+            ["provider"] = new { only = new[] { provider }, allow_fallbacks = false, require_parameters = true },
             ["messages"] = new object[] { new { role = "system", content = PageInputContract.Prompt }, new { role = "user", content } }
         };
         if (request.PdfContent is { Length: > 0 } pdf)
@@ -80,7 +87,7 @@ public sealed class PageRubricEvidenceProvider(
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
         message.Headers.TryAddWithoutValidation("X-Title", "SGS .NET PDF Input Comparison");
         using var client = clients.CreateClient(ModelHttpClientFactory.ControlledClientName);
-        var call = new ModelCallDiagnostics { RequestedModel = PageInputContract.Model, Requests = 1 };
+        var call = new ModelCallDiagnostics { RequestedModel = model, Requests = 1 };
         diagnostics.Value = call;
         var watch = Stopwatch.StartNew();
         try
@@ -109,7 +116,7 @@ public sealed class PageRubricEvidenceProvider(
                 throw new InvalidDataException("Expected one completion choice.");
             }
 
-            var completion = ReadCompletion(choices[0], call, PageInputContract.Model, PageInputContract.Provider);
+            var completion = ReadCompletion(choices[0], call, model, provider);
             if (!call.TransportComparable)
             {
                 throw new InvalidDataException("Model/provider routing mismatch or external file parsing detected.");
