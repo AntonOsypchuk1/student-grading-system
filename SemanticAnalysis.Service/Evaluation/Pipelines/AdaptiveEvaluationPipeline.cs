@@ -1,10 +1,12 @@
 using System.Text.Json;
+using FluentValidation;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Evaluation.Scoring;
 using SemanticAnalysis.Service.Evaluation.Verification;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Validation;
 
 namespace SemanticAnalysis.Service.Evaluation.Pipelines;
 
@@ -14,18 +16,15 @@ public sealed record AtomicPipelineResult(AtomicEvidenceBatch? InitialBatch, Ato
 
 // Separate from criterion-scoring IEvaluationPipeline: a pair shares one E1 batch, not two full evaluations.
 public sealed class AdaptiveEvaluationPipeline(AtomicEvidenceProvider provider, AtomicRubricScorer scorer,
-    CreditRiskEstimator risk, AtomicEvidenceVerifier verifier, ILogger<AdaptiveEvaluationPipeline> logger)
+    CreditRiskEstimator risk, AtomicEvidenceVerifier verifier, ILogger<AdaptiveEvaluationPipeline> logger,
+    IValidator<AtomicEvaluationValidationInput> validator)
 {
     public async Task<AtomicPipelineResult> EvaluateAsync(string question, string documentText, AtomicRubric rubric,
         bool partialExtraction, bool verify, CancellationToken token = default, bool compactVerificationContext = false)
     {
         ArgumentNullException.ThrowIfNull(rubric);
-        if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000 ||
-            string.IsNullOrWhiteSpace(documentText) || documentText.Length > 100_000 ||
-            rubric.Criteria.Count > 50 || rubric.Criteria.Sum(c => c.Items.Count) > 100)
-        {
-            throw new ArgumentException("Invalid atomic evaluation input or size.");
-        }
+        var input = new AtomicEvaluationValidationInput(question, documentText, rubric);
+        await validator.ValidateRequestAsync(input, token);
 
         token.ThrowIfCancellationRequested();
         AtomicEvidenceBatch? batch = null;
