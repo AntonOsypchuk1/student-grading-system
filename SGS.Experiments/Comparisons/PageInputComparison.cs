@@ -9,13 +9,13 @@ using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Extraction;
 using SGS.DocumentProcessing.Services.Processing;
-using SGS.Grading;
 using SGS.Experiments.Configuration;
 using SGS.Experiments.Datasets;
 using SGS.Experiments.Execution;
 using SGS.Experiments.Models;
 using SGS.Experiments.Reporting;
 using SGS.Experiments.Serialization;
+using SGS.Grading;
 
 namespace SGS.Experiments.Comparisons;
 
@@ -36,10 +36,8 @@ public static class PageInputComparison
             throw new ArgumentException("Use HTTPS or an HTTP loopback semantic service.");
         }
 
-        if (Directory.Exists(settings.OutputDirectory) && Directory.EnumerateFileSystemEntries(settings.OutputDirectory).Any())
-        {
-            throw new IOException("Comparison output directory must be empty.");
-        }
+        ExperimentArtifactWriter.EnsureEmptyOutputDirectory(settings.OutputDirectory,
+            "Comparison output directory must be empty.");
 
         // The previous snapshot is provenance/configuration, NOT model input. Reprocess the real PDFs.
         byte[] snapshotBytes = await File.ReadAllBytesAsync(settings.PreparedPath, token);

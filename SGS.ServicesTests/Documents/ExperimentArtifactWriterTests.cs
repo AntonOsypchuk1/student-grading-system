@@ -15,6 +15,55 @@ public sealed class ExperimentArtifactWriterTests : IDisposable
     }
 
     [Fact]
+    public void Output_directory_guard_accepts_missing_directory_without_creating_it()
+    {
+        string output = Path.Combine(_directory, "missing");
+
+        ExperimentArtifactWriter.EnsureEmptyOutputDirectory(output, "Output directory must be empty.");
+
+        Assert.False(Directory.Exists(output));
+    }
+
+    [Fact]
+    public void Output_directory_guard_accepts_empty_directory()
+    {
+        ExperimentArtifactWriter.EnsureEmptyOutputDirectory(_directory, "Output directory must be empty.");
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Output_directory_guard_rejects_existing_entries_without_changing_them(bool subdirectory)
+    {
+        const string message = "Existing experiment results must be preserved.";
+        string entry = Path.Combine(_directory, "existing");
+        if (subdirectory)
+        {
+            Directory.CreateDirectory(entry);
+        }
+        else
+        {
+            File.WriteAllText(entry, "original result");
+        }
+
+        var exception = Assert.Throws<IOException>(() =>
+            ExperimentArtifactWriter.EnsureEmptyOutputDirectory(_directory, message));
+
+        Assert.Equal(message, exception.Message);
+        Assert.Equal(entry, Assert.Single(Directory.EnumerateFileSystemEntries(_directory)));
+        if (subdirectory)
+        {
+            Assert.True(Directory.Exists(entry));
+        }
+        else
+        {
+            Assert.Equal("original result", File.ReadAllText(entry));
+        }
+    }
+
+    [Fact]
     public async Task Json_preserves_benchmark_serialization_and_creates_parent_directory()
     {
         string path = Path.Combine(_directory, "nested", "result.json");

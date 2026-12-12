@@ -1,8 +1,8 @@
 using System.Text.Json;
-using SGS.Experiments.Reporting;
 using SGS.Experiments.Configuration;
 using SGS.Experiments.Datasets;
 using SGS.Experiments.Models;
+using SGS.Experiments.Reporting;
 using SGS.Experiments.Serialization;
 
 namespace SGS.Experiments.Commands;
@@ -16,10 +16,8 @@ internal static class AblateEvidenceCommand
             ?? throw new InvalidDataException("Prepared dataset is empty.");
         var (native, ocr) = EvidenceAblation.Derive(full);
         string output = settings.OutputDirectory;
-        if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
-        {
-            throw new IOException("Ablation output directory must be empty.");
-        }
+        ExperimentArtifactWriter.EnsureEmptyOutputDirectory(output,
+            "Ablation output directory must be empty.");
 
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "native.json"), native, cancellationToken);
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "ocr.json"), ocr, cancellationToken);

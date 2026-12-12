@@ -1,10 +1,10 @@
 using System.Text.Json;
 using SGS.DocumentProcessing.Services.Processing;
-using SGS.Experiments.Reporting;
 using SGS.Experiments.Configuration;
 using SGS.Experiments.Datasets;
 using SGS.Experiments.Execution;
 using SGS.Experiments.Models;
+using SGS.Experiments.Reporting;
 using SGS.Experiments.Retrieval;
 using SGS.Experiments.Serialization;
 
@@ -50,10 +50,8 @@ internal static class RunExperimentCommand
         }
         var selector = EvidenceContextSelector.Create(settings.RetrievalMode, settings.RetrievalTopK, semantic?.Retriever);
 
-        if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
-        {
-            throw new IOException("Run output directory must be empty; existing results will not be overwritten.");
-        }
+        ExperimentArtifactWriter.EnsureEmptyOutputDirectory(output,
+            "Run output directory must be empty; existing results will not be overwritten.");
 
         Directory.CreateDirectory(output);
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "run.json"), new

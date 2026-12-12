@@ -1,10 +1,10 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Extraction;
 using SGS.DocumentProcessing.Services.Processing;
-using SGS.DocumentProcessing.Models;
-using SGS.Experiments.Reporting;
 using SGS.Experiments.Configuration;
 using SGS.Experiments.Datasets;
+using SGS.Experiments.Reporting;
 
 namespace SGS.Experiments.Commands;
 
@@ -32,7 +32,7 @@ internal static class PrepareDatasetCommand
 
         await ExperimentArtifactWriter.WriteNewJsonAsync(settings.PreparedPath, result, cancellationToken);
         Console.WriteLine($"Prepared {result.Submissions.Count} cases; " +
-                          $"{result.Submissions.Count(s => s.Status != SGS.DocumentProcessing.Models.ExtractionStatus.Complete)} partial/unreadable. No model calls.");
+                          $"{result.Submissions.Count(s => s.Status != ExtractionStatus.Complete)} partial/unreadable. No model calls.");
         foreach (var submission in result.Submissions.Where(s => s.OcrSummary is not null))
         {
             var summary = submission.OcrSummary!;

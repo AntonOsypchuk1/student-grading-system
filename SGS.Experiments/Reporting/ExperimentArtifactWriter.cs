@@ -6,6 +6,14 @@ namespace SGS.Experiments.Reporting;
 
 public static class ExperimentArtifactWriter
 {
+    public static void EnsureEmptyOutputDirectory(string directory, string errorMessage)
+    {
+        if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+        {
+            throw new IOException(errorMessage);
+        }
+    }
+
     public static async Task WriteNewJsonAsync<T>(string file, T value, CancellationToken token,
         bool createDirectory = true)
     {

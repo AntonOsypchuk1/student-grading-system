@@ -4,7 +4,6 @@ using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
 using SemanticAnalysis.Service.Protos;
-using SGS.Grading;
 using SGS.Experiments.Configuration;
 using SGS.Experiments.Datasets;
 using SGS.Experiments.Execution;
@@ -12,6 +11,7 @@ using SGS.Experiments.Mappings;
 using SGS.Experiments.Models;
 using SGS.Experiments.Reporting;
 using SGS.Experiments.Serialization;
+using SGS.Grading;
 
 namespace SGS.Experiments.Comparisons;
 
@@ -43,10 +43,8 @@ public static class AtomicGradingComparison
             throw new ArgumentException("Use HTTPS or HTTP on loopback for the semantic service.");
         }
 
-        if (Directory.Exists(settings.OutputDirectory) && Directory.EnumerateFileSystemEntries(settings.OutputDirectory).Any())
-        {
-            throw new IOException("Atomic comparison output directory must be empty.");
-        }
+        ExperimentArtifactWriter.EnsureEmptyOutputDirectory(settings.OutputDirectory,
+            "Atomic comparison output directory must be empty.");
 
         byte[] preparedBytes = await File.ReadAllBytesAsync(settings.PreparedPath, token);
         var prepared = JsonSerializer.Deserialize<PreparedDataset>(preparedBytes, BenchmarkJson.Options)
