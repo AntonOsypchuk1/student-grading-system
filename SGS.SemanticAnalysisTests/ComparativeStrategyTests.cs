@@ -6,6 +6,7 @@ using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SGS.Grading;
+using SemanticAnalysis.Service.Validation;
 
 namespace SGS.SemanticAnalysisTests;
 
@@ -124,7 +125,8 @@ public sealed class ComparativeStrategyTests
 
     private static OpenAnswerEvaluationPipeline Pipeline(string method, IStructuredPromptRunner runner) =>
         new([new LlmRubricEvidenceProvider(runner), new LexicalConceptEvidenceProvider(), new CriterionWiseLlmEvidenceProvider(runner)],
-            new ComparativeGradeFusion(method), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance, method);
+            new ComparativeGradeFusion(method), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
+            new EvaluationRequestValidator(), method);
 
     private sealed class CountingPromptRunner(double score) : IStructuredPromptRunner
     {

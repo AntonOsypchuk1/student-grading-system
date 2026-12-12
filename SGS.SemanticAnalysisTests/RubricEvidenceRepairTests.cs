@@ -6,6 +6,7 @@ using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SGS.Grading;
+using SemanticAnalysis.Service.Validation;
 
 namespace SGS.SemanticAnalysisTests;
 
@@ -116,7 +117,8 @@ public sealed class RubricEvidenceRepairTests
         var runner = new SequenceRunner(Response(10, Document), invalid, invalid);
         var pipeline = new OpenAnswerEvaluationPipeline([new CriterionWiseLlmEvidenceProvider(runner)],
             new ComparativeGradeFusion(GradingStrategies.CriterionWise), new HeuristicRiskEstimator(),
-            NullLogger<OpenAnswerEvaluationPipeline>.Instance, GradingStrategies.CriterionWise);
+            NullLogger<OpenAnswerEvaluationPipeline>.Instance,
+            new EvaluationRequestValidator(), GradingStrategies.CriterionWise);
         var result = await pipeline.EvaluateAsync(request);
         Assert.Null(result.Score);
         Assert.Empty(result.Criteria);
