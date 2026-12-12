@@ -64,19 +64,7 @@ public class AnalysisService(
                 Logger.LogInformation("Created grade record with ID: {GradeId} for document: {DocumentId}",
                     gradeEntity.Id, documentId);
 
-                var analysisEntity = new AnalysisResults
-                {
-                    Id = Guid.NewGuid(),
-                    DocumentId = documentId,
-                    GradeId = gradeEntity.Id,
-                    GeneratedSummary = summaryResponse.Summary,
-                    Strengths = summaryResponse.Strengths,
-                    AreasForImprovement = summaryResponse.Improvements,
-                    IsApproved = false,
-                    CreatedAt = DateTime.UtcNow,
-                    Criterias = criteria,
-                    Grade = gradeEntity
-                };
+                var analysisEntity = summaryResponse.ToEntity(Guid.NewGuid(), gradeEntity, criteria, DateTime.UtcNow);
                 await UnitOfWork.AnalysisResults.AddAnalysisResultAsync(analysisEntity, cancellationToken);
                 Logger.LogInformation("Created analysis result with ID: {AnalysisId} for document: {DocumentId}",
                     analysisEntity.Id, documentId);

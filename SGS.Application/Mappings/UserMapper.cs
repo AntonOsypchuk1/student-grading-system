@@ -13,6 +13,11 @@ public static partial class UserMapper
     [MapperIgnoreTarget(nameof(UserDto.Courses))]
     public static partial UserDto ToDto(this User source);
 
+    [MapperIgnoreTarget(nameof(User.Id))]
+    [MapperIgnoreTarget(nameof(User.PasswordHash))]
+    [MapperIgnoreTarget(nameof(User.Role))]
+    public static partial User ToEntity(this RegisterUserCommand source);
+
     public static UserDto ToDto(this Student source) => new()
     {
         Id = source.Id,

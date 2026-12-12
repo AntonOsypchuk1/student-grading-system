@@ -14,6 +14,15 @@ public static partial class AssignmentMapper
     [MapperIgnoreTarget(nameof(Assignment.GradingCriteria))]
     public static partial Assignment ToEntity(this CreateAssignmentCommand source);
 
+    [MapperIgnoreTarget(nameof(Assignment.Id))]
+    [MapperIgnoreTarget(nameof(Assignment.CourseId))]
+    [MapperIgnoreTarget(nameof(Assignment.DueDate))]
+    [MapperIgnoreTarget(nameof(Assignment.Group))]
+    [MapperIgnoreTarget(nameof(Assignment.Course))]
+    [MapperIgnoreTarget(nameof(Assignment.Documents))]
+    [MapperIgnoreTarget(nameof(Assignment.GradingCriteria))]
+    public static partial void ApplyUpdate(this UpdateAssignmentCommand source, Assignment target);
+
     public static AssignmentDto ToDto(this Assignment source) => new()
     {
         Id = source.Id,

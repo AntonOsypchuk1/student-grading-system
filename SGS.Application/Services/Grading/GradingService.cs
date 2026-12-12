@@ -89,18 +89,7 @@ public class GradingService(
                     grade = grades.FirstOrDefault();
                 }
 
-                var gradingResult = new GradingResultDto
-                {
-                    Id = grade?.Id ?? Guid.NewGuid(),
-                    AssignmentId = assignmentId,
-                    StudentId = student.Id,
-                    DocumentId = document?.Id ?? Guid.Empty,
-                    StudentName = student.User.FullName,
-                    GeneratedGrade = grade?.GeneratedGrade,
-                    EditedGrade = grade?.EditedGrade,
-                    IsFinalized = grade?.IsFinalized,
-                    SubmissionDate = document?.UploadedAt
-                };
+                var gradingResult = student.ToGradingResult(assignmentId, document, grade, grade?.Id ?? Guid.NewGuid());
 
                 gradingResults.Add(gradingResult);
             }
@@ -141,14 +130,7 @@ public class GradingService(
             var assignments =
                 await UnitOfWork.Assignments.GetByGroupIdAndCourseIdAsync(groupId, courseId, cancellationToken);
 
-            var courseGradingDto = new CourseGradingDto
-            {
-                CourseId = courseId,
-                CourseName = course.Title,
-                GroupId = groupId,
-                GroupName = group.Name,
-                AssignmentResults = new List<AssignmentResultsDto>()
-            };
+            var courseGradingDto = course.ToGradingDto(group, courseId, groupId);
 
             foreach (var assignment in assignments)
             {
@@ -161,11 +143,7 @@ public class GradingService(
                     continue;
                 }
 
-                var assignmentResultsDto = new AssignmentResultsDto
-                {
-                    Id = assignment.Id,
-                    Results = gradingResultsResult.Data.ToList()
-                };
+                var assignmentResultsDto = assignment.ToGradingDto(gradingResultsResult.Data);
 
                 courseGradingDto.AssignmentResults.Add(assignmentResultsDto);
             }

@@ -279,11 +279,7 @@ public class StudentsGroupService(
                     }
                 }
 
-                // Update properties
-                existingGroup.Name = groupDto.Name;
-                existingGroup.Description = groupDto.Description;
-                existingGroup.Year = groupDto.Year;
-                // existingGroup.TeacherId = groupDto.TeacherId;
+                groupDto.ApplyUpdate(existingGroup);
                 existingGroup.UpdatedAt = DateTime.UtcNow;
 
                 UnitOfWork.StudentsGroups.Update(existingGroup);
