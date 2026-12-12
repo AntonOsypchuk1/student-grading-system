@@ -1,10 +1,12 @@
-using SGS.Application.Mappings;
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SGS.API.Controllers.Base;
 using SGS.API.DTOs;
+using SGS.API.Validation;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 
 namespace SGS.API.Controllers;
 
@@ -14,20 +16,17 @@ public class AuthController(
     IAuthService authService,
     ITokenService tokenService,
     IRefreshTokenService refreshTokenService,
-    IUserService userService)
+    IUserService userService,
+    IValidator<RefreshTokenRequestDto> refreshTokenValidator)
     : BaseApiController
 {
     [AllowAnonymous]
     [HttpPost("register")]
+    [ValidateRequest<RegisterUserCommand>]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register([FromBody] RegisterUserCommand command)
     {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
-        }
-
         var result = await authService.RegisterUserAsync(command);
         return HandleCreatedResult(result, nameof(Login), new { email = command.Email });
     }
@@ -39,11 +38,6 @@ public class AuthController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login([FromBody] LoginDto dto)
     {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
-        }
-
         var result = await authService.LoginAsync(dto.Email, dto.Password);
 
         if (!result.IsSuccess)
@@ -61,9 +55,9 @@ public class AuthController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Logout([FromBody] RefreshTokenRequestDto request)
     {
-        if (string.IsNullOrEmpty(request.RefreshToken))
+        if (await ValidateRefreshTokenAsync(request) is { } validationError)
         {
-            return BadRequest(new ProblemDetails { Detail = "Refresh token is required." });
+            return validationError;
         }
 
         var tokenResult = await refreshTokenService.GetRefreshTokenAsync(request.RefreshToken);
@@ -94,14 +88,9 @@ public class AuthController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestDto request)
     {
-        if (!ModelState.IsValid)
+        if (await ValidateRefreshTokenAsync(request) is { } validationError)
         {
-            return BadRequest(ModelState);
-        }
-
-        if (string.IsNullOrEmpty(request.RefreshToken))
-        {
-            return BadRequest(new ProblemDetails { Detail = "Refresh token is required." });
+            return validationError;
         }
 
         var tokenResult = await refreshTokenService.GetRefreshTokenAsync(request.RefreshToken);
@@ -143,5 +132,13 @@ public class AuthController(
             RefreshToken = newTokenResult.Data.Token,
             User = user
         });
+    }
+
+    private async Task<IActionResult?> ValidateRefreshTokenAsync(RefreshTokenRequestDto request)
+    {
+        var result = await refreshTokenValidator.ValidateAsync(request, HttpContext.RequestAborted);
+        return result.IsValid
+            ? null
+            : BadRequest(new ProblemDetails { Detail = result.Errors[0].ErrorMessage });
     }
 }

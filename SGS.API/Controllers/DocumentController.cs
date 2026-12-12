@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
@@ -12,7 +13,9 @@ namespace SGS.API.Controllers;
 [Authorize]
 [ApiController]
 [Route("api/documents")]
-public class DocumentController(IDocumentService documentService) : BaseApiController
+public class DocumentController(
+    IDocumentService documentService,
+    IValidator<UploadDocumentDto> uploadValidator) : BaseApiController
 {
     [HttpPost("upload")]
     [ProducesResponseType(StatusCodes.Status201Created)]
@@ -20,26 +23,17 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> UploadDocument([FromForm] UploadDocumentDto apiDto)
     {
-        if (apiDto.File is null || apiDto.File.Length == 0)
+        var validation = await uploadValidator.ValidateAsync(apiDto, HttpContext.RequestAborted);
+        if (!validation.IsValid)
         {
-            return BadRequest(new { error = "No file uploaded." });
+            return BadRequest(new { error = validation.Errors[0].ErrorMessage });
         }
 
-        // TODO: Store it somewhere
-        if (apiDto.File.Length > 10485760) // 10MB limit
-        {
-            return BadRequest(new { error = "File size exceeds limit of 10MB." });
-        }
-
-        if (!this.IsValidFileType(apiDto.File, out string errorMessage))
-        {
-            return BadRequest(new { error = errorMessage });
-        }
-
+        var file = apiDto.File!;
         byte[] fileContent;
         using (var memoryStream = new MemoryStream())
         {
-            await apiDto.File.CopyToAsync(memoryStream);
+            await file.CopyToAsync(memoryStream);
             fileContent = memoryStream.ToArray();
         }
 
@@ -47,7 +41,7 @@ public class DocumentController(IDocumentService documentService) : BaseApiContr
         {
             UserId = apiDto.UserId,
             AssignmentId = apiDto.AssignmentId,
-            FileName = apiDto.File.FileName,
+            FileName = file.FileName,
             FileContent = fileContent
         };
 

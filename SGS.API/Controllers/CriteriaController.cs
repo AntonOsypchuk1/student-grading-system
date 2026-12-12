@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SGS.API.Controllers.Base;
 using SGS.API.Extensions;
+using SGS.API.Validation;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
 
@@ -14,6 +15,7 @@ public class CriteriaController(IGradingCriteriaService criteriaService) : BaseA
 {
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("create")]
+    [ValidateRequest<CreateGradingCriteriaCommand>]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -21,17 +23,13 @@ public class CriteriaController(IGradingCriteriaService criteriaService) : BaseA
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> CreateCriteria([FromBody] CreateGradingCriteriaCommand command)
     {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
-        }
-
         var result = await criteriaService.CreateCriteriaAsync(command);
         return HandleCreatedResult(result, nameof(GetCriteria), new { id = result.Data?.Id });
     }
     
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("create-multiple")]
+    [ValidateRequest<CreateGradingCriteriaBatchCommand>]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -39,11 +37,6 @@ public class CriteriaController(IGradingCriteriaService criteriaService) : BaseA
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> CreateBatchCriteria([FromBody] CreateGradingCriteriaBatchCommand command)
     {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
-        }
-
         var result = await criteriaService.CreateCriteriaBatchAsync(command);
         return HandleCreatedResult(
             result,
