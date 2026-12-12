@@ -1,8 +1,8 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Extensions;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.DocumentProcessing.Interfaces;
 using SGS.Application.Models;
 using SGS.DbContext.Repositories.UnitOfWork;
@@ -13,9 +13,8 @@ public class DocumentService(
     IDocumentTextExtractionManager extractionManager,
     IFileStorageService fileStorageService,
     IUnitOfWork unitOfWork,
-    ILogger<DocumentService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IDocumentService
+    ILogger<DocumentService> logger)
+    : BaseService(unitOfWork, logger), IDocumentService
 {
     public async Task<Result<DocumentDto>> UploadDocumentAsync(UploadDocumentCommand command,
         CancellationToken cancellationToken = default)
@@ -37,7 +36,7 @@ public class DocumentService(
                     await fileStorageService.SaveFileAsync(command.FileName, command.FileContent, cancellationToken);
                 Logger.LogInformation("File saved successfully at: {FilePath}", filePath);
 
-                var document = Mapper.Map<Domain.Entities.Document>(command);
+                var document = command.ToEntity();
                 document.Id = Guid.NewGuid();
                 document.FilePath = filePath;
                 document.UploadedAt = DateTime.UtcNow;
@@ -45,7 +44,7 @@ public class DocumentService(
                 await UnitOfWork.Documents.AddDocumentAsync(document, cancellationToken);
                 Logger.LogInformation("Document record created with ID: {DocumentId}", document.Id);
 
-                return Result<DocumentDto>.Success(Mapper.Map<DocumentDto>(document));
+                return Result<DocumentDto>.Success(document.ToDto());
             }
             catch (Exception ex)
             {
@@ -71,7 +70,7 @@ public class DocumentService(
             }
 
             Logger.LogInformation("Successfully retrieved document with ID: {DocumentId}", id);
-            return Result<DocumentDto?>.Success(Mapper.Map<DocumentDto>(document));
+            return Result<DocumentDto?>.Success(document.ToDto());
         }
         catch (Exception ex)
         {
@@ -146,7 +145,7 @@ public class DocumentService(
             Logger.LogInformation("Successfully retrieved {Count} documents for user: {UserId}",
                 documents.Count(), userId);
             
-            var resultDocuments = Mapper.Map<IEnumerable<DocumentDto>>(documents);
+            var resultDocuments = documents.Select(DocumentMapper.ToDto).ToList();
 
             foreach (var document in resultDocuments)
             {
@@ -183,7 +182,7 @@ public class DocumentService(
             Logger.LogInformation("Successfully retrieved {Count} documents for user: {UserId}",
                 documents.Count(), userId);
 
-            return Result<IEnumerable<DocumentDto>>.Success(Mapper.Map<IEnumerable<DocumentDto>>(documents));
+            return Result<IEnumerable<DocumentDto>>.Success(documents.Select(DocumentMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
@@ -204,7 +203,7 @@ public class DocumentService(
                 Logger.LogInformation("Successfully retrieved {Count} documents for assignment: {AssignmentId}",
                     documents.Count(), assignmentId);
 
-                var resultDocuments = Mapper.Map<IEnumerable<DocumentDto>>(documents);
+                var resultDocuments = documents.Select(DocumentMapper.ToDto).ToList();
 
                 foreach (var document in resultDocuments)
                 {
@@ -246,7 +245,7 @@ public class DocumentService(
             }
 
             Logger.LogInformation("Successfully retrieved document for user and assignment with IDs: {UserId}, {AssignmentId}", userId, assignmentId);
-            return Result<DocumentDto?>.Success(Mapper.Map<DocumentDto>(document));
+            return Result<DocumentDto?>.Success(document.ToDto());
         }
         catch (Exception ex)
         {

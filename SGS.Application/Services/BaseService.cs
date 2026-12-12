@@ -1,4 +1,3 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.Models;
 using SGS.DbContext.Repositories.UnitOfWork;
@@ -7,15 +6,13 @@ namespace SGS.Application.Services;
 
 /// <summary>
 /// Base service class that provides transaction management capabilities for service operations.
-/// Handles the transaction lifecycle (begin, commit, rollback) and provides logging and mapping support.
+/// Handles the transaction lifecycle (begin, commit, rollback) and provides logging support.
 /// </summary>
 public abstract class BaseService(
     IUnitOfWork unitOfWork,
-    ILogger logger,
-    IMapper mapper)
+    ILogger logger)
 {
     protected IUnitOfWork UnitOfWork { get; } = unitOfWork;
-    protected IMapper Mapper { get; } = mapper;
     protected ILogger Logger { get; } = logger;
     
     /// <summary>

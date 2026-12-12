@@ -1,4 +1,3 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using Moq;
 using SGS.Application.Interfaces;
@@ -17,7 +16,6 @@ namespace SGS.ServicesTests.Documents
         private readonly Mock<IFileStorageService> _fileStorageServiceMock = new();
         private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
         private readonly Mock<ILogger<DocumentService>> _loggerMock = new();
-        private readonly Mock<IMapper> _mapperMock = new();
         private readonly DocumentService _documentService;
         private readonly string _testFilesPath;
 
@@ -27,8 +25,7 @@ namespace SGS.ServicesTests.Documents
                 _extractionManagerMock.Object,
                 _fileStorageServiceMock.Object,
                 _unitOfWorkMock.Object,
-                _loggerMock.Object,
-                _mapperMock.Object
+                _loggerMock.Object
             );
 
             // Setup test directory and files

@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Enums;
 using SGS.DbContext.Repositories.UnitOfWork;
@@ -10,9 +10,8 @@ namespace SGS.Application.Services.User;
 
 public class UserService(
     IUnitOfWork unitOfWork,
-    ILogger<UserService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IUserService
+    ILogger<UserService> logger)
+    : BaseService(unitOfWork, logger), IUserService
 {
     public async Task<Result<UserDto>> UpdateUserAsync(Guid id, UserDto updateUserDto,
         CancellationToken cancellationToken = default)
@@ -28,7 +27,7 @@ public class UserService(
                 return Result<UserDto>.Failure("User not found");
             }
 
-            Mapper.Map(updateUserDto, existingUser);
+            updateUserDto.ApplyExistingUserMapping(existingUser);
 
             UnitOfWork.Users.Update(existingUser);
 
@@ -51,7 +50,7 @@ public class UserService(
             }
 
             Logger.LogInformation("Successfully updated user with ID: {UserId}", id);
-            return Result<UserDto>.Success(Mapper.Map<UserDto>(updateUserDto));
+            return Result<UserDto>.Success(updateUserDto);
         }
         catch (Exception ex)
         {
@@ -100,7 +99,7 @@ public class UserService(
             }
             
             Logger.LogInformation("Successfully retrieved user with ID: {UserId}", id);
-            return Result<UserDto?>.Success(Mapper.Map<UserDto>(user));
+            return Result<UserDto?>.Success(user.ToDto());
         }
         catch (Exception ex)
         {
@@ -124,13 +123,7 @@ public class UserService(
                 return Result<UserDto?>.Success(null);
             }
 
-            var result = new UserDto
-            {
-                Id = user.Id,
-                FullName = user.FullName,
-                Email = user.Email,
-                Role = user.Role.ToString(),
-            };
+            var result = user.ToDto();
 
             if (user.Role == UserRole.Student)
             {
@@ -165,7 +158,7 @@ public class UserService(
             var teachers = await UnitOfWork.Users.GetByRoleAsync(UserRole.Teacher, cancellationToken);
             Logger.LogInformation("Successfully retrieved {Count} teachers", teachers.Count());
 
-            return Result<IEnumerable<UserDto>>.Success(Mapper.Map<IEnumerable<UserDto>>(teachers));
+            return Result<IEnumerable<UserDto>>.Success(teachers.Select(UserMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
@@ -184,7 +177,7 @@ public class UserService(
             var students = await UnitOfWork.Users.GetByRoleAsync(UserRole.Student, cancellationToken);
             Logger.LogInformation("Successfully retrieved {Count} students", students.Count());
 
-            return Result<IEnumerable<UserDto>>.Success(Mapper.Map<IEnumerable<UserDto>>(students));
+            return Result<IEnumerable<UserDto>>.Success(students.Select(UserMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
