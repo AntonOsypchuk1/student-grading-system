@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SGS.API.Extensions.Configurations;
 using SGS.API.Middleware;
+using SGS.API.Validation;
 using SGS.Application;
 using SGS.DbContext;
 using SGS.DbContext.Data;
@@ -24,6 +25,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddApplication(builder.Configuration);
 builder.Services.AddSemanticAnalysisClient(builder.Configuration);
+builder.Services.AddApiValidation();
 builder.Services.AddControllers();
 
 builder.Services.AddEndpointsApiExplorer();
