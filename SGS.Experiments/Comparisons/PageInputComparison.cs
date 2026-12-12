@@ -152,9 +152,9 @@ public static class PageInputComparison
         string output = settings.OutputDirectory;
         Directory.CreateDirectory(output);
         string freshPath = Path.Combine(output, "prepared.json");
-        await WriteJsonAsync(freshPath, fresh, token);
+        await ExperimentArtifactWriter.WriteNewJsonAsync(freshPath, fresh, token, createDirectory: false);
         string freshHash = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(freshPath, token));
-        await WriteJsonAsync(Path.Combine(output, "run.json"), new
+        await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "run.json"), new
         {
             datasetId = dataset.Id, datasetVersion = dataset.Version,
             revision = settings.Revision, originalPreparedSha256 = DatasetPreparer.Sha256(snapshotBytes),
@@ -176,14 +176,13 @@ public static class PageInputComparison
                 extractionStatus = submissions[p.Case.Id].Status, textMatchesPrevious = submissions[p.Case.Id].Text == previous[p.Case.Id].Text,
                 textCharacters = textInputs[p.Case.Id].Text.Length, textFailure = textInputs[p.Case.Id].Failure
             })
-        }, token);
+        }, token, createDirectory: false);
 
         // One authenticated gRPC endpoint, shared evaluation runner and model provider; pair order alternates.
         using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
         var runner = new ExperimentRunner(client.EvaluateDocumentAsync);
         var attempts = new List<EvaluationAttempt>();
-        await using (var stream = new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write))
-        await using (var writer = new StreamWriter(stream))
+        await using (var writer = ExperimentArtifactWriter.CreateJsonLines(Path.Combine(output, "results.jsonl")))
         {
             for (int repetition = 1; repetition <= settings.Repetitions; repetition++)
             {
@@ -203,14 +202,13 @@ public static class PageInputComparison
 
                         var attempt = await runner.EvaluatePageInputAsync(p.Case, submissions[p.Case.Id], input, repetition, token);
                         attempts.Add(attempt);
-                        await writer.WriteLineAsync(JsonSerializer.Serialize(attempt, BenchmarkJson.Lines).AsMemory(), token);
-                        await writer.FlushAsync(token);
+                        await ExperimentArtifactWriter.WriteJsonLineAsync(writer, attempt, token);
                         Console.WriteLine($"{attempt.CaseId} [{repetition}/{settings.Repetitions}] {input.Mode}: {attempt.Status} {attempt.Score}");
                     }
                 }
             }
         }
-        await WriteJsonAsync(Path.Combine(output, "summary.json"), Summarize(dataset, attempts, extraction.Elapsed.TotalMilliseconds), token);
+        await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "summary.json"), Summarize(dataset, attempts, extraction.Elapsed.TotalMilliseconds), token, createDirectory: false);
         await WriteReviewCsvAsync(Path.Combine(output, "evidence-review.csv"), dataset, attempts, token);
         Console.WriteLine($"Recorded {attempts.Count} attempts; {attempts.Count(a => a.Status == AttemptStatus.Scored)} scored.");
         return attempts.Any(a => a.Status == AttemptStatus.Scored) ? 0 : 2;
@@ -321,7 +319,7 @@ public static class PageInputComparison
     private static async Task WriteReviewCsvAsync(string path, BenchmarkDataset dataset, IReadOnlyList<EvaluationAttempt> attempts, CancellationToken token)
     {
         var cases = dataset.Cases.ToDictionary(c => c.Id);
-        await using var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write), new UTF8Encoding(true));
+        await using var writer = ExperimentArtifactWriter.CreateCsv(path);
         await writer.WriteLineAsync("caseId,mode,repetition,criterionId,score,maxScore,referenceScore,referencePages,modelPages,observations,explanation,citationIssues,humanEvidenceCorrect,humanReviewNote".AsMemory(), token);
         foreach (var attempt in attempts.Where(a => a.Status == AttemptStatus.Scored))
         {
@@ -337,25 +335,8 @@ public static class PageInputComparison
                     string.Join(";", evidence.PageObservations.Select(o => o.Page)),
                     string.Join(" | ", evidence.PageObservations.Select(o => $"p{o.Page}: {o.Observation}")), evidence.Explanation,
                     string.Join(";", evidence.CitationIssues), "", ""];
-                await writer.WriteLineAsync(string.Join(",", fields.Select(Csv)).AsMemory(), token);
+                await ExperimentArtifactWriter.WriteCsvRowAsync(writer, fields, token);
             }
         }
-    }
-
-    private static string Csv(string? value)
-    {
-        value ??= "";
-        if (value.Length > 0 && "=+-@\t\r\n".Contains(value.TrimStart(' ').FirstOrDefault()))
-        {
-            value = "'" + value;
-        }
-
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
-    }
-
-    private static async Task WriteJsonAsync<T>(string path, T value, CancellationToken token)
-    {
-        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-        await JsonSerializer.SerializeAsync(stream, value, BenchmarkJson.Options, token);
     }
 }

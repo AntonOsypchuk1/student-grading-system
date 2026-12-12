@@ -87,15 +87,13 @@ internal static class RunExperimentCommand
         var runner = new ExperimentRunner(client.EvaluateDocumentAsync, selector);
 
         var attempts = new List<EvaluationAttempt>();
-        await using (var stream = new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write))
-        await using (var writer = new StreamWriter(stream))
+        await using (var writer = ExperimentArtifactWriter.CreateJsonLines(Path.Combine(output, "results.jsonl")))
         {
             await foreach (var attempt in runner.RunAsync(dataset, pipeline, repetitions, cancellationToken,
                 settings.DelayBetweenRequestsMs))
             {
                 attempts.Add(attempt);
-                await writer.WriteLineAsync(JsonSerializer.Serialize(attempt, BenchmarkJson.Lines).AsMemory(), cancellationToken);
-                await writer.FlushAsync(cancellationToken);
+                await ExperimentArtifactWriter.WriteJsonLineAsync(writer, attempt, cancellationToken);
                 Console.WriteLine($"{attempt.CaseId} [{attempt.Repetition}/{repetitions}]: {attempt.Status}");
             }
         }
