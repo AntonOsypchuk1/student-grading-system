@@ -13,12 +13,13 @@ namespace SGS.SemanticAnalysisTests.Validation;
 
 public sealed class EvaluationRequestValidatorTests
 {
-    private readonly EvaluationRequestValidator _validator = new();
+    private readonly EvaluationRequestValidator _validator = new(TestEvaluationSettings.Default);
 
     [Fact]
     public void Registration_DiscoversEvaluationValidator()
     {
         var services = new ServiceCollection();
+        services.AddOptions();
         services.AddSemanticValidation();
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();

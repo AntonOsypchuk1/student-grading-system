@@ -274,7 +274,7 @@ public sealed class AtomicVerificationTests
     }
 
     private AtomicEvidenceVerifier Verifier(StubRunner runner) =>
-        new(runner, _scorer, _risk, _policy, NullLogger<AtomicEvidenceVerifier>.Instance);
+        new(runner, _scorer, _risk, _policy, NullLogger<AtomicEvidenceVerifier>.Instance, TestEvaluationSettings.Default);
 
     private static AtomicRubricItem Item(string id, double points, bool critical = false, string? group = null) =>
         new(id, points, $"Requirement {id}", "Actual documented proof", critical, group);

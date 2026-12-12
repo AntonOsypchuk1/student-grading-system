@@ -1,4 +1,6 @@
 using FluentValidation;
+using Microsoft.Extensions.Options;
+using SemanticAnalysis.Service.Settings;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SGS.Grading;
 
@@ -6,8 +8,10 @@ namespace SemanticAnalysis.Service.Validation;
 
 public sealed class EvaluationRequestValidator : RequestValidator<EvaluationValidationInput>
 {
-    public EvaluationRequestValidator()
+    public EvaluationRequestValidator(IOptions<EvaluationInputSettings> options)
     {
+        var settings = options.Value;
+
         RuleFor(input => input.Request.PageCount)
             .Must((input, count) => count > 0 &&
                 HasNativePdf(input.Request) != !string.IsNullOrWhiteSpace(input.Request.DocumentText))
@@ -35,11 +39,11 @@ public sealed class EvaluationRequestValidator : RequestValidator<EvaluationVali
             .WithMessage("Document input and question are required.");
 
         RuleFor(input => input.Request.DocumentText)
-            .MaximumLength(100_000)
+            .MaximumLength(settings.MaxDocumentCharacters)
             .WithMessage("Document or question exceeds the supported text limit.");
 
         RuleFor(input => input.Request.Question)
-            .MaximumLength(10_000)
+            .MaximumLength(settings.MaxQuestionCharacters)
             .WithMessage("Document or question exceeds the supported text limit.");
 
         RuleFor(input => input.Request.MaxScore)
@@ -47,12 +51,12 @@ public sealed class EvaluationRequestValidator : RequestValidator<EvaluationVali
             .WithMessage("MaxScore must be finite and positive.");
 
         RuleFor(input => input.Request.Criteria)
-            .Must(HasValidCriterionCollection)
-            .WithMessage("Provide 1–50 criteria with unique IDs.");
+            .Must(criteria => HasValidCriterionCollection(criteria, settings.MaxCriteria))
+            .WithMessage($"Provide 1–{settings.MaxCriteria} criteria with unique IDs.");
 
         // Bound traversal before validating individual criteria. Keep the original item order
         // so the first error returned by the gRPC compatibility adapter is unchanged.
-        When(input => HasValidCriterionCollection(input.Request.Criteria), () =>
+        When(input => HasValidCriterionCollection(input.Request.Criteria, settings.MaxCriteria), () =>
         {
             RuleForEach(input => input.Request.Criteria)
                 .Cascade(CascadeMode.Continue)
@@ -71,8 +75,9 @@ public sealed class EvaluationRequestValidator : RequestValidator<EvaluationVali
 
     private static bool IsPositiveFinite(double value) => double.IsFinite(value) && value > 0;
 
-    private static bool HasValidCriterionCollection(IReadOnlyList<RubricCriterion>? criteria) =>
-        criteria is { Count: >= 1 and <= 50 } && criteria.All(criterion => criterion is not null) &&
+    private static bool HasValidCriterionCollection(IReadOnlyList<RubricCriterion>? criteria, int maxCriteria) =>
+        criteria is { Count: >= 1 } && criteria.Count <= maxCriteria &&
+        criteria.All(criterion => criterion is not null) &&
         criteria.Select(criterion => criterion.Id).Distinct(StringComparer.Ordinal).Count() == criteria.Count;
 
     private static bool HasValidCriterion(RubricCriterion criterion) =>

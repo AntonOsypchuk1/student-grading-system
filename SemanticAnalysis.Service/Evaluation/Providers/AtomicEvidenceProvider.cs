@@ -1,20 +1,25 @@
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Prompts.Abstractions;
+using SemanticAnalysis.Service.Settings;
+using SemanticAnalysis.Service.Validation;
 using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Evaluation.Providers;
 
 // Unlike criterion-score providers, this component returns judgments, not scores.
-public sealed class AtomicEvidenceProvider(IStructuredPromptRunner prompts)
+public sealed class AtomicEvidenceProvider(
+    IStructuredPromptRunner prompts,
+    IOptions<EvaluationInputSettings> options)
 {
     public async Task<AtomicEvidenceBatch> CollectAsync(string question, string documentText,
         AtomicRubric rubric, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(rubric);
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000 ||
-            string.IsNullOrWhiteSpace(documentText) || documentText.Length > 100_000)
+        if (!EvaluationInputRules.IsValidText(question, options.Value.MaxQuestionCharacters) ||
+            !EvaluationInputRules.IsValidText(documentText, options.Value.MaxDocumentCharacters))
         {
             throw new ArgumentException("A question and usable full document text within service limits are required.");
         }

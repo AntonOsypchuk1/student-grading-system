@@ -105,7 +105,7 @@ public sealed class GroundedRubricTests
         var pipeline = new OpenAnswerEvaluationPipeline([new GroundedRubricEvidenceProvider(runner)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(),
             NullLogger<OpenAnswerEvaluationPipeline>.Instance,
-            new EvaluationRequestValidator(), method);
+            new EvaluationRequestValidator(TestEvaluationSettings.Default), method);
         var result = await pipeline.EvaluateAsync(EvaluationTests.Request() with { PartialExtraction = true });
         Assert.Equal(80d, result.Score!.Value, 8);
         Assert.Equal(method, result.MethodVersion);
@@ -120,7 +120,7 @@ public sealed class GroundedRubricTests
         var pipeline = new OpenAnswerEvaluationPipeline([new GroundedRubricEvidenceProvider(runner)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(),
             NullLogger<OpenAnswerEvaluationPipeline>.Instance,
-            new EvaluationRequestValidator(), method);
+            new EvaluationRequestValidator(TestEvaluationSettings.Default), method);
         var result = await pipeline.EvaluateAsync(EvaluationTests.Request());
         Assert.Null(result.Score);
         Assert.Contains("provider_reason:llm-evidence-ids-v1:output_limit", result.Risk.Factors);

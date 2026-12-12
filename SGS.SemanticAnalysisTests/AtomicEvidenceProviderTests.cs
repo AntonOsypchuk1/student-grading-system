@@ -17,7 +17,8 @@ public sealed class AtomicEvidenceProviderTests
         var runner = new StubRunner(Response(
             Row("reset-1", "Supported", "E0001"),
             Row("reset-2", "InsufficientEvidence")));
-        var batch = await new AtomicEvidenceProvider(runner).CollectAsync("Reset both routers.", Document, rubric);
+        var batch = await new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default)
+            .CollectAsync("Reset both routers.", Document, rubric);
         var result = new AtomicRubricScorer().Score(rubric, batch);
 
         Assert.Equal(1, runner.Calls);
@@ -47,7 +48,7 @@ public sealed class AtomicEvidenceProviderTests
     {
         var runner = new StubRunner(Response(Row("reset-1", state, "E0001"), Row("reset-2", "InsufficientEvidence")));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            new AtomicEvidenceProvider(runner).CollectAsync("Reset.", "Evidence.", Rubric()));
+            new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default).CollectAsync("Reset.", "Evidence.", Rubric()));
         Assert.Equal(1, runner.Calls);
     }
 
@@ -58,7 +59,7 @@ public sealed class AtomicEvidenceProviderTests
     {
         var rubric = Rubric();
         var runner = new StubRunner(Response(Row("reset-1", "Supported", id), Row("reset-2", "InsufficientEvidence")));
-        var batch = await new AtomicEvidenceProvider(runner).CollectAsync("Reset.", "Evidence.", rubric);
+        var batch = await new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default).CollectAsync("Reset.", "Evidence.", rubric);
         Assert.Throws<InvalidDataException>(() => new AtomicRubricScorer().Score(rubric, batch));
         Assert.Equal(1, runner.Calls);
     }
@@ -68,7 +69,7 @@ public sealed class AtomicEvidenceProviderTests
     {
         var rubric = Rubric();
         var runner = new StubRunner(Response(Row("reset-1", "Supported", "E0001")));
-        var batch = await new AtomicEvidenceProvider(runner).CollectAsync("Reset.", "Evidence.", rubric);
+        var batch = await new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default).CollectAsync("Reset.", "Evidence.", rubric);
         Assert.Throws<InvalidDataException>(() => new AtomicRubricScorer().Score(rubric, batch));
         Assert.Equal(1, runner.Calls);
     }
@@ -77,7 +78,7 @@ public sealed class AtomicEvidenceProviderTests
     public async Task Cannot_score_batch_against_a_modified_rubric()
     {
         var runner = new StubRunner(Response(Row("reset-1", "Supported", "E0001"), Row("reset-2", "InsufficientEvidence")));
-        var batch = await new AtomicEvidenceProvider(runner).CollectAsync("Reset.", "Evidence.", Rubric());
+        var batch = await new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default).CollectAsync("Reset.", "Evidence.", Rubric());
         Assert.Throws<InvalidDataException>(() => new AtomicRubricScorer().Score(Rubric("v2"), batch));
     }
 
@@ -86,7 +87,7 @@ public sealed class AtomicEvidenceProviderTests
     {
         var runner = new StubRunner(Response(Row("reset-1", "Supported", "E0001"), Row("reset-2", "InsufficientEvidence"))) { HadRetry = true };
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            new AtomicEvidenceProvider(runner).CollectAsync("Reset.", "Evidence.", Rubric()));
+            new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default).CollectAsync("Reset.", "Evidence.", Rubric()));
         Assert.Equal(1, runner.Calls);
     }
 
@@ -94,7 +95,7 @@ public sealed class AtomicEvidenceProviderTests
     public async Task Invalid_or_cancelled_input_does_not_invoke_model()
     {
         var runner = new StubRunner(Response());
-        var provider = new AtomicEvidenceProvider(runner);
+        var provider = new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default);
         await Assert.ThrowsAsync<ArgumentException>(() => provider.CollectAsync("Reset.", " \n ", Rubric()));
         await Assert.ThrowsAsync<ArgumentException>(() => provider.CollectAsync("Reset.", new string('x', 100_001), Rubric()));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.CollectAsync("Reset.", "Evidence.", Rubric(), new CancellationToken(true)));
@@ -106,7 +107,7 @@ public sealed class AtomicEvidenceProviderTests
     {
         var rubric = Rubric();
         var runner = new StubRunner(Response(Row("reset-1", "Supported", "E0001"), Row("reset-2", "Supported", "E0001")));
-        var batch = await new AtomicEvidenceProvider(runner).CollectAsync("Reset both routers.", "One reset dialog.", rubric);
+        var batch = await new AtomicEvidenceProvider(runner, TestEvaluationSettings.Default).CollectAsync("Reset both routers.", "One reset dialog.", rubric);
         var result = new AtomicRubricScorer().Score(rubric, batch);
         Assert.Equal(0, result.CandidateScore, 8);
         Assert.Equal(10, result.UnresolvedCredit, 8);

@@ -118,7 +118,7 @@ public sealed class RubricEvidenceRepairTests
         var pipeline = new OpenAnswerEvaluationPipeline([new CriterionWiseLlmEvidenceProvider(runner)],
             new ComparativeGradeFusion(GradingStrategies.CriterionWise), new HeuristicRiskEstimator(),
             NullLogger<OpenAnswerEvaluationPipeline>.Instance,
-            new EvaluationRequestValidator(), GradingStrategies.CriterionWise);
+            new EvaluationRequestValidator(TestEvaluationSettings.Default), GradingStrategies.CriterionWise);
         var result = await pipeline.EvaluateAsync(request);
         Assert.Null(result.Score);
         Assert.Empty(result.Criteria);
