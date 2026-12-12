@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using SGS.Application.DTOs;
 using SGS.IntegrationTests.Controllers.Bases;
-using SGS.IntegrationTests.Controllers.Helpers;
 using SGS.IntegrationTests.TestData;
 
 namespace SGS.IntegrationTests.Controllers;
@@ -17,6 +16,8 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
     [Fact]
     public async Task GetCourseById_WithValidId_ReturnsCourse()
     {
+        await AuthenticateAsTeacher(_client);
+
         // Act
         var response = await _client.GetAsync($"{BaseUrl}/{TestDataSeeder.GuidCourse1}");
         
@@ -32,7 +33,6 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
     public async Task GetCoursesByTeacher_AsTeacher_ReturnsCourses()
     {
         await AuthenticateAsTeacher(_client);
-        TestAuthHandler.CurrentRole = "Teacher";
         
         var response = await _client.GetAsync($"{BaseUrl}/teacher/{TestDataSeeder.GuidTeacher}");
 
@@ -63,7 +63,6 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
     public async Task CreateCourse_AsTeacher_ReturnsCreated()
     {
         await AuthenticateAsTeacher(_client);
-        TestAuthHandler.CurrentRole = "Teacher";
         
         var command = new CreateCourseCommand()
         {
@@ -83,7 +82,6 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
     public async Task CreateCourse_WithInvalidLengths_ReturnsValidationProblem()
     {
         await AuthenticateAsTeacher(_client);
-        TestAuthHandler.CurrentRole = "Teacher";
 
         var command = new CreateCourseCommand { Title = "A", Description = "Short" };
         var response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
@@ -101,7 +99,6 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
     public async Task CreateCourse_WithNullTitleAndShortDescription_ReturnsBothErrors()
     {
         await AuthenticateAsTeacher(_client);
-        TestAuthHandler.CurrentRole = "Teacher";
 
         var command = new CreateCourseCommand { Title = null!, Description = "Short" };
         var response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
@@ -122,11 +119,7 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
             Title = "Unauthorized Course"
         };
 
-        HttpResponseMessage response;
-        using (TestContext.SimulateUnauthorizedScope())
-        {
-            response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
-        }
+        var response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

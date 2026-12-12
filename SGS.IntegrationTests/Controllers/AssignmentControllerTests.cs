@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using SGS.Application.DTOs;
 using SGS.IntegrationTests.Controllers.Bases;
-using SGS.IntegrationTests.Controllers.Helpers;
 using SGS.IntegrationTests.TestData;
 
 namespace SGS.IntegrationTests.Controllers;
@@ -48,7 +47,6 @@ public class AssignmentControllerTests(CustomWebApplicationFactory<Program> fact
     public async Task CreateAssignment_AsTeacher_ReturnsCreated()
     {
         await AuthenticateAsTeacher(_client);
-        TestAuthHandler.CurrentRole = "Teacher";
         
         // Arrange
         var command = new CreateAssignmentCommand
@@ -86,11 +84,7 @@ public class AssignmentControllerTests(CustomWebApplicationFactory<Program> fact
         };
 
         // Act
-        HttpResponseMessage response;
-        using (TestContext.SimulateUnauthorizedScope())
-        {
-            response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
-        }
+        var response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);

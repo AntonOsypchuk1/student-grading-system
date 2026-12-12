@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenCvSharp;
 using SGS.DocumentProcessing.Options;
@@ -20,7 +21,7 @@ public sealed class DiagramRecognitionTests
 
     // The expected topology sizes were inspected in the four existing lab PDFs.
     // Probe every embedded image, including non-diagram screenshots.
-    [Theory]
+    [OpenCvTheory]
     [InlineData("lab1.pdf", "2:1,3:2")]
     [InlineData("lab2.pdf", "7:6")]
     [InlineData("lab3.pdf", "12:11")]
@@ -63,7 +64,7 @@ public sealed class DiagramRecognitionTests
         }
     }
 
-    [Fact]
+    [OpenCvFact]
     public async Task Diagram_evidence_survives_empty_ocr_and_preserves_chunk_provenance()
     {
         byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Documents", "Fixtures", "lab1.pdf"));
@@ -122,4 +123,23 @@ public sealed class DiagramRecognitionTests
         public Task<OcrRecognition> RecognizeLabelAsync(DocumentImage image, CancellationToken cancellationToken = default)
             => Task.FromResult(new OcrRecognition(OcrStatus.Recognized, "Device") { MeanConfidence = .9f });
     }
+}
+
+internal static class OpenCvTestRuntime
+{
+    public static string? SkipReason =>
+        RuntimeInformation.ProcessArchitecture == Architecture.X64 &&
+        (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+            ? null
+            : "The bundled OpenCvSharp native runtime requires Windows x64 or Linux x64.";
+}
+
+internal sealed class OpenCvFactAttribute : FactAttribute
+{
+    public OpenCvFactAttribute() => Skip = OpenCvTestRuntime.SkipReason;
+}
+
+internal sealed class OpenCvTheoryAttribute : TheoryAttribute
+{
+    public OpenCvTheoryAttribute() => Skip = OpenCvTestRuntime.SkipReason;
 }
