@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SemanticAnalysis.Service.Prompts.Models;
-using SemanticAnalysis.Service.Protos;
+using static SemanticAnalysis.Service.Prompts.Transport.OpenRouterResponseDiagnostics;
 
 namespace SemanticAnalysis.Service.Prompts.Transport;
 
@@ -59,16 +59,21 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
             if (!response.IsSuccessStatusCode)
             {
                 // Some error envelopes include billed usage; absent values stay absent.
-                try { using var error = JsonDocument.Parse(payload); ReadUsage(error.RootElement, call); }
-                catch (JsonException) { }
+                try
+                {
+                    using var error = JsonDocument.Parse(payload);
+                    ReadUsage(error.RootElement, call, allowNegativeTokenCounts: false);
+                }
+                catch (JsonException)
+                {
+                    // The original HTTP error remains the outcome when its body is not JSON.
+                }
                 return response;
             }
             using var json = JsonDocument.Parse(payload);
             var root = json.RootElement;
-            ReadUsage(root, call);
-            call.ResponseId = Text(root, "id");
-            call.Model = Text(root, "model");
-            call.Provider = Text(root, "provider");
+            ReadUsage(root, call, allowNegativeTokenCounts: false);
+            ReadIdentity(root, call);
             var choices = Property(root, "choices");
             if (Property(root, "error").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
                 choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1)
@@ -76,16 +81,7 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
                 throw new InvalidDataException("Invalid atomic completion envelope.");
             }
 
-            var choice = choices[0];
-            var message = Property(choice, "message");
-            call.FinishReason = Text(choice, "finish_reason");
-            call.RawOutput = Text(message, "content");
-            var annotations = Property(message, "annotations");
-            call.FileAnnotationCount = annotations.ValueKind == JsonValueKind.Array
-                ? annotations.EnumerateArray().Count(a => Text(a, "type") == "file") : 0;
-            call.TransportComparable = string.Equals(call.Provider, calls.ExpectedProvider, StringComparison.OrdinalIgnoreCase) &&
-                (call.Model == calls.ExpectedModel || call.Model.StartsWith(calls.ExpectedModel + "-", StringComparison.Ordinal)) &&
-                call.FileAnnotationCount == 0;
+            var message = ReadCompletion(choices[0], call, calls.ExpectedModel, calls.ExpectedProvider);
             if (!call.TransportComparable)
             {
                 throw new InvalidDataException("Atomic model/provider routing mismatch.");
@@ -96,7 +92,7 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
                 throw new PromptOutputLimitException(invocation.Prompt);
             }
 
-            if (call.FinishReason != "stop" || string.IsNullOrWhiteSpace(call.RawOutput) || !string.IsNullOrEmpty(Text(message, "refusal")))
+            if (call.FinishReason != "stop" || string.IsNullOrWhiteSpace(call.RawOutput) || !string.IsNullOrEmpty(StringProperty(message, "refusal")))
             {
                 throw new InvalidDataException("Incomplete or refused atomic output.");
             }
@@ -109,38 +105,12 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
             response?.Dispose();
             throw;
         }
-        finally { call.LatencyMs = watch.Elapsed.TotalMilliseconds; }
-    }
-
-    private static void ReadUsage(JsonElement root, ModelCallDiagnostics call)
-    {
-        var usage = Property(root, "usage");
-        if (Integer(usage, "prompt_tokens") is int input)
+        finally
         {
-            call.PromptTokens = input;
-        }
-
-        if (Integer(usage, "completion_tokens") is int output)
-        {
-            call.CompletionTokens = output;
-        }
-
-        if (Integer(usage, "total_tokens") is int total)
-        {
-            call.TotalTokens = total;
-        }
-
-        var cost = Property(usage, "cost");
-        if (cost.ValueKind == JsonValueKind.Number && cost.TryGetDouble(out double dollars) && double.IsFinite(dollars) && dollars >= 0)
-        {
-            call.CostUsd = dollars;
+            call.LatencyMs = watch.Elapsed.TotalMilliseconds;
         }
     }
 
-    private static JsonElement Property(JsonElement node, string name) =>
-        node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var value) ? value : default;
-    private static string Text(JsonElement node, string name) => Property(node, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() ?? "" : "";
-    private static int? Integer(JsonElement node, string name) => Property(node, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int n) && n >= 0 ? n : null;
     protected override void Dispose(bool disposing)
     {
         if (disposing)
