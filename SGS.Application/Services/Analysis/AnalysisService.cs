@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Application.Services.Grading;
 using SGS.Domain.Entities;
@@ -12,9 +12,8 @@ namespace SGS.Application.Services.Analysis;
 public class AnalysisService(
     IAiService aiService,
     IUnitOfWork unitOfWork,
-    ILogger<GradingService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IAnalysisService
+    ILogger<GradingService> logger)
+    : BaseService(unitOfWork, logger), IAnalysisService
 {
     public async Task<Result<AnalysisResultDto?>> AnalyzeDocumentAsync(Guid documentId,
         CancellationToken cancellationToken = default)
@@ -82,7 +81,7 @@ public class AnalysisService(
                 Logger.LogInformation("Created analysis result with ID: {AnalysisId} for document: {DocumentId}",
                     analysisEntity.Id, documentId);
 
-                return Result<AnalysisResultDto?>.Success(Mapper.Map<AnalysisResultDto>(analysisEntity));
+                return Result<AnalysisResultDto?>.Success(analysisEntity.ToDto());
             }
             catch (Exception ex)
             {
@@ -124,7 +123,7 @@ public class AnalysisService(
                 AreasForImprovement = analysisResult.AreasForImprovement,
                 IsApproved = analysisResult.IsApproved,
                 CreatedAt = analysisResult.CreatedAt,
-                Grade = Mapper.Map<GradeDto>(grade) ?? null
+                Grade = grade.ToDto()
             };
             
             if (analysisDto.Grade == null)
@@ -157,7 +156,7 @@ public class AnalysisService(
             }
             
             Logger.LogInformation("Successfully retrieved analysis result with ID: {AnalysisId}", analysisId);
-            return Result<AnalysisResultDto?>.Success(Mapper.Map<AnalysisResultDto>(result));
+            return Result<AnalysisResultDto?>.Success(result.ToDto());
         }
         catch (Exception ex)
         {

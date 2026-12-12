@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Entities;
 using SGS.Domain.Enums;
@@ -11,9 +11,8 @@ namespace SGS.Application.Services.Course;
 
 public class CourseService(
     IUnitOfWork unitOfWork,
-    ILogger<CourseService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), ICourseService
+    ILogger<CourseService> logger)
+    : BaseService(unitOfWork, logger), ICourseService
 {
     public async Task<Result<CourseDto>> CreateCourseAsync(CreateCourseCommand command,
         CancellationToken cancellationToken = default)
@@ -23,17 +22,13 @@ public class CourseService(
             Logger.LogInformation("Creating course with title: {Title}", command.Title);
             try
             {
-                var course = new Domain.Entities.Course
-                {
-                    Id = Guid.NewGuid(),
-                    Title = command.Title,
-                    Description = command.Description
-                };
+                var course = command.ToEntity();
+                course.Id = Guid.NewGuid();
 
                 await UnitOfWork.Courses.AddCourseAsync(course, cancellationToken);
                 Logger.LogInformation("Successfully created course with ID: {CourseId}", course.Id);
 
-                return Result<CourseDto>.Success(Mapper.Map<CourseDto>(course));
+                return Result<CourseDto>.Success(course.ToDto());
             }
             catch (Exception ex)
             {
@@ -51,7 +46,7 @@ public class CourseService(
             var courses = await UnitOfWork.Courses.GetAllAsync(cancellationToken);
             Logger.LogInformation("Successfully retrieved {Count} courses", courses.Count());
 
-            return Result<IEnumerable<CourseDto>>.Success(Mapper.Map<IEnumerable<CourseDto>>(courses));
+            return Result<IEnumerable<CourseDto>>.Success(courses.Select(CourseMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
@@ -75,7 +70,7 @@ public class CourseService(
             }
 
             Logger.LogInformation("Successfully retrieved course with ID: {CourseId}", courseId);
-            return Result<CourseDto?>.Success(Mapper.Map<CourseDto>(course));
+            return Result<CourseDto?>.Success(course.ToDto());
         }
         catch (Exception ex)
         {
@@ -95,7 +90,7 @@ public class CourseService(
             Logger.LogInformation("Successfully retrieved {Count} courses for teacher: {TeacherId}", 
                 courses.Count(), teacherId);
 
-            return Result<IEnumerable<CourseDto>>.Success(Mapper.Map<IEnumerable<CourseDto>>(courses));
+            return Result<IEnumerable<CourseDto>>.Success(courses.Select(CourseMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
@@ -115,7 +110,7 @@ public class CourseService(
             Logger.LogInformation("Successfully retrieved {Count} courses for student: {StudentId}", 
                 courses.Count(), studentId);
 
-            return Result<IEnumerable<CourseDto>>.Success(Mapper.Map<IEnumerable<CourseDto>>(courses));
+            return Result<IEnumerable<CourseDto>>.Success(courses.Select(CourseMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
