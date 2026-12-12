@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using SGS.Application.DTOs;
 using SGS.IntegrationTests.Controllers.Bases;
-using SGS.IntegrationTests.Controllers.Helpers;
 using SGS.IntegrationTests.TestData;
 
 namespace SGS.IntegrationTests.Controllers;
@@ -16,6 +15,8 @@ public class CriteriaControllerTests(CustomWebApplicationFactory<Program> factor
     [Fact]
     public async Task GetCriteria_WithValidId_ReturnsCriteria()
     {
+        await AuthenticateAsTeacher(_client);
+
         // Act
         var response = await _client.GetAsync($"{BaseUrl}/{TestDataSeeder.GuidCriteria}");
 
@@ -30,6 +31,8 @@ public class CriteriaControllerTests(CustomWebApplicationFactory<Program> factor
     [Fact]
     public async Task GetCriteria_WithInvalidId_ReturnsNotFound()
     {
+        await AuthenticateAsTeacher(_client);
+
         // Arrange
         var invalidId = Guid.NewGuid();
 
@@ -89,11 +92,7 @@ public class CriteriaControllerTests(CustomWebApplicationFactory<Program> factor
             AssignmentId = TestDataSeeder.GuidAssignment
         };
 
-        HttpResponseMessage response;
-        using (TestContext.SimulateUnauthorizedScope())
-        {
-            response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
-        }
+        var response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

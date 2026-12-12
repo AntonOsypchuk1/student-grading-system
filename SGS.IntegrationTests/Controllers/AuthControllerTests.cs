@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using SGS.API.DTOs;
 using SGS.Application.DTOs;
 using SGS.IntegrationTests.Controllers.Bases;
-using SGS.IntegrationTests.Controllers.Helpers;
 
 namespace SGS.IntegrationTests.Controllers;
 
@@ -60,12 +59,9 @@ public class AuthControllerTests(CustomWebApplicationFactory<Program> factory) :
         
         Assert.Equal(HttpStatusCode.OK, logoutResponse.StatusCode);
         
-        // 6. Verify the token is invalidated
-        using (TestContext.SimulateUnauthorizedScope())
-        {
-            var meResponse3 = await _client.GetAsync("/api/users/me");
-            Assert.Equal(HttpStatusCode.Unauthorized, meResponse3.StatusCode);
-        }
+        // 6. Verify the revoked refresh token cannot be reused
+        var reuseResponse = await _client.PostAsJsonAsync($"{BaseUrl}/refresh", logoutRequest);
+        Assert.Equal(HttpStatusCode.Unauthorized, reuseResponse.StatusCode);
     }
     
     [Fact]
@@ -143,6 +139,7 @@ public class AuthControllerTests(CustomWebApplicationFactory<Program> factory) :
         var authResponse = await loginResponse.Content.ReadFromJsonAsync<AuthResponseDto>();
         
         string oldAccessToken = authResponse!.Token;
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", oldAccessToken);
         var refreshRequest = new RefreshTokenRequestDto { RefreshToken = authResponse.RefreshToken };
         
         await Task.Delay(1100);

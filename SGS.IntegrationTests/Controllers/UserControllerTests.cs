@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using SGS.Application.DTOs;
 using SGS.IntegrationTests.Controllers.Bases;
-using SGS.IntegrationTests.Controllers.Helpers;
 using SGS.IntegrationTests.TestData;
 
 namespace SGS.IntegrationTests.Controllers;
@@ -28,11 +27,7 @@ public class UserControllerTests(CustomWebApplicationFactory<Program> factory) :
     [Fact]
     public async Task GetCurrentUser_Unauthenticated_ReturnsUnauthorized()
     {
-        HttpResponseMessage response;
-        using (TestContext.SimulateUnauthorizedScope())
-        {
-            response = await _client.GetAsync($"{BaseUrl}/me");
-        }
+        var response = await _client.GetAsync($"{BaseUrl}/me");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

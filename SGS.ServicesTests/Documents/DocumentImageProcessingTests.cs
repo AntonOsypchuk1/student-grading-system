@@ -127,7 +127,7 @@ public sealed class DocumentImageProcessingTests(ITestOutputHelper output)
         Assert.Throws<ArgumentOutOfRangeException>(() => options.GetEffectiveScaleFactor(100, 100));
     }
 
-    [Fact]
+    [OcrIntegrationFact]
     public async Task Lab1_real_tesseract_recovers_console_and_ip_configuration_evidence()
     {
         using var provider = new TesseractImageOcrProvider(new TesseractOcrOptions

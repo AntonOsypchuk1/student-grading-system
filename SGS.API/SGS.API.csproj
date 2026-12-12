@@ -9,7 +9,6 @@
         <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
         <GenerateDependencyFile>true</GenerateDependencyFile>
-        <IsTestProject>true</IsTestProject>
         <ShadowCopyAssets>false</ShadowCopyAssets>
     </PropertyGroup>
     
