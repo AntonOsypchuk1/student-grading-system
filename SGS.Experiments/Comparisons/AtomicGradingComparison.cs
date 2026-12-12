@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
-using Grpc.Net.Client;
 using SemanticAnalysis.Service.Protos;
 using SGS.Grading;
 using SGS.Experiments.Configuration;
@@ -39,9 +38,7 @@ public static class AtomicGradingComparison
             throw new ArgumentException($"The controlled pilot requires {PageInputContract.Model} and one repetition.");
         }
 
-        if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
-            !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        if (!ExperimentGrpcClient.TryValidateEndpoint(settings.ServiceUrl, out var uri))
         {
             throw new ArgumentException("Use HTTPS or HTTP on loopback for the semantic service.");
         }
@@ -118,11 +115,8 @@ public static class AtomicGradingComparison
                 characters = i.Text.Text.Length, items = i.Rubric.Criteria.Sum(c => c.Items.Count) })
         }, token);
 
-        using var channel = GrpcChannel.ForAddress(uri);
-        var client = new SemanticAnalysisService.SemanticAnalysisServiceClient(channel);
-        Metadata Headers() => new() { { "x-api-key", settings.ApiKey! } };
-        var baselineRunner = new ExperimentRunner(async (request, ct) => await client.EvaluateDocumentAsync(request,
-            headers: Headers(), deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: ct));
+        using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
+        var baselineRunner = new ExperimentRunner(client.EvaluateDocumentAsync);
         var pairs = new List<Pair>();
         int rpcCount = 0;
         async Task DelayAsync()
@@ -199,7 +193,7 @@ public static class AtomicGradingComparison
                     PartialExtraction = i.Submission.Status == SGS.DocumentProcessing.Models.ExtractionStatus.Partial,
                     Verify = true, CompactVerificationContext = settings.CompactVerificationContext, ExpectedModel = PageInputContract.Model, ExpectedProvider = PageInputContract.Provider,
                     ExpectedMaxTokens = PageInputContract.MaxTokens
-                }, headers: Headers(), deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: token);
+                }, token);
                 return (response, watch.Elapsed.TotalMilliseconds, null);
             }
             catch (RpcException ex) when (!token.IsCancellationRequested)

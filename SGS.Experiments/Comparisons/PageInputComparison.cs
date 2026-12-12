@@ -3,8 +3,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Google.Protobuf;
-using Grpc.Core;
-using Grpc.Net.Client;
 using iText.Kernel.Pdf;
 using Microsoft.Extensions.Logging.Abstractions;
 using SemanticAnalysis.Service.Protos;
@@ -33,9 +31,7 @@ public static class PageInputComparison
             throw new ArgumentException($"Set Experiment:ModelLabel to {PageInputContract.Model}.");
         }
 
-        if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
-            !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        if (!ExperimentGrpcClient.TryValidateEndpoint(settings.ServiceUrl, out var uri))
         {
             throw new ArgumentException("Use HTTPS or an HTTP loopback semantic service.");
         }
@@ -183,11 +179,8 @@ public static class PageInputComparison
         }, token);
 
         // One authenticated gRPC endpoint, shared evaluation runner and model provider; pair order alternates.
-        using var channel = GrpcChannel.ForAddress(uri);
-        var client = new SemanticAnalysisService.SemanticAnalysisServiceClient(channel);
-        var runner = new ExperimentRunner(async (request, ct) => await client.EvaluateDocumentAsync(request,
-            headers: new Metadata { { "x-api-key", settings.ApiKey! } },
-            deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds), cancellationToken: ct));
+        using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
+        var runner = new ExperimentRunner(client.EvaluateDocumentAsync);
         var attempts = new List<EvaluationAttempt>();
         await using (var stream = new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write))
         await using (var writer = new StreamWriter(stream))

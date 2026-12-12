@@ -1,7 +1,4 @@
 using System.Text.Json;
-using Grpc.Core;
-using Grpc.Net.Client;
-using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Services.Processing;
 using SGS.Experiments.Reporting;
 using SGS.Experiments.Configuration;
@@ -26,10 +23,7 @@ internal static class RunExperimentCommand
             RetrievalGradingPolicy.ValidatePipeline(pipeline);
         }
         string key = settings.ApiKey!;
-        if (!Uri.TryCreate(settings.ServiceUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
-            !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) ||
-            !string.IsNullOrEmpty(uri.Fragment))
+        if (!ExperimentGrpcClient.TryValidateEndpoint(settings.ServiceUrl, out var uri))
         {
             throw new ArgumentException("Use an HTTPS service endpoint, or HTTP for a loopback service only.");
         }
@@ -89,14 +83,8 @@ internal static class RunExperimentCommand
             revision = string.IsNullOrWhiteSpace(settings.Revision) ? null : settings.Revision
         }, cancellationToken);
 
-        using var channel = GrpcChannel.ForAddress(uri);
-        var client = new SemanticAnalysisService.SemanticAnalysisServiceClient(channel);
-        var runner = new ExperimentRunner(async (request, token) => await client
-            .EvaluateDocumentAsync(
-                request,
-                headers: new Metadata { { "x-api-key", key } },
-                deadline: DateTime.UtcNow.AddSeconds(settings.TimeoutSeconds),
-                cancellationToken: token), selector);
+        using var client = new ExperimentGrpcClient(uri, key, settings.TimeoutSeconds);
+        var runner = new ExperimentRunner(client.EvaluateDocumentAsync, selector);
 
         var attempts = new List<EvaluationAttempt>();
         await using (var stream = new FileStream(Path.Combine(output, "results.jsonl"), FileMode.CreateNew, FileAccess.Write))
