@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
 using SGS.Application.DTOs;
 using SGS.IntegrationTests.Controllers.Bases;
 using SGS.IntegrationTests.Controllers.Helpers;
@@ -76,6 +77,40 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
         var course = await response.Content.ReadFromJsonAsync<CourseDto>();
         Assert.NotNull(course);
         Assert.Equal(command.Title, course!.Title);
+    }
+
+    [Fact]
+    public async Task CreateCourse_WithInvalidLengths_ReturnsValidationProblem()
+    {
+        await AuthenticateAsTeacher(_client);
+        TestAuthHandler.CurrentRole = "Teacher";
+
+        var command = new CreateCourseCommand { Title = "A", Description = "Short" };
+        var response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal("The field Title must be a string with a minimum length of 3 and a maximum length of 100.",
+            Assert.Single(problem.Errors[nameof(CreateCourseCommand.Title)]));
+        Assert.Equal("The field Description must be a string with a minimum length of 10 and a maximum length of 500.",
+            Assert.Single(problem.Errors[nameof(CreateCourseCommand.Description)]));
+    }
+
+    [Fact]
+    public async Task CreateCourse_WithNullTitleAndShortDescription_ReturnsBothErrors()
+    {
+        await AuthenticateAsTeacher(_client);
+        TestAuthHandler.CurrentRole = "Teacher";
+
+        var command = new CreateCourseCommand { Title = null!, Description = "Short" };
+        var response = await _client.PostAsJsonAsync($"{BaseUrl}/create", command);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Contains(nameof(CreateCourseCommand.Title), problem.Errors.Keys);
+        Assert.Contains(nameof(CreateCourseCommand.Description), problem.Errors.Keys);
     }
 
     [Fact]
