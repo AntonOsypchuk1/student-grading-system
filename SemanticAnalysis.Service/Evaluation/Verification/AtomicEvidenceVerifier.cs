@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Providers;
@@ -7,7 +8,6 @@ using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Settings;
 using SemanticAnalysis.Service.Validation;
-using System.Text.Json;
 
 namespace SemanticAnalysis.Service.Evaluation.Verification;
 
@@ -32,12 +32,7 @@ public sealed class AtomicEvidenceVerifier(
 
         // Validate the complete E1 result before spending another model invocation.
         var initialScore = scorer.Score(rubric, initialBatch);
-        var fragments = initialBatch.Fragments.ToDictionary(f => f.Id, f => f.Text, StringComparer.Ordinal);
-        if (fragments.Count == 0 || fragments.Any(f => string.IsNullOrWhiteSpace(f.Key) || string.IsNullOrWhiteSpace(f.Value)) ||
-            fragments.Values.Sum(text => (long)text.Length) > options.Value.MaxDocumentCharacters)
-        {
-            throw new InvalidDataException("Invalid initial evidence context.");
-        }
+        ValidateInitialContext(initialBatch);
 
         var initialRisk = riskEstimator.Assess(initialScore, partialExtraction);
         var auditScore = scorer.Score(rubric, initialBatch, applyDeterministicChecks: true);
@@ -53,12 +48,7 @@ public sealed class AtomicEvidenceVerifier(
         }
 
         var selectedIds = selections.Select(s => s.ItemId).ToHashSet(StringComparer.Ordinal);
-        var selectedGroups = rubric.Criteria.SelectMany(c => c.Items)
-            .Where(i => selectedIds.Contains(i.Id) && i.DistinctEvidenceGroup is not null)
-            .Select(i => i.DistinctEvidenceGroup).ToHashSet(StringComparer.Ordinal);
-        // Keep related criteria/groups for dependencies, not unrelated rubric text.
-        var verificationCriteria = rubric.Criteria.Where(c => c.Items.Any(i => selectedIds.Contains(i.Id) ||
-            (i.DistinctEvidenceGroup is not null && selectedGroups.Contains(i.DistinctEvidenceGroup)))).ToArray();
+        var verificationCriteria = SelectVerificationCriteria(rubric, selectedIds);
         // Use the scorer's validated judgment snapshots rather than mutable caller lists.
         var original = initialScore.Criteria.SelectMany(c => c.Items).Select(i => i.Judgment).ToArray();
         var context = VerificationContextSelector.Select(initialBatch, auditScore, verificationCriteria, selectedIds,
@@ -69,20 +59,8 @@ public sealed class AtomicEvidenceVerifier(
 
         try
         {
-            var output = await prompts.RunAsync<AtomicRubricResponse>(
-                context.IsCompact ? "VerifyAtomicRubricCompact" : "VerifyAtomicRubric", new
-            {
-                Question = question,
-                // Request judgments only for selected IDs, with the relevant rubric context.
-                // No E1 decisions or scores.
-                Criteria = verificationCriteria.Select(c => new
-                {
-                    c.Id,
-                    Items = c.Items.Select(i => new { i.Id, i.Requirement, i.EvidenceRule, i.DistinctEvidenceGroup })
-                }),
-                SelectedItemIds = selections.Select(s => s.ItemId).ToArray(),
-                EvidenceFragments = context.Fragments
-            }, cancellationToken);
+            var output = await RequestVerificationAsync(question, verificationCriteria, selections, context,
+                cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (output.HadRetry)
             {
@@ -90,28 +68,7 @@ public sealed class AtomicEvidenceVerifier(
             }
 
             verification = AtomicEvidenceProvider.ParseJudgments(output.Value);
-            if (verification.Count != selectedIds.Count ||
-                verification.Select(v => v.ItemId).Distinct(StringComparer.Ordinal).Count() != selectedIds.Count ||
-                verification.Any(v => !selectedIds.Contains(v.ItemId)))
-            {
-                throw new InvalidDataException("Verifier must return exactly the selected item IDs.");
-            }
-
-            // Validate against the actual request, not merely the complete original document.
-            if (verification.Any(v => v.EvidenceIds.Any(id => !context.Fragments.ContainsKey(id)) ||
-                (v.DistinctProof is { } proof && !context.Fragments.ContainsKey(proof.EvidenceId))))
-            {
-                throw new InvalidDataException("Verifier cited evidence outside its supplied context.");
-            }
-
-            verifiedById = verification.ToDictionary(v => v.ItemId, StringComparer.Ordinal);
-            // Reuse the scorer's complete-set contract, including evidence IDs and explanations.
-            // This temporary result is validation only, never the final E2 score.
-            var validationBatch = initialBatch with
-            {
-                Judgments = original.Select(j => verifiedById.GetValueOrDefault(j.ItemId) ?? j).ToArray()
-            };
-            scorer.Score(rubric, validationBatch);
+            verifiedById = ValidateVerification(rubric, initialBatch, original, verification, selectedIds, context);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -134,6 +91,99 @@ public sealed class AtomicEvidenceVerifier(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        var (finalJudgments, agreed, disputed) = MergeJudgments(initialScore, original, selectedIds, verifiedById,
+            failure);
+
+        var finalBatch = initialBatch with { Judgments = Array.AsReadOnly(finalJudgments) };
+        var finalScore = scorer.Score(rubric, finalBatch, applyDeterministicChecks: true);
+        // Citation-seeded agreement is weaker than an independent full-document recheck.
+        // Keep its agreement in the trace but do not award the full-context risk discount.
+        var finalRisk = riskEstimator.Assess(finalScore, partialExtraction,
+            context.IsCompact ? null : agreed.ToHashSet(StringComparer.Ordinal));
+        return new AtomicVerificationResult(initialBatch, initialScore, initialRisk, maxUnits, selections,
+            failure is null ? AtomicVerificationStatus.Completed : AtomicVerificationStatus.Failed,
+            verification, agreed.AsReadOnly(), disputed.AsReadOnly(), failure, finalBatch, finalScore, finalRisk)
+        {
+            VerificationContextMode = context.IsCompact ? "compact" : "full",
+            VerificationContextReason = context.Reason,
+            VerificationFragmentIds = context.Fragments.Keys.ToArray()
+        };
+    }
+
+    private void ValidateInitialContext(AtomicEvidenceBatch initialBatch)
+    {
+        var fragments = initialBatch.Fragments.ToDictionary(f => f.Id, f => f.Text, StringComparer.Ordinal);
+        if (fragments.Count == 0 || fragments.Any(f => string.IsNullOrWhiteSpace(f.Key) || string.IsNullOrWhiteSpace(f.Value)) ||
+            fragments.Values.Sum(text => (long)text.Length) > options.Value.MaxDocumentCharacters)
+        {
+            throw new InvalidDataException("Invalid initial evidence context.");
+        }
+    }
+
+    private static IReadOnlyList<AtomicRubricCriterion> SelectVerificationCriteria(AtomicRubric rubric,
+        IReadOnlySet<string> selectedIds)
+    {
+        var selectedGroups = rubric.Criteria.SelectMany(c => c.Items)
+            .Where(i => selectedIds.Contains(i.Id) && i.DistinctEvidenceGroup is not null)
+            .Select(i => i.DistinctEvidenceGroup).ToHashSet(StringComparer.Ordinal);
+        // Keep related criteria/groups for dependencies, not unrelated rubric text.
+        return rubric.Criteria.Where(c => c.Items.Any(i => selectedIds.Contains(i.Id) ||
+            (i.DistinctEvidenceGroup is not null && selectedGroups.Contains(i.DistinctEvidenceGroup)))).ToArray();
+    }
+
+    private Task<PromptOutput<AtomicRubricResponse>> RequestVerificationAsync(string question,
+        IReadOnlyList<AtomicRubricCriterion> verificationCriteria, IReadOnlyList<VerificationSelection> selections,
+        VerificationContext context, CancellationToken cancellationToken)
+    {
+        return prompts.RunAsync<AtomicRubricResponse>(
+            context.IsCompact ? "VerifyAtomicRubricCompact" : "VerifyAtomicRubric", new
+        {
+            Question = question,
+            // Request judgments only for selected IDs, with the relevant rubric context.
+            // No E1 decisions or scores.
+            Criteria = verificationCriteria.Select(c => new
+            {
+                c.Id,
+                Items = c.Items.Select(i => new { i.Id, i.Requirement, i.EvidenceRule, i.DistinctEvidenceGroup })
+            }),
+            SelectedItemIds = selections.Select(s => s.ItemId).ToArray(),
+            EvidenceFragments = context.Fragments
+        }, cancellationToken);
+    }
+
+    private Dictionary<string, AtomicEvidence> ValidateVerification(AtomicRubric rubric,
+        AtomicEvidenceBatch initialBatch, IReadOnlyList<AtomicEvidence> original,
+        IReadOnlyList<AtomicEvidence> verification, IReadOnlySet<string> selectedIds, VerificationContext context)
+    {
+        if (verification.Count != selectedIds.Count ||
+            verification.Select(v => v.ItemId).Distinct(StringComparer.Ordinal).Count() != selectedIds.Count ||
+            verification.Any(v => !selectedIds.Contains(v.ItemId)))
+        {
+            throw new InvalidDataException("Verifier must return exactly the selected item IDs.");
+        }
+
+        // Validate against the actual request, not merely the complete original document.
+        if (verification.Any(v => v.EvidenceIds.Any(id => !context.Fragments.ContainsKey(id)) ||
+            (v.DistinctProof is { } proof && !context.Fragments.ContainsKey(proof.EvidenceId))))
+        {
+            throw new InvalidDataException("Verifier cited evidence outside its supplied context.");
+        }
+
+        var verifiedById = verification.ToDictionary(v => v.ItemId, StringComparer.Ordinal);
+        // Reuse the scorer's complete-set contract, including evidence IDs and explanations.
+        // This temporary result is validation only, never the final E2 score.
+        var validationBatch = initialBatch with
+        {
+            Judgments = original.Select(j => verifiedById.GetValueOrDefault(j.ItemId) ?? j).ToArray()
+        };
+        scorer.Score(rubric, validationBatch);
+        return verifiedById;
+    }
+
+    private static (AtomicEvidence[] Judgments, List<string> Agreed, List<string> Disputed) MergeJudgments(
+        AtomicScoreResult initialScore, IReadOnlyList<AtomicEvidence> original, IReadOnlySet<string> selectedIds,
+        IReadOnlyDictionary<string, AtomicEvidence>? verifiedById, string? failure)
+    {
         // A removed duplicate must not make an unselected, previously unresolved item gain credit.
         // Only a complete, validated group recheck may replace the group's evidence allocation.
         var initialItems = initialScore.Criteria.SelectMany(c => c.Items).ToArray();
@@ -155,20 +205,7 @@ public sealed class AtomicEvidenceVerifier(
                 : merged;
         }).ToArray();
 
-        var finalBatch = initialBatch with { Judgments = Array.AsReadOnly(finalJudgments) };
-        var finalScore = scorer.Score(rubric, finalBatch, applyDeterministicChecks: true);
-        // Citation-seeded agreement is weaker than an independent full-document recheck.
-        // Keep its agreement in the trace but do not award the full-context risk discount.
-        var finalRisk = riskEstimator.Assess(finalScore, partialExtraction,
-            context.IsCompact ? null : agreed.ToHashSet(StringComparer.Ordinal));
-        return new AtomicVerificationResult(initialBatch, initialScore, initialRisk, maxUnits, selections,
-            failure is null ? AtomicVerificationStatus.Completed : AtomicVerificationStatus.Failed,
-            verification, agreed.AsReadOnly(), disputed.AsReadOnly(), failure, finalBatch, finalScore, finalRisk)
-        {
-            VerificationContextMode = context.IsCompact ? "compact" : "full",
-            VerificationContextReason = context.Reason,
-            VerificationFragmentIds = context.Fragments.Keys.ToArray()
-        };
+        return (finalJudgments, agreed, disputed);
 
         AtomicEvidence Fuse(AtomicEvidence first)
         {

@@ -184,6 +184,12 @@ public sealed class AtomicVerificationTests
         {
             Assert.Contains(result.VerifierJudgments, j => j.EvidenceIds.Contains("invented"));
         }
+        if (error == "empty-explanation")
+        {
+            Assert.Equal("invalid_evidence", result.FailureReason);
+            Assert.Equal(new[] { "a", "b" }, result.VerifierJudgments.Select(j => j.ItemId));
+            Assert.Equal("", result.VerifierJudgments.Single(j => j.ItemId == "b").Explanation);
+        }
     }
 
     [Fact]
@@ -273,6 +279,45 @@ public sealed class AtomicVerificationTests
         Assert.Equal(1, runner.Calls);
     }
 
+    [Fact]
+    public async Task Selected_group_includes_related_criteria_but_excludes_unrelated_rubric_text()
+    {
+        var rubric = new AtomicRubric("a", "v1", 30,
+            [new AtomicRubricCriterion("first", 10, 1, [Item("a", 10, critical: true, group: "group")]),
+             new AtomicRubricCriterion("related", 10, 1, [Item("b", 10, group: "group")]),
+             new AtomicRubricCriterion("unrelated", 10, 1, [Item("c", 10)])]);
+        var batch = Batch(rubric, Judgment("c", AtomicEvidenceState.Supported),
+            Judgment("b", AtomicEvidenceState.Supported), Judgment("a", AtomicEvidenceState.Supported));
+        var runner = new StubRunner(Response(Row("a", "Contradicted", "E0001")));
+        var result = await Verifier(runner).VerifyAsync("Question.", rubric, batch, false, maxUnits: 1);
+
+        Assert.Equal(1, runner.Calls);
+        Assert.Equal("a", Assert.Single(result.Selections).ItemId);
+        Assert.Equal(new[] { "first", "related" }, runner.Input.GetProperty("criteria")
+            .EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+        Assert.Equal("a", Assert.Single(runner.Input.GetProperty("selectedItemIds").EnumerateArray()).GetString());
+        Assert.Equal(AtomicVerificationStatus.Completed, result.Status);
+        Assert.Equal(new[] { "a", "b", "c" }, result.FinalBatch.Judgments.Select(j => j.ItemId));
+        Assert.Equal(10, result.FinalScore.CandidateScore, 8);
+        Assert.Equal(20, result.FinalScore.UnresolvedCredit, 8);
+    }
+
+    [Fact]
+    public async Task Cancellation_after_model_response_is_not_converted_into_failed_verification()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var rubric = Rubric(Item("a", 10));
+        var batch = Batch(rubric, Judgment("a", AtomicEvidenceState.Supported));
+        var runner = new StubRunner(Response(Row("a", "Supported", "E0001")))
+        {
+            OnCall = cancellation.Cancel
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Verifier(runner).VerifyAsync(
+            "Question.", rubric, batch, false, cancellationToken: cancellation.Token));
+        Assert.Equal(1, runner.Calls);
+    }
+
     private AtomicEvidenceVerifier Verifier(StubRunner runner) =>
         new(runner, _scorer, _risk, _policy, NullLogger<AtomicEvidenceVerifier>.Instance, TestEvaluationSettings.Default);
 
@@ -299,6 +344,7 @@ public sealed class AtomicVerificationTests
         public JsonElement Input { get; private set; }
         public bool HadRetry { get; init; }
         public Exception? Failure { get; init; }
+        public Action? OnCall { get; init; }
 
         public Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
         {
@@ -310,6 +356,7 @@ public sealed class AtomicVerificationTests
                 return Task.FromException<PromptOutput<T>>(Failure);
             }
 
+            OnCall?.Invoke();
             return Task.FromResult(new PromptOutput<T>((T)(object)response, HadRetry));
         }
     }
