@@ -13,6 +13,7 @@ using SemanticAnalysis.Service.Evaluation.Verification;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Settings;
 
 namespace SGS.SemanticAnalysisTests;
@@ -226,15 +227,19 @@ public sealed class PromptRunnerTests
             }
         });
 
+        var clients = new TestClientFactory(handler);
+        var transport = new ModelHttpClientFactory(clients, clients, new AtomicModelCalls());
+
         return new(
-            new SemanticKernelFactory(options, new TestClientFactory(handler)),
+            new SemanticKernelFactory(options, transport),
             new TestEnvironment(),
             NullLogger<SemanticKernelPromptRunner>.Instance);
     }
 
-    private sealed class TestClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class TestClientFactory(HttpMessageHandler handler) : IHttpClientFactory, IHttpMessageHandlerFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        public HttpMessageHandler CreateHandler(string name) => handler;
     }
     private sealed class TestEnvironment : IHostEnvironment
     {

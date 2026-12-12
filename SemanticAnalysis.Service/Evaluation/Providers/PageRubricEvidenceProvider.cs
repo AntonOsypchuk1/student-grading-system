@@ -9,6 +9,7 @@ using SemanticAnalysis.Service.Evaluation.Abstractions;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Protos;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Settings;
 using SGS.Grading;
 using static SemanticAnalysis.Service.Prompts.Transport.OpenRouterResponseDiagnostics;
@@ -78,7 +79,7 @@ public sealed class PageRubricEvidenceProvider(
         };
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
         message.Headers.TryAddWithoutValidation("X-Title", "SGS .NET PDF Input Comparison");
-        using var client = clients.CreateClient("PageGradingModel");
+        using var client = clients.CreateClient(ModelHttpClientFactory.ControlledClientName);
         var call = new ModelCallDiagnostics { RequestedModel = PageInputContract.Model, Requests = 1 };
         diagnostics.Value = call;
         var watch = Stopwatch.StartNew();
