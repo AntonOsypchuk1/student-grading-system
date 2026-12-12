@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SGS.API.Controllers.Base;
 using SGS.API.Extensions;
+using SGS.API.Validation;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
 
@@ -14,6 +15,7 @@ public class CourseController(ICourseService courseService) : BaseApiController
 {
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("create")]
+    [ValidateRequest<CreateCourseCommand>]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -21,11 +23,6 @@ public class CourseController(ICourseService courseService) : BaseApiController
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> CreateCourse([FromBody] CreateCourseCommand command)
     {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
-        }
-
         var result = await courseService.CreateCourseAsync(command);
         return HandleCreatedResult(result, nameof(GetCourseById), new { id = result.Data?.Id });
     }
