@@ -56,15 +56,10 @@ public class AuthService(
                 throw new Exception("Invalid role provided.");
             }
 
-            var user = new Domain.Entities.User
-            {
-                Id = Guid.NewGuid(),
-                Login = command.Login,
-                FullName = command.FullName,
-                Email = command.Email,
-                PasswordHash = PasswordHelper.HashPassword(command.Password),
-                Role = role
-            };
+            var user = command.ToEntity();
+            user.Id = Guid.NewGuid();
+            user.PasswordHash = PasswordHelper.HashPassword(command.Password);
+            user.Role = role;
 
             await UnitOfWork.Users.AddUserAsync(user, cancellationToken);
             return Result<UserDto>.Success(user.ToDto());

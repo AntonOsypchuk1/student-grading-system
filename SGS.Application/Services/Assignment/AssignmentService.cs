@@ -53,11 +53,8 @@ public class AssignmentService(
                     return Result<AssignmentDto>.Failure($"Assignment with ID {command.Id} not found.");
                 }
 
-                assignment.Title = command.Title;
-                assignment.Description = command.Description;
-                assignment.MaxAttempts = command.MaxAttempts;
+                command.ApplyUpdate(assignment);
                 assignment.DueDate = DateTime.SpecifyKind(command.DueDate, DateTimeKind.Utc);
-                assignment.GroupId = command.GroupId;
                 assignment.GradingCriteria = command.GradingCriteria.Select(GradingCriteriaMapper.ToEntity).ToList();
 
                 UnitOfWork.Assignments.Update(assignment);
