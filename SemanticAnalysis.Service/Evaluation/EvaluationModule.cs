@@ -1,3 +1,4 @@
+using FluentValidation;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Evaluation.Abstractions;
 using SemanticAnalysis.Service.Prompts.Abstractions;
@@ -8,6 +9,7 @@ using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Evaluation.Verification;
 using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Prompts.Transport;
+using SemanticAnalysis.Service.Validation;
 
 namespace SemanticAnalysis.Service.Evaluation;
 
@@ -43,7 +45,8 @@ public static class EvaluationModule
                     ? sp.GetRequiredService<IGradeFusionStrategy>()
                     : new ComparativeGradeFusion(method),
                 sp.GetRequiredService<IRiskEstimator>(),
-                sp.GetRequiredService<ILogger<OpenAnswerEvaluationPipeline>>(), method));
+                sp.GetRequiredService<ILogger<OpenAnswerEvaluationPipeline>>(),
+                sp.GetRequiredService<IValidator<EvaluationValidationInput>>(), method));
         }
         services.AddScoped<EvaluationDispatcher>();
         return services;

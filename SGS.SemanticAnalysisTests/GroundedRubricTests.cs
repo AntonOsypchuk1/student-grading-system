@@ -6,6 +6,7 @@ using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SGS.Grading;
+using SemanticAnalysis.Service.Validation;
 
 namespace SGS.SemanticAnalysisTests;
 
@@ -103,7 +104,8 @@ public sealed class GroundedRubricTests
         string method = GradingStrategies.EvidenceGrounded;
         var pipeline = new OpenAnswerEvaluationPipeline([new GroundedRubricEvidenceProvider(runner)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(),
-            NullLogger<OpenAnswerEvaluationPipeline>.Instance, method);
+            NullLogger<OpenAnswerEvaluationPipeline>.Instance,
+            new EvaluationRequestValidator(), method);
         var result = await pipeline.EvaluateAsync(EvaluationTests.Request() with { PartialExtraction = true });
         Assert.Equal(80d, result.Score!.Value, 8);
         Assert.Equal(method, result.MethodVersion);
@@ -117,7 +119,8 @@ public sealed class GroundedRubricTests
         var runner = new StubRunner() { Failure = new PromptOutputLimitException("EvaluateGroundedRubric") };
         var pipeline = new OpenAnswerEvaluationPipeline([new GroundedRubricEvidenceProvider(runner)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(),
-            NullLogger<OpenAnswerEvaluationPipeline>.Instance, method);
+            NullLogger<OpenAnswerEvaluationPipeline>.Instance,
+            new EvaluationRequestValidator(), method);
         var result = await pipeline.EvaluateAsync(EvaluationTests.Request());
         Assert.Null(result.Score);
         Assert.Contains("provider_reason:llm-evidence-ids-v1:output_limit", result.Risk.Factors);

@@ -5,6 +5,7 @@ using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Validation;
 
 namespace SGS.SemanticAnalysisTests;
 
@@ -15,7 +16,8 @@ public sealed class EvaluationTests
             [new("encoding", ["independent encoding"], true), new("similarity", ["vector similarity"])])]);
     internal static OpenAnswerEvaluationPipeline Pipeline(IStructuredPromptRunner runner) => new(
         [new LlmRubricEvidenceProvider(runner), new LexicalConceptEvidenceProvider()],
-        new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance);
+        new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
+        new EvaluationRequestValidator());
 
     [Fact]
     public async Task CompleteAnswerProducesGradeAndVerbatimEvidence()
@@ -129,7 +131,8 @@ public sealed class EvaluationTests
             [new("a", "llm-rubric-v1", 1, [], [], "first"),
              new("b", "llm-rubric-v1", 0, [], [], "second")]);
         var pipeline = new OpenAnswerEvaluationPipeline([new StaticProvider(evidence), new LexicalConceptEvidenceProvider()],
-            new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance);
+            new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
+            new EvaluationRequestValidator());
         var result = await pipeline.EvaluateAsync(request);
         Assert.Equal(17.5, result.Score!.Value, 8);
         Assert.True(result.Risk.RequiresTeacherReview); // Severe disagreement on one criterion.
@@ -141,16 +144,20 @@ public sealed class EvaluationTests
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     public void InvalidScalesAreRejected(double scale)
-        => Assert.Throws<ArgumentException>(() => EvaluationValidator.Validate(Request() with { MaxScore = scale }));
+    {
+        var input = new EvaluationValidationInput(Request() with { MaxScore = scale }, true);
+        Assert.False(new EvaluationRequestValidator().Validate(input).IsValid);
+    }
 
     [Fact]
     public void DuplicateCriteriaAndMissingConceptsAreRejected()
     {
         var request = Request();
-        Assert.Throws<ArgumentException>(() => EvaluationValidator.Validate(request with
-            { Criteria = [request.Criteria[0], request.Criteria[0]] }));
-        Assert.Throws<ArgumentException>(() => EvaluationValidator.Validate(request with
-            { Criteria = [request.Criteria[0] with { Concepts = [] }] }));
+        var validator = new EvaluationRequestValidator();
+        Assert.False(validator.Validate(new EvaluationValidationInput(request with
+            { Criteria = [request.Criteria[0], request.Criteria[0]] }, true)).IsValid);
+        Assert.False(validator.Validate(new EvaluationValidationInput(request with
+            { Criteria = [request.Criteria[0] with { Concepts = [] }] }, true)).IsValid);
     }
 
     [Fact]
@@ -162,7 +169,8 @@ public sealed class EvaluationTests
     public async Task MissingRequiredProviderDoesNotProduceGrade()
     {
         var pipeline = new OpenAnswerEvaluationPipeline([new LexicalConceptEvidenceProvider()],
-            new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance);
+            new AdaptiveGradeFusion(), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
+            new EvaluationRequestValidator());
         Assert.Null((await pipeline.EvaluateAsync(Request())).Score);
     }
 

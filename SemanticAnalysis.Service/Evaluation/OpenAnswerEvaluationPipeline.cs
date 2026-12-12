@@ -1,9 +1,11 @@
+using FluentValidation;
 using SemanticAnalysis.Service.Evaluation.Abstractions;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SGS.Grading;
 using System.Text.Json;
 using Microsoft.SemanticKernel;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Validation;
 
 namespace SemanticAnalysis.Service.Evaluation;
 
@@ -12,6 +14,7 @@ public sealed class OpenAnswerEvaluationPipeline(
     IGradeFusionStrategy fusion,
     IRiskEstimator risk,
     ILogger<OpenAnswerEvaluationPipeline> logger,
+    IValidator<EvaluationValidationInput> validator,
     string name = GradingStrategies.LegacyHybrid) : IEvaluationPipeline
 {
     public string Name => name;
@@ -19,7 +22,8 @@ public sealed class OpenAnswerEvaluationPipeline(
     public async Task<EvaluationResult> EvaluateAsync(EvaluationRequest request, CancellationToken cancellationToken = default)
     {
         var requiredSources = GradingStrategies.RequiredSources(Name);
-        EvaluationValidator.Validate(request, requireConcepts: requiredSources.Contains(GradingStrategies.LexicalSource));
+        var input = new EvaluationValidationInput(request, requiredSources.Contains(GradingStrategies.LexicalSource));
+        await validator.ValidateRequestAsync(input, cancellationToken);
         var batches = new List<EvidenceBatch>();
         
         foreach (var provider in providers.Where(p => requiredSources.Contains(p.Source)))

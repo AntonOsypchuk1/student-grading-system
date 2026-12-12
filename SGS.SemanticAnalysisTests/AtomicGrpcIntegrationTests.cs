@@ -144,6 +144,59 @@ public sealed class AtomicGrpcIntegrationTests
         Assert.Empty(handler.Bodies);
     }
 
+    [Theory]
+    [InlineData("question")]
+    [InlineData("document")]
+    [InlineData("criteria")]
+    [InlineData("items")]
+    public async Task Invalid_atomic_input_is_rejected_before_spending_tokens(string invalidField)
+    {
+        using var handler = new ModelHandler([First]);
+        using var factory = Factory(handler);
+        using var channel = GrpcChannel.ForAddress("http://localhost",
+            new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var request = Request();
+        switch (invalidField)
+        {
+            case "question":
+                request.Question = " ";
+                break;
+            case "document":
+                request.DocumentText = new string('x', 100_001);
+                break;
+            case "criteria":
+                for (int index = 0; index < 50; index++)
+                {
+                    request.Rubric.Criteria.Add(new AtomicCriterionInput
+                    {
+                        Id = $"extra-{index}", MaxScore = 1, Weight = 1,
+                        Items = { new AtomicItemInput
+                        {
+                            Id = $"extra-item-{index}", Points = 1, Requirement = "Requirement", EvidenceRule = "Proof"
+                        } }
+                    });
+                }
+                break;
+            case "items":
+                var criterion = request.Rubric.Criteria[0];
+                for (int index = 0; index < 99; index++)
+                {
+                    criterion.Items.Add(new AtomicItemInput
+                    {
+                        Id = $"extra-item-{index}", Points = 1, Requirement = "Requirement", EvidenceRule = "Proof"
+                    });
+                }
+                criterion.MaxScore += 99;
+                break;
+        }
+
+        var ex = await Assert.ThrowsAsync<RpcException>(async () =>
+            await new GrpcService.SemanticAnalysisServiceClient(channel).EvaluateAtomicDocumentAsync(request, Headers()));
+        Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
+        Assert.Equal("Invalid atomic evaluation input or size.", ex.Status.Detail);
+        Assert.Empty(handler.Bodies);
+    }
+
     private static WebApplicationFactory<Program> Factory(ModelHandler handler) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
     {
         builder.UseSetting("Auth:ApiKey", "test-only-key");
