@@ -13,6 +13,12 @@ public sealed class RequestValidationFilter<TRequest>(IValidator<TRequest> valid
             var result = await validator.ValidateAsync(request, context.HttpContext.RequestAborted);
             foreach (var error in result.Errors)
             {
+                if (context.ModelState.TryGetValue(error.PropertyName, out var entry) &&
+                    entry.Errors.Any(existing => existing.ErrorMessage == error.ErrorMessage))
+                {
+                    continue;
+                }
+
                 context.ModelState.AddModelError(error.PropertyName, error.ErrorMessage);
             }
         }

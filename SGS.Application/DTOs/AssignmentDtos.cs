@@ -1,5 +1,3 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace SGS.Application.DTOs;
 
 public class CreateAssignmentCommand
@@ -19,16 +17,9 @@ public class UpdateAssignmentCommand
     
     public Guid GroupId { get; set; }
     
-    [Required, StringLength(100, MinimumLength = 3)]
     public required string Title { get; set; }
-    
-    [Required, StringLength(1000, MinimumLength = 10)]
     public required string Description { get; set; }
-    
-    [Required, Range(1, 10)]
     public int MaxAttempts { get; set; }
-    
-    [Required]
     public DateTime DueDate { get; set; }
     
     public List<UpdateGradingCriteriaCommand> GradingCriteria { get; set; }

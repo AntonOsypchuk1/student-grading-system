@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SGS.API.Controllers.Base;
 using SGS.API.Extensions;
+using SGS.API.Validation;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
 
@@ -21,17 +22,13 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> CreateAssignment([FromBody] CreateAssignmentCommand command)
     {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
-        }
-
         var result = await assignmentService.CreateAssignmentAsync(command);
         return HandleCreatedResult(result, nameof(GetAssignmentById), new { id = result.Data?.Id });
     }
     
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPut("update/{id:guid}")]
+    [ValidateRequest<UpdateAssignmentCommand>]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -42,11 +39,6 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
         if (!this.IsValidGuid(id, out var errorResult))
         {
             return errorResult;
-        }
-
-        if (!ModelState.IsValid)
-        {
-            return BadRequest(ModelState);
         }
 
         command.Id = id;
