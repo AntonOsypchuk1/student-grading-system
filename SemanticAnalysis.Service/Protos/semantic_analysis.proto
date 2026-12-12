@@ -109,6 +109,10 @@ message EvaluateDocumentRequest {
   bool partial_extraction = 6; // Extraction was incomplete; informs review in newer strategies.
   bytes pdf_content = 7; // Native PDF; mutually exclusive with document_text for page-evidence strategy.
   int32 page_count = 8; // Physical PDF pages, supplied for both arms.
+  // Optional explicit route for controlled page-text grading; omitted for the legacy PDF pilot.
+  string expected_model = 9;
+  string expected_provider = 10;
+  int32 expected_max_tokens = 11;
 }
 message EvaluationCriterion {
   string id = 1;

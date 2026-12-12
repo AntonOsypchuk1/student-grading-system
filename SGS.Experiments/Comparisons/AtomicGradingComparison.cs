@@ -33,9 +33,10 @@ public static class AtomicGradingComparison
             throw new ArgumentException("Set Experiment__Revision to the actual code revision before running the comparison.");
         }
 
-        if (settings.ModelLabel != PageInputContract.Model || settings.Repetitions != 1)
+        if (string.IsNullOrWhiteSpace(settings.ModelLabel) || string.IsNullOrWhiteSpace(settings.ModelProvider) ||
+            settings.ModelMaxTokens <= 0 || settings.Repetitions != 1)
         {
-            throw new ArgumentException($"The controlled pilot requires {PageInputContract.Model} and one repetition.");
+            throw new ArgumentException("Controlled atomic comparison requires a model, provider, positive output budget and one repetition.");
         }
 
         if (!ExperimentGrpcClient.TryValidateEndpoint(settings.ServiceUrl, out var uri))
@@ -101,8 +102,8 @@ public static class AtomicGradingComparison
             datasetId = manifest.Id, datasetVersion = manifest.Version, settings.Revision,
             manifestSha256 = prepared.ManifestSha256, preparedSha256 = DatasetPreparer.Sha256(preparedBytes),
             atomicRubricFileSha256 = DatasetPreparer.Sha256(rubricsBytes),
-            model = PageInputContract.Model, provider = PageInputContract.Provider,
-            maxTokens = PageInputContract.MaxTokens, temperature = 0, settings.Repetitions, settings.TimeoutSeconds,
+            model = settings.ModelLabel, provider = settings.ModelProvider,
+            maxTokens = settings.ModelMaxTokens, temperature = 0, settings.Repetitions, settings.TimeoutSeconds,
             settings.DelayBetweenRequestsMs, plannedMaximumHttpRequests = planned, authorizedMaximumHttpRequests = settings.MaxModelRequests,
             baselinePromptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.Prompt)),
             methods = new[] { GradingStrategies.PageEvidence, InitialMethod, verifiedMethod },
@@ -114,7 +115,13 @@ public static class AtomicGradingComparison
         }, token, createDirectory: false);
 
         using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
-        var baselineRunner = new ExperimentRunner(client.EvaluateDocumentAsync);
+        var baselineRunner = new ExperimentRunner((request, cancellationToken) =>
+        {
+            request.ExpectedModel = settings.ModelLabel;
+            request.ExpectedProvider = settings.ModelProvider;
+            request.ExpectedMaxTokens = settings.ModelMaxTokens;
+            return client.EvaluateDocumentAsync(request, cancellationToken);
+        });
         var pairs = new List<Pair>();
         int rpcCount = 0;
         async Task DelayAsync()
@@ -188,8 +195,8 @@ public static class AtomicGradingComparison
                 {
                     Question = i.Case.Question, DocumentText = i.Text.Text, Rubric = i.Rubric,
                     PartialExtraction = i.Submission.Status == SGS.DocumentProcessing.Models.ExtractionStatus.Partial,
-                    Verify = true, CompactVerificationContext = settings.CompactVerificationContext, ExpectedModel = PageInputContract.Model, ExpectedProvider = PageInputContract.Provider,
-                    ExpectedMaxTokens = PageInputContract.MaxTokens
+                    Verify = true, CompactVerificationContext = settings.CompactVerificationContext, ExpectedModel = settings.ModelLabel, ExpectedProvider = settings.ModelProvider,
+                    ExpectedMaxTokens = settings.ModelMaxTokens
                 }, token);
                 return (response, watch.Elapsed.TotalMilliseconds, null);
             }

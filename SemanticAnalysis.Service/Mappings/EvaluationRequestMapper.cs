@@ -15,7 +15,10 @@ internal static class EvaluationRequestMapper
         source.PartialExtraction)
     {
         PdfContent = source.PdfContent.IsEmpty ? null : source.PdfContent.ToByteArray(),
-        PageCount = source.PageCount
+        PageCount = source.PageCount,
+        ExpectedModel = source.ExpectedModel,
+        ExpectedProvider = source.ExpectedProvider,
+        ExpectedMaxTokens = source.ExpectedMaxTokens
     };
 
     // The compatibility RPC uses the original 0–100 score scale.

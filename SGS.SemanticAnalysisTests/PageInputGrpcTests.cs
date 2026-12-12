@@ -118,6 +118,65 @@ public sealed class PageInputGrpcTests
         Assert.Empty(handler.Bodies);
     }
 
+    [Fact]
+    public async Task Explicit_page_text_route_is_used_for_non_default_model()
+    {
+        const string model = "google/test-model";
+        const string provider = "Google";
+        using var handler = new RecordingHandler(ValidOutput, provider: provider, model: model);
+        using var factory = Factory(handler, model, 8192);
+        using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var request = Request(false);
+        request.ExpectedModel = model;
+        request.ExpectedProvider = provider;
+        request.ExpectedMaxTokens = 8192;
+        var response = await new GrpcService.SemanticAnalysisServiceClient(channel).EvaluateDocumentAsync(request, Headers());
+        Assert.True(response.HasScore);
+        Assert.True(response.ModelCall.TransportComparable);
+        var body = Assert.Single(handler.Bodies);
+        Assert.Equal(model, body.GetProperty("model").GetString());
+        Assert.Equal(8192, body.GetProperty("max_tokens").GetInt32());
+        Assert.Equal(provider, body.GetProperty("provider").GetProperty("only")[0].GetString());
+        Assert.False(body.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Mismatched_explicit_model_never_calls_provider()
+    {
+        using var handler = new RecordingHandler(ValidOutput);
+        using var factory = Factory(handler);
+        using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var request = Request(false);
+        request.ExpectedModel = "google/test-model";
+        request.ExpectedProvider = "Google";
+        request.ExpectedMaxTokens = 4096;
+        var response = await new GrpcService.SemanticAnalysisServiceClient(channel).EvaluateDocumentAsync(request, Headers());
+        Assert.False(response.HasScore);
+        Assert.True(response.RequiresTeacherReview);
+        Assert.Empty(handler.Bodies);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Incomplete_or_native_explicit_route_is_rejected(bool native)
+    {
+        using var handler = new RecordingHandler(ValidOutput);
+        using var factory = Factory(handler);
+        using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var request = Request(native);
+        request.ExpectedModel = PageInputContract.Model;
+        if (native)
+        {
+            request.ExpectedProvider = PageInputContract.Provider;
+            request.ExpectedMaxTokens = PageInputContract.MaxTokens;
+        }
+        var ex = await Assert.ThrowsAsync<RpcException>(async () =>
+            await new GrpcService.SemanticAnalysisServiceClient(channel).EvaluateDocumentAsync(request, Headers()));
+        Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
+        Assert.Empty(handler.Bodies);
+    }
+
     private static EvaluateDocumentRequest Request(bool native) => new()
     {
         Pipeline = GradingStrategies.PageEvidence, Question = "Configure OSPF.", MaxScore = 100, PageCount = 2,
@@ -128,15 +187,15 @@ public sealed class PageInputGrpcTests
     };
 
     private static Metadata Headers() => new() { { "x-api-key", "test-only-key" } };
-    private static WebApplicationFactory<Program> Factory(RecordingHandler handler) =>
+    private static WebApplicationFactory<Program> Factory(RecordingHandler handler, string model = PageInputContract.Model, int maxTokens = PageInputContract.MaxTokens) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Auth:ApiKey", "test-only-key");
             builder.UseSetting("SemanticKernelSettings:Provider", "OpenRouter");
-            builder.UseSetting("SemanticKernelSettings:OpenRouter:Model", PageInputContract.Model);
+            builder.UseSetting("SemanticKernelSettings:OpenRouter:Model", model);
             builder.UseSetting("SemanticKernelSettings:OpenRouter:ApiKey", "test-only-model-key");
             builder.UseSetting("SemanticKernelSettings:OpenRouter:Endpoint", "https://openrouter.ai/api/v1");
-            builder.UseSetting("SemanticKernelSettings:OpenRouter:MaxTokens", "4096");
+            builder.UseSetting("SemanticKernelSettings:OpenRouter:MaxTokens", maxTokens.ToString(System.Globalization.CultureInfo.InvariantCulture));
             builder.UseSetting("SemanticKernelSettings:OpenRouter:RequireJsonObject", "true");
             builder.ConfigureTestServices(services =>
             {
@@ -150,7 +209,7 @@ public sealed class PageInputGrpcTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private sealed class RecordingHandler(string output, string finish = "stop", string provider = "OpenAI") : HttpMessageHandler
+    private sealed class RecordingHandler(string output, string finish = "stop", string provider = "OpenAI", string model = PageInputContract.Model) : HttpMessageHandler
     {
         public List<JsonElement> Bodies { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -160,7 +219,7 @@ public sealed class PageInputGrpcTests
             Bodies.Add(json.RootElement.Clone());
             string response = JsonSerializer.Serialize(new
             {
-                id = "fixture-response", model = PageInputContract.Model, provider,
+                id = "fixture-response", model, provider,
                 choices = new[] { new { finish_reason = finish, message = new { content = output } } },
                 usage = new { prompt_tokens = 100, completion_tokens = 20, total_tokens = 120, cost = 0.001 }
             });

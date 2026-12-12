@@ -29,6 +29,14 @@ public sealed class EvaluationRequestValidator : RequestValidator<EvaluationVali
             .WithMessage("Page input is only supported by the page-evidence strategy.")
             .When(input => input.Request.Pipeline != GradingStrategies.PageEvidence);
 
+        RuleFor(input => input.Request)
+            .Must(request =>
+                (request.ExpectedModel.Length == 0 && request.ExpectedProvider.Length == 0 && request.ExpectedMaxTokens == 0) ||
+                (request.Pipeline == GradingStrategies.PageEvidence && !HasNativePdf(request) &&
+                 !string.IsNullOrWhiteSpace(request.ExpectedModel) &&
+                 !string.IsNullOrWhiteSpace(request.ExpectedProvider) && request.ExpectedMaxTokens > 0))
+            .WithMessage("An explicit model route requires page-text grading and all three route fields.");
+
         RuleFor(input => input.Request.DocumentText)
             .Must((input, text) => text is not null &&
                 (HasNativePdf(input.Request) || !string.IsNullOrWhiteSpace(text)))

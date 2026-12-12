@@ -10,4 +10,7 @@ public sealed record EvaluationRequest(
 {
     public byte[]? PdfContent { get; init; }
     public int PageCount { get; init; }
+    public string ExpectedModel { get; init; } = "";
+    public string ExpectedProvider { get; init; } = "";
+    public int ExpectedMaxTokens { get; init; }
 }
