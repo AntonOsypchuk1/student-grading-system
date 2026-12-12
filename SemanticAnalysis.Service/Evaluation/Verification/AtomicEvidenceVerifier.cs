@@ -1,9 +1,12 @@
+using Microsoft.Extensions.Options;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Evaluation.Scoring;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Settings;
+using SemanticAnalysis.Service.Validation;
 using System.Text.Json;
 
 namespace SemanticAnalysis.Service.Evaluation.Verification;
@@ -13,7 +16,8 @@ public sealed class AtomicEvidenceVerifier(
     AtomicRubricScorer scorer,
     CreditRiskEstimator riskEstimator,
     AdaptiveVerificationPolicy policy,
-    ILogger<AtomicEvidenceVerifier> logger)
+    ILogger<AtomicEvidenceVerifier> logger,
+    IOptions<EvaluationInputSettings> options)
 {
     public async Task<AtomicVerificationResult> VerifyAsync(string question, AtomicRubric rubric,
         AtomicEvidenceBatch initialBatch, bool partialExtraction,
@@ -21,7 +25,7 @@ public sealed class AtomicEvidenceVerifier(
         bool compactContext = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(question) || question.Length > 10_000)
+        if (!EvaluationInputRules.IsValidText(question, options.Value.MaxQuestionCharacters))
         {
             throw new ArgumentException("A question within the service limits is required.", nameof(question));
         }
@@ -30,7 +34,7 @@ public sealed class AtomicEvidenceVerifier(
         var initialScore = scorer.Score(rubric, initialBatch);
         var fragments = initialBatch.Fragments.ToDictionary(f => f.Id, f => f.Text, StringComparer.Ordinal);
         if (fragments.Count == 0 || fragments.Any(f => string.IsNullOrWhiteSpace(f.Key) || string.IsNullOrWhiteSpace(f.Value)) ||
-            fragments.Values.Sum(text => (long)text.Length) > 100_000)
+            fragments.Values.Sum(text => (long)text.Length) > options.Value.MaxDocumentCharacters)
         {
             throw new InvalidDataException("Invalid initial evidence context.");
         }
