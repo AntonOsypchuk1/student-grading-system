@@ -3,6 +3,7 @@ using SemanticAnalysis.Service.Evaluation;
 using SemanticAnalysis.Service.Evaluation.Abstractions;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SGS.Grading;
@@ -123,10 +124,14 @@ public sealed class ComparativeStrategyTests
         Assert.InRange(result.Score, 0, 1);
     }
 
-    private static OpenAnswerEvaluationPipeline Pipeline(string method, IStructuredPromptRunner runner) =>
-        new([new LlmRubricEvidenceProvider(runner), new LexicalConceptEvidenceProvider(), new CriterionWiseLlmEvidenceProvider(runner)],
+    private static OpenAnswerEvaluationPipeline Pipeline(string method, IStructuredPromptRunner runner)
+    {
+        var rubricProvider = new LlmRubricEvidenceProvider(runner);
+        return new([rubricProvider, new LexicalConceptEvidenceProvider(),
+                new CriterionWiseLlmEvidenceProvider(rubricProvider)],
             new ComparativeGradeFusion(method), new HeuristicRiskEstimator(), NullLogger<OpenAnswerEvaluationPipeline>.Instance,
             new EvaluationRequestValidator(TestEvaluationSettings.Default), method);
+    }
 
     private sealed class CountingPromptRunner(double score) : IStructuredPromptRunner
     {

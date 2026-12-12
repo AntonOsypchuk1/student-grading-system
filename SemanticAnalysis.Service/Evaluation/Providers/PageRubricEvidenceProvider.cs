@@ -9,8 +9,10 @@ using SemanticAnalysis.Service.Evaluation.Abstractions;
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Protos;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Settings;
 using SGS.Grading;
+using static SemanticAnalysis.Service.Prompts.Transport.OpenRouterResponseDiagnostics;
 
 namespace SemanticAnalysis.Service.Evaluation.Providers;
 
@@ -77,7 +79,7 @@ public sealed class PageRubricEvidenceProvider(
         };
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
         message.Headers.TryAddWithoutValidation("X-Title", "SGS .NET PDF Input Comparison");
-        using var client = clients.CreateClient("PageGradingModel");
+        using var client = clients.CreateClient(ModelHttpClientFactory.ControlledClientName);
         var call = new ModelCallDiagnostics { RequestedModel = PageInputContract.Model, Requests = 1 };
         diagnostics.Value = call;
         var watch = Stopwatch.StartNew();
@@ -93,29 +95,8 @@ public sealed class PageRubricEvidenceProvider(
 
             using var envelope = JsonDocument.Parse(payload);
             var root = envelope.RootElement;
-            call.ResponseId = StringProperty(root, "id") ?? "";
-            call.Model = StringProperty(root, "model") ?? "";
-            call.Provider = StringProperty(root, "provider") ?? "";
-            var usage = Property(root, "usage");
-            if (IntProperty(usage, "prompt_tokens") is int input)
-            {
-                call.PromptTokens = input;
-            }
-
-            if (IntProperty(usage, "completion_tokens") is int output)
-            {
-                call.CompletionTokens = output;
-            }
-
-            if (IntProperty(usage, "total_tokens") is int total)
-            {
-                call.TotalTokens = total;
-            }
-
-            if (NumberProperty(usage, "cost") is double cost && cost >= 0)
-            {
-                call.CostUsd = cost;
-            }
+            ReadIdentity(root, call);
+            ReadUsage(root, call, allowNegativeTokenCounts: true);
 
             if (Property(root, "error").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
             {
@@ -128,16 +109,7 @@ public sealed class PageRubricEvidenceProvider(
                 throw new InvalidDataException("Expected one completion choice.");
             }
 
-            var choice = choices[0];
-            var completion = Property(choice, "message");
-            call.FinishReason = StringProperty(choice, "finish_reason") ?? "";
-            call.RawOutput = StringProperty(completion, "content") ?? "";
-            var annotations = Property(completion, "annotations");
-            call.FileAnnotationCount = annotations.ValueKind == JsonValueKind.Array
-                ? annotations.EnumerateArray().Count(a => StringProperty(a, "type") == "file") : 0;
-            call.TransportComparable = string.Equals(call.Provider, PageInputContract.Provider, StringComparison.OrdinalIgnoreCase)
-                && (call.Model == PageInputContract.Model || call.Model.StartsWith(PageInputContract.Model + "-", StringComparison.Ordinal))
-                && call.FileAnnotationCount == 0;
+            var completion = ReadCompletion(choices[0], call, PageInputContract.Model, PageInputContract.Provider);
             if (!call.TransportComparable)
             {
                 throw new InvalidDataException("Model/provider routing mismatch or external file parsing detected.");
@@ -234,12 +206,4 @@ public sealed class PageRubricEvidenceProvider(
         return request.Criteria.Select(c => results[c.Id]).ToArray();
     }
 
-    private static JsonElement Property(JsonElement node, string name) =>
-        node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var value) ? value : default;
-    private static string? StringProperty(JsonElement node, string name) =>
-        Property(node, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
-    private static int? IntProperty(JsonElement node, string name) =>
-        Property(node, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int number) ? number : null;
-    private static double? NumberProperty(JsonElement node, string name) =>
-        Property(node, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetDouble(out double number) && double.IsFinite(number) ? number : null;
 }

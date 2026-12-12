@@ -8,11 +8,10 @@ using OpenAI.Chat;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Prompts.Transport;
-using System.Security.Cryptography;
 
 namespace SemanticAnalysis.Service.Prompts;
 
-public sealed class SemanticKernelPromptRunner(
+public sealed partial class SemanticKernelPromptRunner(
     ISemanticKernelFactory kernels,
     IHostEnvironment environment,
     ILogger<SemanticKernelPromptRunner> logger,
@@ -26,35 +25,31 @@ public sealed class SemanticKernelPromptRunner(
 
     public async Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
-        if (prompt is not ("EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary" or "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact"))
-        {
-            throw new ArgumentException("Unknown prompt.", nameof(prompt));
-        }
-        
-        bool isAtomic = prompt is "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact";
-        using var invocation = isAtomic ? atomicCalls?.Begin(prompt) : null;
+        var definition = PromptDefinition.Resolve(prompt);
+        using var invocation = definition.IsAtomic ? atomicCalls?.Begin(prompt) : null;
         var runtime = kernels.Create();
-        string yamlPath = Path.Combine(environment.ContentRootPath, "Prompts", prompt + ".prompt.yaml");
-        byte[] yamlBytes = await File.ReadAllBytesAsync(yamlPath, cancellationToken);
-        // Match the BOM handling of File.ReadAllTextAsync for the existing YAML files.
-        using var yamlReader = new StreamReader(new MemoryStream(yamlBytes), detectEncodingFromByteOrderMarks: true);
-        string yaml = await yamlReader.ReadToEndAsync(cancellationToken);
+        var template = await PromptTemplateLoader.LoadAsync(environment.ContentRootPath, definition, cancellationToken);
         if (invocation is not null && atomicCalls?.Current is { } call)
         {
-            call.PromptSha256 = Convert.ToHexString(SHA256.HashData(yamlBytes)).ToLowerInvariant();
+            call.PromptSha256 = template.ComputeSha256();
         }
 
-        var function = runtime.Kernel.CreateFunctionFromPromptYaml(yaml, new HandlebarsPromptTemplateFactory());
-        
+        var function = runtime.Kernel.CreateFunctionFromPromptYaml(template.Yaml, new HandlebarsPromptTemplateFactory());
+
         var arguments = new KernelArguments(runtime.ExecutionSettings)
         {
             ["InputJson"] = JsonSerializer.Serialize(input, JsonOptions),
             ["Language"] = kernels.Language is "ua" or "uk" ? "Ukrainian" : "English"
         };
-        
-        // Atomic evaluation is budgeted as a single application-level invocation.
-        int maxAttempts = isAtomic ? 1 : 2;
-        for (int attempt = 0; attempt < maxAttempts; attempt++)
+
+        return await ExecuteAsync<T>(definition, runtime, function, arguments, cancellationToken);
+    }
+
+    private async Task<PromptOutput<T>> ExecuteAsync<T>(PromptDefinition definition, SemanticKernelRuntime runtime,
+        KernelFunction function, KernelArguments arguments, CancellationToken cancellationToken)
+    {
+        string prompt = definition.Name;
+        for (int attempt = 0; attempt < definition.MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -75,18 +70,17 @@ public sealed class SemanticKernelPromptRunner(
                 var usage = metadata?.GetValueOrDefault("Usage") as ChatTokenUsage;
                 finishReason = metadata?.GetValueOrDefault("FinishReason")?.ToString();
                 responseId = metadata?.GetValueOrDefault("Id")?.ToString();
-                logger.LogInformation(
-                    "Model response: {Prompt} attempt={Attempt} id={ResponseId} finish={FinishReason} input={InputTokens} output={OutputTokens} reasoning={ReasoningTokens} chars={Characters} ms={ElapsedMs}",
-                    prompt, attempt + 1, responseId, finishReason, usage?.InputTokenCount, usage?.OutputTokenCount,
-                    usage?.OutputTokenDetails?.ReasoningTokenCount, rawResponse?.Length ?? 0, watch.ElapsedMilliseconds);
+                LogModelResponse(logger, prompt, attempt + 1, responseId, finishReason,
+                    usage?.InputTokenCount, usage?.OutputTokenCount, usage?.OutputTokenDetails?.ReasoningTokenCount,
+                    rawResponse?.Length ?? 0, watch.ElapsedMilliseconds);
 
                 // Optional local debugging; output can include student evidence.
                 if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
                 {
-                    logger.LogDebug("Model output: {ResponseId} {Content}", responseId, rawResponse);
+                    LogModelOutput(logger, responseId, rawResponse);
                 }
 
-                if (isAtomic &&
+                if (definition.IsAtomic &&
                     string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
                 {
                     throw new PromptOutputLimitException(prompt);
@@ -101,22 +95,8 @@ public sealed class SemanticKernelPromptRunner(
             }
             catch (JsonException ex)
             {
-                logger.LogWarning(
-                    "Invalid JSON for {Prompt}. " +
-                    "Attempt: {Attempt}. " +
-                    "Response ID: {ResponseId}. Finish reason: {FinishReason}. " +
-                    "Response length: {Length}. " +
-                    "JSON path: {Path}. " +
-                    "Line: {Line}. " +
-                    "Byte position: {Position}.",
-                    prompt,
-                    attempt + 1,
-                    responseId,
-                    finishReason,
-                    rawResponse?.Length ?? 0,
-                    ex.Path,
-                    ex.LineNumber,
-                    ex.BytePositionInLine);
+                LogInvalidJson(logger, prompt, attempt + 1, responseId, finishReason,
+                    rawResponse?.Length ?? 0, ex.Path, ex.LineNumber, ex.BytePositionInLine);
 
                 // Repeating the same request does not resolve an exhausted output budget.
                 if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
@@ -124,7 +104,7 @@ public sealed class SemanticKernelPromptRunner(
                     throw new PromptOutputLimitException(prompt);
                 }
 
-                if (attempt + 1 == maxAttempts)
+                if (attempt + 1 == definition.MaxAttempts)
                 {
                     throw;
                 }

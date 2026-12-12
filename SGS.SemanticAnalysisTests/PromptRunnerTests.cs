@@ -13,6 +13,7 @@ using SemanticAnalysis.Service.Evaluation.Verification;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts;
 using SemanticAnalysis.Service.Prompts.Models;
+using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Settings;
 
 namespace SGS.SemanticAnalysisTests;
@@ -165,6 +166,48 @@ public sealed class PromptRunnerTests
         Assert.Equal(1, handler.Calls);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("evaluateRubric")]
+    [InlineData("../EvaluateRubric")]
+    public async Task UnknownPromptIsRejectedBeforeModelInvocation(string prompt)
+    {
+        using var handler = new ModelHandler([]);
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => Runner(handler).RunAsync<RubricResponse>(
+            prompt, new { DocumentText = "answer" }, default));
+        Assert.Equal("prompt", error.ParamName);
+        Assert.Equal(0, handler.Calls);
+    }
+
+    [Fact]
+    public async Task CompactAtomicVerifierMalformedJsonDoesNotRetry()
+    {
+        using var handler = new ModelHandler(["not json", AtomicOutput]);
+        await Assert.ThrowsAsync<JsonException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "VerifyAtomicRubricCompact", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task CompactAtomicVerifierOutputLimitDoesNotRetry()
+    {
+        using var handler = new ModelHandler([AtomicOutput], "length");
+        await Assert.ThrowsAsync<PromptOutputLimitException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
+            "VerifyAtomicRubricCompact", new { Question = "Reset." }, default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task LegacyParseableOutputAtLengthLimitRemainsAccepted()
+    {
+        using var handler = new ModelHandler([ValidOutput], "length");
+        var output = await Runner(handler).RunAsync<RubricResponse>(
+            "EvaluateRubric", new { DocumentText = "answer" }, default);
+        Assert.Equal(8, Assert.Single(output.Value.Criteria).Score);
+        Assert.False(output.HadRetry);
+        Assert.Equal(1, handler.Calls);
+    }
+
     private const string AtomicOutput = """{"items":[{"id":"a1","state":"Supported","evidenceIds":["E0001"],"explanation":"Proof."}]}""";
 
     private const string ValidOutput = "{\"criteria\":[{\"id\":\"x\",\"score\":8,\"explanation\":\"Good explanation.\",\"quotes\":[\"Independent encoding.\"]}]}";
@@ -184,15 +227,19 @@ public sealed class PromptRunnerTests
             }
         });
 
+        var clients = new TestClientFactory(handler);
+        var transport = new ModelHttpClientFactory(clients, clients, new AtomicModelCalls());
+
         return new(
-            new SemanticKernelFactory(options, new TestClientFactory(handler)),
+            new SemanticKernelFactory(options, transport),
             new TestEnvironment(),
             NullLogger<SemanticKernelPromptRunner>.Instance);
     }
 
-    private sealed class TestClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class TestClientFactory(HttpMessageHandler handler) : IHttpClientFactory, IHttpMessageHandlerFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        public HttpMessageHandler CreateHandler(string name) => handler;
     }
     private sealed class TestEnvironment : IHostEnvironment
     {

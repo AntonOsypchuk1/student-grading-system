@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using SemanticAnalysis.Service.Evaluation;
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
@@ -99,7 +100,8 @@ public sealed class RubricEvidenceRepairTests
         var runner = new SequenceRunner(Response(10, Document),
             new RubricResponse { Criteria = [Row(10, "invented", "second")] },
             new RubricResponse { Criteria = [Row(7, Document, "second")] });
-        var batch = await new CriterionWiseLlmEvidenceProvider(runner).CollectAsync(request, default);
+        var provider = new CriterionWiseLlmEvidenceProvider(new LlmRubricEvidenceProvider(runner));
+        var batch = await provider.CollectAsync(request, default);
         Assert.Equal(new[] { "EvaluateRubric", "EvaluateRubric", "RepairRubricEvidence" }, runner.Prompts);
         Assert.False(batch.Items[0].HadRetry);
         Assert.True(batch.Items[1].HadRetry);
@@ -115,7 +117,8 @@ public sealed class RubricEvidenceRepairTests
         request = request with { Criteria = [request.Criteria[0], request.Criteria[0] with { Id = "second" }] };
         var invalid = new RubricResponse { Criteria = [Row(10, "invented", "second")] };
         var runner = new SequenceRunner(Response(10, Document), invalid, invalid);
-        var pipeline = new OpenAnswerEvaluationPipeline([new CriterionWiseLlmEvidenceProvider(runner)],
+        var provider = new CriterionWiseLlmEvidenceProvider(new LlmRubricEvidenceProvider(runner));
+        var pipeline = new OpenAnswerEvaluationPipeline([provider],
             new ComparativeGradeFusion(GradingStrategies.CriterionWise), new HeuristicRiskEstimator(),
             NullLogger<OpenAnswerEvaluationPipeline>.Instance,
             new EvaluationRequestValidator(TestEvaluationSettings.Default), GradingStrategies.CriterionWise);

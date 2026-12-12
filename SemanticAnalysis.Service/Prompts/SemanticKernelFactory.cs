@@ -10,9 +10,7 @@ namespace SemanticAnalysis.Service.Prompts;
 
 public sealed class SemanticKernelFactory(
     IOptions<SemanticKernelSettings> settings,
-    IHttpClientFactory httpClients,
-    AtomicModelCalls? atomicCalls = null,
-    IHttpMessageHandlerFactory? handlers = null) : ISemanticKernelFactory
+    ModelHttpClientFactory httpClients) : ISemanticKernelFactory
 {
     public string Language => settings.Value.Language;
 
@@ -22,9 +20,7 @@ public sealed class SemanticKernelFactory(
         var config = GetProviderSettings(root);
 
         var builder = Kernel.CreateBuilder();
-        var client = atomicCalls?.Current is not null
-            ? CreateAtomicClient(atomicCalls)
-            : httpClients.CreateClient("GradingModel");
+        var client = httpClients.CreatePromptClient();
 
         switch (root.Provider)
         {
@@ -46,7 +42,7 @@ public sealed class SemanticKernelFactory(
 
                 builder.AddOpenAIChatCompletion(
                     config.Model!, new Uri(config.Endpoint!), config.ApiKey!, httpClient: client);
-                    break;
+                break;
             }
         }
         return new SemanticKernelRuntime(
@@ -57,19 +53,6 @@ public sealed class SemanticKernelFactory(
                 ResponseFormat = config.RequireJsonObject ? "json_object" : null,
                 MaxTokens = config.MaxTokens
             });
-    }
-
-    private HttpClient CreateAtomicClient(AtomicModelCalls calls)
-    {
-        if (handlers is null)
-        {
-            throw new InvalidOperationException("Atomic transport handler factory is unavailable.");
-        }
-
-        var client = new HttpClient(new AtomicOpenRouterHandler(handlers.CreateHandler("PageGradingModel"), calls))
-        { Timeout = TimeSpan.FromSeconds(180) };
-        calls.OwnClient(client);
-        return client;
     }
 
     private static ModelProviderSettings GetProviderSettings(SemanticKernelSettings settings)

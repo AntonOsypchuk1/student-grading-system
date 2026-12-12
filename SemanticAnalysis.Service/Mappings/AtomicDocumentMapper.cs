@@ -1,11 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Protos;
 using SemanticAnalysis.Service.Prompts.Transport;
 
-namespace SemanticAnalysis.Service.Evaluation.Pipelines;
+namespace SemanticAnalysis.Service.Mappings;
 
 internal static class AtomicDocumentMapper
 {
