@@ -3,7 +3,7 @@ using SGS.Application.DTOs;
 
 namespace SGS.Application.Validation.Course;
 
-public sealed class CreateCourseCommandValidator : AbstractValidator<CreateCourseCommand>
+public sealed class CreateCourseCommandValidator : RequestValidator<CreateCourseCommand>
 {
     public CreateCourseCommandValidator()
     {

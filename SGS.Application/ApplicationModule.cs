@@ -1,4 +1,3 @@
-using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SGS.Application.Common.Options;
@@ -11,7 +10,7 @@ using SGS.Application.Services.Document;
 using SGS.Application.Services.Document.Storage;
 using SGS.Application.Services.Grading;
 using SGS.Application.Services.User;
-using SGS.Application.Validation.Course;
+using SGS.Application.Validation;
 using SGS.DocumentProcessing;
 
 namespace SGS.Application;
@@ -22,7 +21,7 @@ public static class ApplicationModule
     {
         services.AddLogging();
         services.AddServices();
-        services.AddValidatorsFromAssemblyContaining<CreateCourseCommandValidator>();
+        services.AddApplicationValidation();
         services.AddDocumentStorageServices(configuration);
         services.AddDocumentProcessing(configuration);
         services.AddScoped<IDocumentService, DocumentService>();
