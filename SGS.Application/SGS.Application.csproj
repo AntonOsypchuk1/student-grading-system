@@ -14,7 +14,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="AutoMapper"/>
+        <PackageReference Include="Riok.Mapperly" ExcludeAssets="runtime" PrivateAssets="all" />
         <PackageReference Include="Azure.Storage.Blobs" />
         <PackageReference Include="BCrypt.Net-Next"/>
         <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />

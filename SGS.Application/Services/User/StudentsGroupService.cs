@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Entities;
 using SGS.Domain.Enums;
@@ -11,9 +11,8 @@ namespace SGS.Application.Services.User;
 
 public class StudentsGroupService(
     IUnitOfWork unitOfWork,
-    ILogger<UserService> logger,
-    IMapper mapper) 
-    : BaseService(unitOfWork, logger, mapper), IStudentsGroupService
+    ILogger<UserService> logger)
+    : BaseService(unitOfWork, logger), IStudentsGroupService
 {
     public async Task<Result<bool>> AssignUserToGroupAsync(Guid userId, Guid groupId, CancellationToken cancellationToken = default)
     {
@@ -154,7 +153,7 @@ public class StudentsGroupService(
             }
             
             Logger.LogInformation("Successfully retrieved group with name: {GroupName}", name);
-            return Result<GroupDto?>.Success(Mapper.Map<GroupDto>(group));
+            return Result<GroupDto?>.Success(group.ToDto());
         }
         catch (Exception ex)
         {
@@ -172,7 +171,7 @@ public class StudentsGroupService(
             var groups = await UnitOfWork.StudentsGroups.GetAllAsync(cancellationToken);
             Logger.LogInformation("Successfully retrieved {Count} student groups", groups.Count());
 
-            return Result<IEnumerable<GroupDto>>.Success(Mapper.Map<IEnumerable<GroupDto>>(groups));
+            return Result<IEnumerable<GroupDto>>.Success(groups.Select(StudentsGroupMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
@@ -196,7 +195,7 @@ public class StudentsGroupService(
             }
             
             Logger.LogInformation("Successfully retrieved group for student with ID: {CourseId}", courseId);
-            return Result<IEnumerable<GroupDto>>.Success(Mapper.Map<IEnumerable<GroupDto>>(group));
+            return Result<IEnumerable<GroupDto>>.Success(group.Select(StudentsGroupMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {
@@ -220,7 +219,7 @@ public class StudentsGroupService(
             }
             
             Logger.LogInformation("Successfully retrieved student group with ID: {GroupId}", id);
-            return Result<GroupDto?>.Success(Mapper.Map<GroupDto>(group));
+            return Result<GroupDto?>.Success(group.ToDto());
         }
         catch (Exception ex)
         {
@@ -238,12 +237,13 @@ public class StudentsGroupService(
 
             try
             {
-                var group = Mapper.Map<StudentsGroup>(groupDto);
+                var group = groupDto.ToEntity();
+                group.CreatedAt = DateTime.UtcNow;
 
                 await UnitOfWork.StudentsGroups.CreateAsync(group, cancellationToken);
 
                 Logger.LogInformation("Successfully created student group with ID: {GroupId}", group.Id);
-                return Result<GroupDto>.Success(Mapper.Map<GroupDto>(group));
+                return Result<GroupDto>.Success(group.ToDto());
             }
             catch (Exception ex)
             {
@@ -290,7 +290,7 @@ public class StudentsGroupService(
                 await UnitOfWork.SaveChangesAsync(cancellationToken);
 
                 Logger.LogInformation("Successfully updated student group with ID: {GroupId}", id);
-                return Result<GroupDto>.Success(Mapper.Map<GroupDto>(existingGroup));
+                return Result<GroupDto>.Success(existingGroup.ToDto());
             }
             catch (Exception ex)
             {
@@ -353,7 +353,7 @@ public class StudentsGroupService(
             }
             
             Logger.LogInformation("Successfully retrieved group for student with ID: {StudentId}", studentId);
-            return Result<GroupDto?>.Success(Mapper.Map<GroupDto>(group));
+            return Result<GroupDto?>.Success(group.ToDto());
         }
         catch (Exception ex)
         {
@@ -379,7 +379,7 @@ public class StudentsGroupService(
             Logger.LogInformation("Successfully retrieved {Count} students for group: {GroupId}",
                 students.Count, groupId);
 
-            return Result<IEnumerable<UserDto>?>.Success(Mapper.Map<IEnumerable<UserDto>>(students));
+            return Result<IEnumerable<UserDto>?>.Success(students.Select(UserMapper.ToDto).ToList());
         }
         catch (Exception ex)
         {

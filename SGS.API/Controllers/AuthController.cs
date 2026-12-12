@@ -1,11 +1,10 @@
-using AutoMapper;
+using SGS.Application.Mappings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SGS.API.Controllers.Base;
 using SGS.API.DTOs;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
-using SGS.Domain.Entities;
 
 namespace SGS.API.Controllers;
 
@@ -15,8 +14,7 @@ public class AuthController(
     IAuthService authService,
     ITokenService tokenService,
     IRefreshTokenService refreshTokenService,
-    IUserService userService,
-    IMapper mapper)
+    IUserService userService)
     : BaseApiController
 {
     [AllowAnonymous]
@@ -131,7 +129,7 @@ public class AuthController(
         }
 
         var user = userResult.Data;
-        string accessToken = tokenService.GenerateToken(mapper.Map<User>(user));
+        string accessToken = tokenService.GenerateToken(user.ToTokenUser());
 
         var newTokenResult = await refreshTokenService.CreateRefreshTokenAsync(user.Id);
         if (!newTokenResult.IsSuccess || newTokenResult.Data is null)

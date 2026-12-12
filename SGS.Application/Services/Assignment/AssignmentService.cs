@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Entities;
 using SGS.DbContext.Repositories.UnitOfWork;
@@ -10,9 +10,8 @@ namespace SGS.Application.Services.Assignment;
 
 public class AssignmentService(
     IUnitOfWork unitOfWork,
-    ILogger<AssignmentService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IAssignmentService
+    ILogger<AssignmentService> logger)
+    : BaseService(unitOfWork, logger), IAssignmentService
 {
     public async Task<Result<AssignmentDto>> CreateAssignmentAsync(CreateAssignmentCommand command,
         CancellationToken cancellationToken = default)
@@ -23,20 +22,13 @@ public class AssignmentService(
 
             try
             {
-                var assignment = new Domain.Entities.Assignment
-                {
-                    Title = command.Title,
-                    Description = command.Description,
-                    MaxAttempts = command.MaxAttempts,
-                    DueDate = DateTime.SpecifyKind(command.DueDate, DateTimeKind.Utc),
-                    GroupId = command.GroupId,
-                    CourseId = command.CourseId
-                };
+                var assignment = command.ToEntity();
+                assignment.DueDate = DateTime.SpecifyKind(command.DueDate, DateTimeKind.Utc);
 
                 await UnitOfWork.Assignments.AddAssignmentAsync(assignment, cancellationToken);
                 Logger.LogInformation("Successfully created assignment with ID: {AssignmentId}", assignment.Id);
         
-                return Result<AssignmentDto>.Success(Mapper.Map<AssignmentDto>(assignment));
+                return Result<AssignmentDto>.Success(assignment.ToDto());
             }
             catch (Exception ex)
             {
@@ -66,12 +58,12 @@ public class AssignmentService(
                 assignment.MaxAttempts = command.MaxAttempts;
                 assignment.DueDate = DateTime.SpecifyKind(command.DueDate, DateTimeKind.Utc);
                 assignment.GroupId = command.GroupId;
-                assignment.GradingCriteria = command.GradingCriteria.Select(Mapper.Map<GradingCriteria>).ToList();
+                assignment.GradingCriteria = command.GradingCriteria.Select(GradingCriteriaMapper.ToEntity).ToList();
 
                 UnitOfWork.Assignments.Update(assignment);
                 Logger.LogInformation("Successfully updated assignment with ID: {AssignmentId}", command.Id);
 
-                return Result<AssignmentDto>.Success(Mapper.Map<AssignmentDto>(assignment));
+                return Result<AssignmentDto>.Success(assignment.ToDto());
             }
             catch (Exception ex)
             {
@@ -96,7 +88,7 @@ public class AssignmentService(
             }
             
             Logger.LogInformation("Successfully retrieved assignment with ID: {AssignmentId}", assignmentId);
-            return Result<AssignmentDto?>.Success(Mapper.Map<AssignmentDto>(assignment));
+            return Result<AssignmentDto?>.Success(assignment.ToDto());
         }
         catch (Exception ex)
         {
@@ -119,7 +111,7 @@ public class AssignmentService(
                 Logger.LogInformation("Successfully retrieved {Count} assignments for group: {GroupId}",
                     assignments.Count(), groupId);
 
-                return Result<IEnumerable<AssignmentDto>>.Success(Mapper.Map<IEnumerable<AssignmentDto>>(assignments));
+                return Result<IEnumerable<AssignmentDto>>.Success(assignments.Select(AssignmentMapper.ToDto).ToList());
             }
             catch (Exception ex)
             {
@@ -141,7 +133,7 @@ public class AssignmentService(
                 Logger.LogInformation("Successfully retrieved {Count} assignments for course: {CourseId}", 
                     assignments.Count(), courseId);
 
-                return Result<IEnumerable<AssignmentDto>>.Success(Mapper.Map<IEnumerable<AssignmentDto>>(assignments));
+                return Result<IEnumerable<AssignmentDto>>.Success(assignments.Select(AssignmentMapper.ToDto).ToList());
             }
             catch (Exception ex)
             {
@@ -163,7 +155,7 @@ public class AssignmentService(
                 Logger.LogInformation("Successfully retrieved {Count} assignments for group: {GroupId}", 
                     assignments.Count(), groupId);
 
-                return Result<IEnumerable<AssignmentDto>>.Success(Mapper.Map<IEnumerable<AssignmentDto>>(assignments));
+                return Result<IEnumerable<AssignmentDto>>.Success(assignments.Select(AssignmentMapper.ToDto).ToList());
             }
             catch (Exception ex)
             {

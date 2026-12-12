@@ -1,7 +1,7 @@
-using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Entities;
 using SGS.DbContext.Repositories.UnitOfWork;
@@ -10,9 +10,8 @@ namespace SGS.Application.Services.Grading;
 
 public class GradingService(
     IUnitOfWork unitOfWork,
-    ILogger<GradingService> logger,
-    IMapper mapper)
-    : BaseService(unitOfWork, logger, mapper), IGradingService
+    ILogger<GradingService> logger)
+    : BaseService(unitOfWork, logger), IGradingService
 {
     public async Task<Result<AnalysisResultDto?>> EditGradeAsync(EditGradeCommand command,
         CancellationToken cancellationToken = default)
@@ -46,7 +45,7 @@ public class GradingService(
                     throw new Exception("Analysis result not found.");
                 }
 
-                return Result<AnalysisResultDto?>.Success(Mapper.Map<AnalysisResultDto>(analysisResult));
+                return Result<AnalysisResultDto?>.Success(analysisResult.ToDto());
             }
             catch (Exception ex)
             {
@@ -214,7 +213,7 @@ public class GradingService(
                     throw new Exception("Associated analysis result not found.");
                 }
 
-                return Result<AnalysisResultDto?>.Success(Mapper.Map<AnalysisResultDto>(analysisResults.First()));
+                return Result<AnalysisResultDto?>.Success(analysisResults.First().ToDto());
             }
             catch (Exception ex)
             {
