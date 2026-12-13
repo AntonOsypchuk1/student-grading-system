@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using SemanticAnalysis.Service.Evaluation.Models;
@@ -78,7 +79,7 @@ public sealed class AtomicEvidenceProvider(
         var judgments = response.Items.Select(row => new AtomicEvidence(
             row.Id, ParseState(row.State),
             Array.AsReadOnly(row.EvidenceIds?.Select(NormalizeId).Distinct(StringComparer.Ordinal).ToArray()
-                ?? throw new InvalidDataException("Missing evidence IDs.")),
+                ?? (row.State == "InsufficientEvidence" ? Array.Empty<string>() : throw new InvalidDataException("Missing evidence IDs."))),
             row.Explanation)
         {
             DistinctProof = row.DistinctProof is { } proof
@@ -107,7 +108,37 @@ public sealed class AtomicRubricRow
 {
     public required string Id { get; init; }
     public required string State { get; init; }
-    public required List<string> EvidenceIds { get; init; }
+    public List<string>? EvidenceIds { get; init; }
     public required string Explanation { get; init; }
+    [JsonConverter(typeof(SingleDistinctProofConverter))]
     public DistinctEvidenceProof? DistinctProof { get; init; }
+}
+
+// Accept an unambiguous wrapper, never choose between competing proofs.
+public sealed class SingleDistinctProofConverter : JsonConverter<DistinctEvidenceProof>
+{
+    public override DistinctEvidenceProof? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var value = document.RootElement;
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            if (value.GetArrayLength() != 1)
+            {
+                throw new JsonException("Expected exactly one distinct proof.");
+            }
+
+            value = value[0];
+        }
+
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("Expected a distinct proof object.");
+        }
+
+        return value.Deserialize<DistinctEvidenceProof>(options);
+    }
+
+    public override void Write(Utf8JsonWriter writer, DistinctEvidenceProof value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
 }

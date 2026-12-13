@@ -1,5 +1,6 @@
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Risk;
+using SemanticAnalysis.Service.Evaluation.Scoring;
 using SemanticAnalysis.Service.Evaluation.Verification.Checks;
 
 namespace SemanticAnalysis.Service.Evaluation.Verification;
@@ -47,7 +48,8 @@ public sealed class AdaptiveVerificationPolicy
         // otherwise never pretend a partial group recheck proves distinctness.
         var groups = ranked.Where(i => i.DistinctEvidenceGroup is not null)
             .GroupBy(i => i.DistinctEvidenceGroup)
-            .Where(g => g.Any(i => i.Factors.Contains("shared_distinct_evidence")))
+            .Where(g => g.Any(i => i.Factors.Contains("shared_distinct_evidence") ||
+                                   i.Factors.Contains(AtomicRubricScorer.InvalidDistinctProofIssue)))
             .OrderByDescending(g => g.Sum(i => i.Priority)).ThenBy(g => g.Key, StringComparer.Ordinal);
         foreach (var group in groups)
         {

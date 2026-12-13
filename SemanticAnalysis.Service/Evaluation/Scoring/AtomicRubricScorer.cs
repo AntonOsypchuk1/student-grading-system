@@ -7,7 +7,10 @@ namespace SemanticAnalysis.Service.Evaluation.Scoring;
 
 public sealed class AtomicRubricScorer
 {
-    public AtomicScoreResult Score(AtomicRubric rubric, AtomicEvidenceBatch batch, bool applyDeterministicChecks = false)
+    public const string InvalidDistinctProofIssue = "invalid_distinct_proof";
+
+    public AtomicScoreResult Score(AtomicRubric rubric, AtomicEvidenceBatch batch, bool applyDeterministicChecks = false,
+        bool deferInvalidDistinctProofs = false)
     {
         ArgumentNullException.ThrowIfNull(rubric);
         ArgumentNullException.ThrowIfNull(batch);
@@ -17,14 +20,15 @@ public sealed class AtomicRubricScorer
         }
 
         return ScoreCore(rubric, batch.Judgments, batch.Fragments.Select(f => f.Id),
-            batch.Fragments, applyDeterministicChecks);
+            batch.Fragments, applyDeterministicChecks, deferInvalidDistinctProofs);
     }
 
     public AtomicScoreResult Score(AtomicRubric rubric, IReadOnlyList<AtomicEvidence> judgments,
-        IEnumerable<string> availableEvidenceIds) => ScoreCore(rubric, judgments, availableEvidenceIds, null, false);
+        IEnumerable<string> availableEvidenceIds) => ScoreCore(rubric, judgments, availableEvidenceIds, null, false, false);
 
     private static AtomicScoreResult ScoreCore(AtomicRubric rubric, IReadOnlyList<AtomicEvidence> judgments,
-        IEnumerable<string> availableEvidenceIds, IReadOnlyList<EvidenceFragment>? fragments, bool applyDeterministicChecks)
+        IEnumerable<string> availableEvidenceIds, IReadOnlyList<EvidenceFragment>? fragments, bool applyDeterministicChecks,
+        bool deferInvalidDistinctProofs)
     {
         ArgumentNullException.ThrowIfNull(rubric);
         ArgumentNullException.ThrowIfNull(judgments);
@@ -32,7 +36,8 @@ public sealed class AtomicRubricScorer
 
         var items = rubric.Criteria.SelectMany(c => c.Items).ToDictionary(i => i.Id, StringComparer.Ordinal);
         var evidence = ValidateJudgments(items, judgments, availableEvidenceIds);
-        var proofs = ValidateProofs(items, evidence, fragments);
+        var invalidProofs = new HashSet<string>(StringComparer.Ordinal);
+        var proofs = ValidateProofs(items, evidence, fragments, deferInvalidDistinctProofs, invalidProofs);
         var conflictingItems = FindSharedEvidence(items, evidence, proofs);
         var visualReview = new VisualEvidenceReview(fragments);
         string? forwardConflict = applyDeterministicChecks && fragments is not null &&
@@ -48,7 +53,8 @@ public sealed class AtomicRubricScorer
             var scores = criterion.Items.Select(item =>
             {
                 var judgment = evidence[item.Id];
-                string? issue = conflictingItems.Contains(item.Id) ? "shared_distinct_evidence" : null;
+                string? issue = invalidProofs.Contains(item.Id) ? InvalidDistinctProofIssue :
+                    conflictingItems.Contains(item.Id) ? "shared_distinct_evidence" : null;
                 if (item.DeterministicCheck == "routeros-forward-shadowing-v1" && forwardConflict is not null)
                 {
                     issue = forwardConflict;
@@ -131,7 +137,8 @@ public sealed class AtomicRubricScorer
 
     private static Dictionary<string, ProofSpan> ValidateProofs(
         IReadOnlyDictionary<string, AtomicRubricItem> items,
-        IReadOnlyDictionary<string, AtomicEvidence> evidence, IReadOnlyList<EvidenceFragment>? fragments)
+        IReadOnlyDictionary<string, AtomicEvidence> evidence, IReadOnlyList<EvidenceFragment>? fragments,
+        bool deferInvalidDistinctProofs, HashSet<string> invalidProofs)
     {
         var byId = fragments?.ToDictionary(f => f.Id, StringComparer.Ordinal);
         var proofs = new Dictionary<string, ProofSpan>(StringComparer.Ordinal);
@@ -149,6 +156,13 @@ public sealed class AtomicRubricScorer
             int start = fragment.Text.IndexOf(proof.Text, StringComparison.Ordinal);
             if (start < 0 || fragment.Text.IndexOf(proof.Text, start + 1, StringComparison.Ordinal) >= 0)
             {
+                if (deferInvalidDistinctProofs)
+                {
+                    // Preserve the raw judgment and its citations for conflict detection and review.
+                    invalidProofs.Add(judgment.ItemId);
+                    continue;
+                }
+
                 throw new InvalidDataException($"Distinct proof must be a unique exact substring for '{judgment.ItemId}'.");
             }
 
