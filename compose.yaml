@@ -1,6 +1,176 @@
-﻿services:
-  sgs.api:
-    image: sgs.api
-    build:
+# Local thesis MVP. Only the HTTPS gateway binds to the host, on loopback.
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SGS_DB_NAME:-sgs_mvp}
+      POSTGRES_USER: ${SGS_DB_USER:-sgs}
+      POSTGRES_PASSWORD: ${SGS_DB_PASSWORD:?Run deployment/init-local.sh and pass --env-file deployment/local/compose.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    image: sgs-academic:local
+    build: &academic-build
       context: .
       dockerfile: src/Academic/SGS.Academic.Api/Dockerfile
+    command: [--migrate]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: &connection-string 'Host=postgres;Port=5432;Database=${SGS_DB_NAME:-sgs_mvp};Username=${SGS_DB_USER:-sgs};Password=${SGS_DB_PASSWORD:?Database password is required}'
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  document-processing:
+    image: sgs-document-processing:local
+    # The existing OpenCvSharp Linux runtime and verified Tesseract loader target x64.
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: src/DocumentProcessing/SGS.DocumentProcessing.Service/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 2g
+    cpus: 2
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Kestrel__Endpoints__Grpc__Url: https://0.0.0.0:8443
+      Kestrel__Endpoints__Grpc__Protocols: Http2
+      Kestrel__Endpoints__Grpc__Certificate__Path: /run/sgs-tls/document-processing.crt
+      Kestrel__Endpoints__Grpc__Certificate__KeyPath: /run/sgs-tls/document-processing.key
+      Kestrel__Endpoints__Health__Url: http://127.0.0.1:8080
+      Kestrel__Endpoints__Health__Protocols: Http1
+      Auth__ApiKey: ${SGS_DOCUMENT_API_KEY:?Document service key is required}
+      DocumentStorage__RootPath: /var/lib/sgs/documents
+      DocumentOcr__TessDataPath: tessdata
+      DocumentOcr__Languages: eng
+      DocumentDiagramRecognition__Enabled: "false"
+    volumes:
+      - documents-data:/var/lib/sgs/documents
+      - ./deployment/local/document-processing.crt:/run/sgs-tls/document-processing.crt:ro
+      - ./deployment/local/document-processing.key:/run/sgs-tls/document-processing.key:ro
+    networks: [documents]
+    healthcheck: &grpc-health
+      test: [CMD, curl, --noproxy, "*", --fail, --silent, --show-error, --max-time, '3', 'http://127.0.0.1:8080/health/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  semantic-analysis:
+    image: sgs-semantic-analysis:local
+    build:
+      context: .
+      dockerfile: src/SemanticAnalysis/SGS.SemanticAnalysis.Service/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Kestrel__Endpoints__Grpc__Url: https://0.0.0.0:8443
+      Kestrel__Endpoints__Grpc__Protocols: Http2
+      Kestrel__Endpoints__Grpc__Certificate__Path: /run/sgs-tls/semantic-analysis.crt
+      Kestrel__Endpoints__Grpc__Certificate__KeyPath: /run/sgs-tls/semantic-analysis.key
+      Kestrel__Endpoints__Health__Url: http://127.0.0.1:8080
+      Kestrel__Endpoints__Health__Protocols: Http1
+      Auth__ApiKey: ${SGS_SEMANTIC_API_KEY:?Semantic service key is required}
+      SemanticKernelSettings__Provider: ${SGS_MODEL_PROVIDER:-OpenRouter}
+      SemanticKernelSettings__OpenRouter__Model: ${SGS_OPENROUTER_MODEL:-}
+      SemanticKernelSettings__OpenRouter__ApiKey: ${SGS_OPENROUTER_API_KEY:-}
+      SemanticKernelSettings__OpenAI__Model: ${SGS_OPENAI_MODEL:-}
+      SemanticKernelSettings__OpenAI__ApiKey: ${SGS_OPENAI_API_KEY:-}
+      SemanticKernelSettings__AzureOpenAI__Model: ${SGS_AZURE_OPENAI_MODEL:-}
+      SemanticKernelSettings__AzureOpenAI__ApiKey: ${SGS_AZURE_OPENAI_API_KEY:-}
+      SemanticKernelSettings__AzureOpenAI__Endpoint: ${SGS_AZURE_OPENAI_ENDPOINT:-}
+    volumes:
+      - ./deployment/local/semantic-analysis.crt:/run/sgs-tls/semantic-analysis.crt:ro
+      - ./deployment/local/semantic-analysis.key:/run/sgs-tls/semantic-analysis.key:ro
+    networks: [semantic]
+    healthcheck: *grpc-health
+
+  academic-api:
+    image: sgs-academic:local
+    build: *academic-build
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Kestrel__Endpoints__Https__Url: https://0.0.0.0:8443
+      Kestrel__Endpoints__Https__Protocols: Http1
+      Kestrel__Endpoints__Https__Certificate__Path: /run/sgs-tls/academic-api.crt
+      Kestrel__Endpoints__Https__Certificate__KeyPath: /run/sgs-tls/academic-api.key
+      SSL_CERT_FILE: /run/sgs-tls/ca.crt
+      ConnectionStrings__DefaultConnection: *connection-string
+      JwtSettings__Secret: ${SGS_JWT_SECRET:?JWT secret is required}
+      JwtSettings__Issuer: SGS
+      JwtSettings__Audience: SGSClient
+      JwtSettings__ExpirationMinutes: "15"
+      JwtSettings__RefreshTokenExpirationDays: "7"
+      DocumentProcessingService__Url: https://document-processing:8443
+      DocumentProcessingService__ApiKey: ${SGS_DOCUMENT_API_KEY:?Document service key is required}
+      SemanticAnalysisService__Url: https://semantic-analysis:8443
+      SemanticAnalysisService__ApiKey: ${SGS_SEMANTIC_API_KEY:?Semantic service key is required}
+    volumes:
+      - ./deployment/local/ca.crt:/run/sgs-tls/ca.crt:ro
+      - ./deployment/local/academic-api.crt:/run/sgs-tls/academic-api.crt:ro
+      - ./deployment/local/academic-api.key:/run/sgs-tls/academic-api.key:ro
+    networks: [edge, database, documents, semantic]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      document-processing:
+        condition: service_healthy
+      semantic-analysis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --noproxy, "*", --fail, --silent, --show-error, --max-time, '3', --cacert, /run/sgs-tls/ca.crt, --resolve, 'academic-api:8443:127.0.0.1', 'https://academic-api:8443/health/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  client-app:
+    image: sgs-client-app:local
+    build:
+      context: ./src/ClientApp
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${SGS_HTTPS_PORT:-8443}:8443'
+    volumes:
+      - ./deployment/local/ca.crt:/run/sgs-tls/ca.crt:ro
+      - ./deployment/local/frontend.crt:/run/sgs-tls/frontend.crt:ro
+      - ./deployment/local/frontend.key:/run/sgs-tls/frontend.key:ro
+    networks: [edge]
+    depends_on:
+      academic-api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+networks:
+  edge:
+  database:
+    internal: true
+  documents:
+    internal: true
+  # SemanticAnalysis needs outbound connectivity to the configured model provider.
+  semantic:
+
+volumes:
+  postgres-data:
+  documents-data:
