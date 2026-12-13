@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../SGS.Grading/SGS.Grading.csproj" />
+    <ProjectReference Include="../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="itext7" />

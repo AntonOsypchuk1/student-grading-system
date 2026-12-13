@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace SGS.Grading;
+namespace SGS.Evidence;
 
 public sealed record EvidenceFragment(string Id, string Text, int StartOffset)
 {

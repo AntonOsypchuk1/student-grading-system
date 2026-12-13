@@ -1,4 +1,4 @@
-using SGS.Grading;
+using SGS.Evidence;
 
 namespace SemanticAnalysis.Service.Evaluation.Models;
 

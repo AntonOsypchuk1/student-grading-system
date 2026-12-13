@@ -1,4 +1,4 @@
-namespace SGS.Grading;
+namespace SGS.Evidence;
 
 // Assign a group to fragments without copying headers or changing their source spans.
 internal sealed class StructuredBlockTracker
