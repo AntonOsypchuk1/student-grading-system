@@ -25,4 +25,9 @@ public static class PageInputContract
         For zero scores without evidence, return an empty evidence array and explain what is missing.
         Return {"criteria":[{"id":"...","score":0,"explanation":"...","evidence":[{"page":1,"observation":"..."}]}]}.
         """;
+
+    public const string StructuredPrompt = Prompt + "\n" + StructuredEvidenceFormat.Guidance;
+
+    public static string PromptFor(string documentText) =>
+        StructuredEvidenceFormat.IsStructured(documentText) ? StructuredPrompt : Prompt;
 }

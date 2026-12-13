@@ -212,8 +212,9 @@ public static class PageInputComparison
         return attempts.Any(a => a.Status == AttemptStatus.Scored) ? 0 : 2;
     }
 
-    // Same canonical block order and exact source-span checks as the earlier comparison; no text synthesis.
-    public static PageComparisonInput BuildTextInput(PreparedCase submission, int pageCount)
+    // Keep the original PDF comparison input available; the atomic protocol opts into compact block markers.
+    public static PageComparisonInput BuildTextInput(PreparedCase submission, int pageCount,
+        bool structuredEvidence = false)
     {
         PageComparisonInput Failed(string reason) => new(PageInputContract.SgsText, "", ByteString.Empty, pageCount, reason);
         if (submission.Status == ExtractionStatus.Unreadable || submission.Blocks is not { Count: > 0 } || string.IsNullOrWhiteSpace(submission.Text))
@@ -229,6 +230,11 @@ public static class PageInputComparison
 
         var sources = submission.Sources.ToDictionary(s => s.SourceId, StringComparer.Ordinal);
         var parts = new List<string>();
+        if (structuredEvidence)
+        {
+            parts.Add(StructuredEvidenceFormat.Header);
+        }
+
         int? lastPage = null;
         foreach (var block in submission.Blocks)
         {
@@ -244,7 +250,7 @@ public static class PageInputComparison
                 parts.Add($"[PDF page {page}]");
                 lastPage = page;
             }
-            parts.Add(block.Text);
+            parts.Add(structuredEvidence ? StructuredEvidenceSerializer.SerializeBlock(block, source) : block.Text);
         }
         return new(PageInputContract.SgsText, string.Join("\n\n", parts), ByteString.Empty, pageCount);
     }

@@ -1,4 +1,5 @@
 using SemanticAnalysis.Service.Evaluation.Models;
+using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Evaluation.Verification;
 
@@ -47,6 +48,8 @@ internal static class VerificationContextSelector
                 keep.Add(j);
             }
         }
+        ExpandStructuredGroups(fragments, keep);
+
         foreach (int i in keep.ToArray())
         {
             for (int j = i; j >= 0; j--)
@@ -66,5 +69,35 @@ internal static class VerificationContextSelector
 
         return new(true, "citation_neighborhood", fragments.Where((_, i) => keep.Contains(i))
             .ToDictionary(f => f.Id, f => f.Text, StringComparer.Ordinal));
+    }
+
+    private static void ExpandStructuredGroups(IReadOnlyList<EvidenceFragment> fragments, HashSet<int> keep)
+    {
+        var groups = keep.Select(index => fragments[index].GroupStartOffset).OfType<int>().ToHashSet();
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        // Restore the header/marker and every row or visual observation in a selected block.
+        // Keep adjacent plain text (e.g. the caption), but do not recursively add unrelated groups.
+        for (int i = 0; i < fragments.Count; i++)
+        {
+            if (fragments[i].GroupStartOffset is not int group || !groups.Contains(group))
+            {
+                continue;
+            }
+
+            keep.Add(i);
+            if (i > 0 && fragments[i - 1].GroupStartOffset is null)
+            {
+                keep.Add(i - 1);
+            }
+
+            if (i + 1 < fragments.Count && fragments[i + 1].GroupStartOffset is null)
+            {
+                keep.Add(i + 1);
+            }
+        }
     }
 }
