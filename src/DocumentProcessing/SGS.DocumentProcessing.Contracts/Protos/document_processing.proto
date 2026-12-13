@@ -1,0 +1,193 @@
+syntax = "proto3";
+
+option csharp_namespace = "SGS.DocumentProcessing.Contracts.Protos";
+
+package documentprocessing.v1;
+
+service DocumentProcessingRpc {
+  rpc Upload(stream UploadDocumentFrame) returns (StoredDocument);
+  rpc Download(DownloadDocumentRequest) returns (stream DownloadDocumentFrame);
+  rpc Delete(DeleteDocumentRequest) returns (DeleteDocumentResponse);
+  rpc Extract(ExtractDocumentRequest) returns (ExtractionSnapshot);
+  rpc GetExtraction(GetExtractionRequest) returns (ExtractionSnapshot);
+}
+
+// Exactly one header first, followed by nonempty data frames. request_id is
+// a caller-generated idempotency key; the service assigns the opaque storage_id.
+message UploadDocumentHeader {
+  string request_id = 1;
+  string file_name = 2;
+}
+
+message UploadDocumentFrame {
+  oneof payload {
+    UploadDocumentHeader header = 1;
+    bytes data = 2;
+  }
+}
+
+message StoredDocument {
+  string storage_id = 1;
+  string file_name = 2;
+  int64 size_bytes = 3;
+  string sha256 = 4;
+}
+
+message DownloadDocumentRequest {
+  string storage_id = 1;
+}
+
+// Exactly one metadata frame first, followed by the original bytes.
+message DownloadDocumentFrame {
+  oneof payload {
+    StoredDocument document = 1;
+    bytes data = 2;
+  }
+}
+
+message DeleteDocumentRequest {
+  string storage_id = 1;
+}
+
+message DeleteDocumentResponse {
+  bool deleted = 1;
+}
+
+enum DocumentExtractionMode {
+  DOCUMENT_EXTRACTION_MODE_UNSPECIFIED = 0;
+  DOCUMENT_EXTRACTION_MODE_NATIVE = 1;
+  DOCUMENT_EXTRACTION_MODE_OCR = 2;
+}
+
+message ExtractDocumentRequest {
+  string storage_id = 1;
+  DocumentExtractionMode mode = 2;
+}
+
+message GetExtractionRequest {
+  string storage_id = 1;
+  string snapshot_id = 2;
+}
+
+enum DocumentExtractionStatus {
+  DOCUMENT_EXTRACTION_STATUS_UNSPECIFIED = 0;
+  DOCUMENT_EXTRACTION_STATUS_COMPLETE = 1;
+  DOCUMENT_EXTRACTION_STATUS_PARTIAL = 2;
+  DOCUMENT_EXTRACTION_STATUS_UNREADABLE = 3;
+}
+
+enum DocumentFormat {
+  DOCUMENT_FORMAT_UNSPECIFIED = 0;
+  DOCUMENT_FORMAT_PDF = 1;
+  DOCUMENT_FORMAT_DOCX = 2;
+  DOCUMENT_FORMAT_TEXT = 3;
+}
+
+enum DocumentSourceStatus {
+  DOCUMENT_SOURCE_STATUS_UNSPECIFIED = 0;
+  DOCUMENT_SOURCE_STATUS_EXTRACTED = 1;
+  DOCUMENT_SOURCE_STATUS_EMPTY_OR_UNREADABLE = 2;
+}
+
+enum DocumentBlockKind {
+  DOCUMENT_BLOCK_KIND_UNSPECIFIED = 0;
+  DOCUMENT_BLOCK_KIND_HEADING = 1;
+  DOCUMENT_BLOCK_KIND_PARAGRAPH = 2;
+  DOCUMENT_BLOCK_KIND_TABLE = 3;
+  DOCUMENT_BLOCK_KIND_OCR_TEXT = 4;
+  DOCUMENT_BLOCK_KIND_DIAGRAM = 5;
+  DOCUMENT_BLOCK_KIND_VISUAL_EVIDENCE = 6;
+}
+
+// All text and machine-reconstructed observations remain untrusted evidence.
+// Offsets and lengths use UTF-16 code units, matching C# string indexing.
+message SourceSpan {
+  string block_id = 1;
+  string source_id = 2;
+  optional int32 page_number = 3;
+  int32 start_offset = 4;
+  int32 length = 5;
+}
+
+message TableProvenance {
+  string parent_source_id = 1;
+  int32 native_start_offset = 2;
+  int32 native_length = 3;
+  double left = 4;
+  double bottom = 5;
+  double right = 6;
+  double top = 7;
+  int32 row_count = 8;
+  int32 column_count = 9;
+}
+
+message ImageBounds {
+  float x = 1;
+  float y = 2;
+  float width = 3;
+  float height = 4;
+}
+
+message VisualProvenance {
+  string sha256 = 1;
+  optional string original_sha256 = 2;
+  string parent_source_id = 3;
+  ImageBounds bounds = 4;
+  string profile = 5;
+  string status = 6;
+  optional string model = 7;
+  optional string provider = 8;
+  optional string generation_id = 9;
+  optional string failure = 10;
+}
+
+message DocumentSource {
+  string source_id = 1;
+  optional int32 page_number = 2;
+  string text = 3;
+  DocumentSourceStatus status = 4;
+  bool has_non_text_content = 5;
+  optional string image_id = 6;
+  TableProvenance table_region = 7;
+  VisualProvenance visual_evidence = 8;
+}
+
+message DocumentBlock {
+  string block_id = 1;
+  DocumentBlockKind kind = 2;
+  string text = 3;
+  optional string section_path = 4;
+  string source_id = 5;
+  int32 start_offset = 6;
+}
+
+message DocumentChunk {
+  string chunk_id = 1;
+  string text = 2;
+  optional string section_path = 3;
+  int32 estimated_tokens = 4;
+  repeated SourceSpan sources = 5;
+}
+
+// A persisted, immutable extraction projection; not a grading result.
+// canonical_text is the exact GradingTextInputBuilder output, not joined chunks.
+// Failure means the context is unusable: canonical_text is empty and its hash absent.
+message ExtractionSnapshot {
+  string snapshot_id = 1;
+  string storage_id = 2;
+  string source_sha256 = 3;
+  string extraction_profile = 4;
+  string evidence_format = 5;
+  DocumentExtractionMode mode = 6;
+  DocumentFormat format = 7;
+  DocumentExtractionStatus status = 8;
+  int32 page_count = 9;
+  repeated string warnings = 10;
+  optional string failure = 11;
+  string canonical_text = 12;
+  optional string context_sha256 = 13;
+  repeated DocumentSource sources = 14;
+  repeated DocumentBlock blocks = 15;
+  repeated DocumentChunk chunks = 16;
+  string document_id = 17;
+}

@@ -29,6 +29,8 @@
 
     <ItemGroup>
       <ProjectReference Include="..\..\src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.Core.csproj" />
+      <ProjectReference Include="../../src/DocumentProcessing/SGS.DocumentProcessing.Contracts/SGS.DocumentProcessing.Contracts.csproj" />
+      <ProjectReference Include="../../src/DocumentProcessing/SGS.DocumentProcessing.Client/SGS.DocumentProcessing.Client.csproj" />
       <ProjectReference Include="../../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
       <ProjectReference Include="../../src/Shared/SGS.Grading/SGS.Grading.csproj" />
       <ProjectReference Include="..\..\src\Academic\SGS.Academic.Application\SGS.Academic.Application.csproj" />

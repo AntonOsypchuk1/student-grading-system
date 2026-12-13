@@ -16,7 +16,9 @@
 │   │   ├── SGS.Academic.Domain/ # SGS.Academic.Domain.csproj
 │   │   └── SGS.Academic.Persistence/ # SGS.Academic.Persistence.csproj, EF Core
 │   ├── DocumentProcessing/
-│   │   └── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.Core.csproj, обробка документів
+│   │   ├── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.Core.csproj, обробка документів
+│   │   ├── SGS.DocumentProcessing.Contracts/ # Контракти gRPC
+│   │   └── SGS.DocumentProcessing.Client/ # Потокова передача файлів та клієнт обробки
 │   ├── SemanticAnalysis/
 │   │   ├── SGS.SemanticAnalysis.Service/ # SGS.SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
 │   │   ├── SGS.SemanticAnalysis.Core/ # Оцінювання, докази, ризик та модельні адаптери
