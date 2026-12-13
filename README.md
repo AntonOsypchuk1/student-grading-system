@@ -20,13 +20,15 @@
 │   ├── SemanticAnalysis/
 │   │   ├── SGS.SemanticAnalysis.Service/ # SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
 │   │   └── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
+│   ├── Experiments/
+│   │   └── SGS.Experiments.Cli/ # SGS.Experiments.csproj, CLI та артефакти досліджень
 │   └── Shared/
 │       ├── SGS.Evidence/ # Формат і фрагменти доказів
 │       └── SGS.Grading/ # Сумісність стратегій оцінювання та експериментів
-├── SGS.Experiments/ # CLI для досліджень
-├── SGS.IntegrationTests/
-├── SGS.ServicesTests/
-├── SGS.SemanticAnalysisTests/
+├── tests/
+│   ├── SGS.IntegrationTests/
+│   ├── SGS.ServicesTests/
+│   └── SGS.SemanticAnalysisTests/
 ├── SGS.sln
 ├── Directory.Packages.props
 ├── compose.yaml
@@ -134,6 +136,28 @@ npm run dev
 
 Відкрийте у браузері http://localhost:5173.
 
+### 5. Дослідницький CLI
+
+Конфігурація та відносні шляхи дослідницьких даних залишаються прив'язаними
+до каталогу `src/Experiments/SGS.Experiments.Cli/`. Команди запускаються з кореня:
+
+```bash
+SMOKE_DIR="$(mktemp -d)"
+dotnet run --project src/Experiments/SGS.Experiments.Cli/SGS.Experiments.csproj -- prepare \
+  "$PWD/src/Experiments/SGS.Experiments.Cli/experiments/datasets/smoke-v1.json" \
+  "$SMOKE_DIR/prepared.json" native
+```
+
+Перед перенесенням локальних даних зробіть приватну резервну копію старих
+`SGS.Experiments/.env`, `experiments/prepared/`, `experiments/runs/` та
+`experiments/private/`. Скопіюйте їх у відповідні відносні шляхи нового CLI,
+не перезаписуючи наявні артефакти. Перевірте хеші заморожених файлів; за потреби
+оновіть абсолютні шляхи у локальній конфігурації та змінних середовища
+`SGS_FROZEN_PREPARED_PATH` і `SGS_FROZEN_RUN_PATH`. Не додавайте ці дані до Git.
+Не запускайте платні `run`, `compare-input`, `compare-atomic` чи `recognize-visual`
+лише для перевірки перенесення. Історичні команди в матеріалах досліджень
+відтворюються на відповідній зафіксованій ревізії.
+
 ## Основні технології
 Backend:
 - ASP.NET Core Web API
@@ -155,17 +179,17 @@ Frontend:
 
 Юніт-тести:
 ```bash
-dotnet test SGS.ServicesTests/SGS.ServicesTests.csproj
+dotnet test tests/SGS.ServicesTests/SGS.ServicesTests.csproj
 ```
 
 Інтеграційні тести:
 ```bash
-dotnet test SGS.IntegrationTests/SGS.IntegrationTests.csproj
+dotnet test tests/SGS.IntegrationTests/SGS.IntegrationTests.csproj
 ```
 
 Тести SemanticAnalysis модулю:
 ```bash
-dotnet test SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
+dotnet test tests/SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
 ```
 
 Ліцензія

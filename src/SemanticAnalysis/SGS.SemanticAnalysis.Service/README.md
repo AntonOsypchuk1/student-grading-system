@@ -15,7 +15,7 @@ flowchart TD
 Run from the repository root:
 
 ```sh
-dotnet test SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
+dotnet test tests/SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
 dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SemanticAnalysis.Service.csproj
 ```
 
