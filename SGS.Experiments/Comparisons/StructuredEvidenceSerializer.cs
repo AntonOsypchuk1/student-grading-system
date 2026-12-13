@@ -6,17 +6,46 @@ namespace SGS.Experiments.Comparisons;
 internal static class StructuredEvidenceSerializer
 {
     public static string SerializeBlock(DocumentBlock block, DocumentSource source,
-        string? continuationRoot = null)
+        string? continuationRoot = null, VisualEvidenceInfo? visual = null)
     {
+        string text = WithVisualStatus(block.Text, source.VisualEvidence ?? visual);
         return block.Kind switch
         {
             // Native PDF table blocks already contain compact pipe rows and a generated marker.
             DocumentContentKind.Table when source.TableRegion is not null => continuationRoot is null
                 ? block.Text : StructuredEvidenceFormat.MarkContinuation(block.Text, continuationRoot),
-            DocumentContentKind.OcrText => StructuredEvidenceFormat.WrapVisual(block.Text, false, source.ImageId),
-            DocumentContentKind.Diagram => StructuredEvidenceFormat.WrapVisual(block.Text, true, source.ImageId),
-            DocumentContentKind.VisualEvidence => StructuredEvidenceFormat.WrapRecognition(block.Text, source.ImageId),
+            DocumentContentKind.OcrText => StructuredEvidenceFormat.WrapVisual(text, false, source.ImageId),
+            DocumentContentKind.Diagram => StructuredEvidenceFormat.WrapVisual(text, true, source.ImageId),
+            DocumentContentKind.VisualEvidence => StructuredEvidenceFormat.WrapRecognition(text, source.ImageId),
             _ => StructuredEvidenceFormat.EscapeReservedLines(block.Text)
         };
+    }
+
+    public static string SerializeUnavailable(DocumentSource source) => StructuredEvidenceFormat.WrapRecognition(
+        StructuredEvidenceFormat.VisualUnavailable + "\nNo usable visual interpretation is available; this is not evidence of an error.",
+        source.ImageId);
+
+    private static string WithVisualStatus(string text, VisualEvidenceInfo? visual)
+    {
+        if (visual is null)
+        {
+            return text;
+        }
+
+        return GetVisualStatus(visual) + "\n" + text;
+    }
+
+    private static string GetVisualStatus(VisualEvidenceInfo visual)
+    {
+        var evidence = visual.Evidence;
+        if (visual.Status != "completed" || evidence is null || evidence.Readability == "unreadable" ||
+            (evidence.Observations.Count == 0 && evidence.Relationships.Count == 0))
+        {
+            return StructuredEvidenceFormat.VisualUnavailable;
+        }
+
+        return evidence.Readability != "readable" || evidence.Limitations.Count > 0 ||
+            evidence.UnresolvedRelationships is not { Count: 0 }
+            ? StructuredEvidenceFormat.VisualUncertain : StructuredEvidenceFormat.VisualProvisional;
     }
 }

@@ -1,4 +1,5 @@
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Evaluation.Verification.Checks;
 
 namespace SemanticAnalysis.Service.Evaluation.Verification;
@@ -16,6 +17,7 @@ public sealed class AdaptiveVerificationPolicy
         }
 
         var ranked = risk.Items.Where(i => i.Uncertainty > 0 &&
+                                           !i.Factors.Contains(VisualEvidenceReview.UnresolvedIssue) &&
                                            !i.Factors.Any(f => f.StartsWith(RouterOsForwardOrderCheck.IssuePrefix, StringComparison.Ordinal)))
             .OrderByDescending(i => i.Priority)
             .ThenByDescending(i => i.Critical)

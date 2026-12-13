@@ -85,6 +85,11 @@ public sealed class CreditRiskEstimator
             factors.Add("contradicted_requirement");
         }
 
+        if (item.VisualReviewReason is { } visualReason)
+        {
+            factors.Add(visualReason);
+        }
+
         factors.Add(agreed ? "verification_agreement" : "unverified_judgment");
 
         // These are experimental ordinal signals, not probabilities. Keep extraction uncertainty
@@ -93,6 +98,14 @@ public sealed class CreditRiskEstimator
                           (item.State == AtomicEvidenceState.Contradicted && !agreed)
             ? 1.0 : agreed ? 0.125 : 0.25;
         double extraction = partialExtraction ? 0.25 : 0.0;
+        // Fixed heuristic floors, not calibrated error probabilities. Agreement over the
+        // same reconstructed image cannot eliminate its extraction uncertainty.
+        extraction = Math.Max(extraction, item.VisualReviewReason switch
+        {
+            VisualEvidenceReview.UncertainReason => 0.5,
+            VisualEvidenceReview.ProvisionalReason => 0.25,
+            _ => 0.0
+        });
         double uncertainty = semantic + (1 - semantic) * extraction;
 
         return new AtomicItemRisk(item.Item.Id, item.State, item.EffectiveCredit, uncertainty,

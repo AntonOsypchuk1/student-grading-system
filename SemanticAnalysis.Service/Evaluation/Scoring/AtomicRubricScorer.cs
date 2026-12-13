@@ -1,4 +1,5 @@
 using SemanticAnalysis.Service.Evaluation.Models;
+using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Evaluation.Verification.Checks;
 using SGS.Grading;
 
@@ -33,6 +34,7 @@ public sealed class AtomicRubricScorer
         var evidence = ValidateJudgments(items, judgments, availableEvidenceIds);
         var proofs = ValidateProofs(items, evidence, fragments);
         var conflictingItems = FindSharedEvidence(items, evidence, proofs);
+        var visualReview = new VisualEvidenceReview(fragments);
         string? forwardConflict = applyDeterministicChecks && fragments is not null &&
                                   items.Values.Any(i => i.DeterministicCheck == "routeros-forward-shadowing-v1")
             ? RouterOsForwardOrderCheck.FindConflict(fragments) : null;
@@ -52,10 +54,19 @@ public sealed class AtomicRubricScorer
                     issue = forwardConflict;
                 }
 
+                var visual = visualReview.Assess(judgment.EvidenceIds);
+                if (applyDeterministicChecks && visual.OnlyUnresolvedVisual && judgment.State != AtomicEvidenceState.InsufficientEvidence)
+                {
+                    issue ??= VisualEvidenceReview.UnresolvedIssue;
+                }
+
                 var state = issue is not null ? AtomicEvidenceState.InsufficientEvidence : judgment.State;
                 return new AtomicItemScore(item, judgment, state,
                     criterionCredit * (item.Points / criterion.MaxScore),
-                    issue);
+                    issue)
+                {
+                    VisualReviewReason = visual.Reason
+                };
             }).ToArray();
 
             var confirmed = scores.Where(s => s.State == AtomicEvidenceState.Supported).ToArray();

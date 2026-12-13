@@ -7,9 +7,14 @@ public static class StructuredEvidenceFormat
     public const string Header = "[SGS evidence v2]";
     private const string LegacyHeader = "[SGS evidence v1]";
     public const string VisualEnd = "[/]";
+    public const string VisualProvisional = "Visual extraction: provisional.";
+    public const string VisualUncertain = "Visual extraction: uncertain.";
+    public const string VisualUnavailable = "Visual extraction: unavailable.";
     public const string Guidance = "Page/table/OCR/diagram markers describe extraction, not achievements. " +
         "Table continuations share their original table context. Page markers are provenance, not evidence boundaries. " +
-        "Pipe rows preserve cell order; escaped \\n denotes a cell line break. OCR and diagram reconstructions may be incomplete or incorrect.";
+        "Pipe rows preserve cell order; escaped \\n denotes a cell line break. OCR and diagram reconstructions may be incomplete or incorrect. " +
+        "Visual extraction status is metadata, not an achievement. OCR and vision of one image are not independent proof. " +
+        "Do not infer an incorrect student result from an unavailable or uncertain interpretation.";
 
     public static bool IsStructured(string document) =>
         document.StartsWith(Header + "\n\n", StringComparison.Ordinal) ||
