@@ -1,3 +1,7 @@
+# Local document storage (student submissions)
+/SGS.Infrastructure/FileStorage/
+/FileStorage/
+
 # Logs
 logs
 *.log

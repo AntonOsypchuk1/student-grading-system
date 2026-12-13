@@ -9,11 +9,12 @@
 ```text
 .
 ├── src/
-│   └── ClientApp/ # React + Vite, npm package sgs.webapp
-├── SGS.API/ # ASP.NET Core REST API
-├── SGS.Application/ # Бізнес-логіка та оркестрація
-├── SGS.Domain/ # Доменні сутності
-├── SGS.DbContext/ # EF Core, репозиторії та міграції
+│   ├── ClientApp/ # React + Vite, npm package sgs.webapp
+│   └── Academic/
+│       ├── SGS.Academic.Api/ # SGS.API.csproj, REST API
+│       ├── SGS.Academic.Application/ # SGS.Application.csproj
+│       ├── SGS.Academic.Domain/ # SGS.Domain.csproj
+│       └── SGS.Academic.Persistence/ # SGS.DbContext.csproj, EF Core
 ├── SGS.DocumentProcessing/ # Обробка документів
 ├── SGS.Grading/ # Спільний протокол доказів та оцінювання
 ├── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
@@ -50,7 +51,7 @@ cd student-grading-system
 ```
 
 ### 3. Серверна частина
-Встановіть рядки підключення та ключі у Server/appsettings.json і appsettings.Development.json:
+Встановіть рядки підключення та ключі у `src/Academic/SGS.Academic.Api/appsettings.json` і локальних налаштуваннях:
 
 ```json
 {
@@ -90,13 +91,25 @@ cd student-grading-system
 Виконайте міграції БД:
 
 ```bash
-cd SGS.Infrastructure/
-dotnet ef database update
+# З кореня репозиторію; перед database update перевірте рядок підключення.
+dotnet ef migrations list --no-connect \
+  --project src/Academic/SGS.Academic.Persistence/SGS.DbContext.csproj \
+  --startup-project src/Academic/SGS.Academic.Api/SGS.API.csproj
 ```
 
-Запустіть API основного проекту та gRPC сервісу (окремо):
+Після перевірки підключення застосуйте міграції командою `dotnet ef database update`
+з тими самими параметрами `--project` та `--startup-project`.
+
+Локальний Disk storage зберігає попередній шлях `SGS.Infrastructure/FileStorage`
+відносно кореня репозиторію. Не переміщуйте наявні файли під час рефакторингу.
+Для розгорнутого API задайте абсолютний `Storage__BasePath` у конфігурації
+середовища; поза вихідним проєктом відносні шляхи зберігають стару поведінку.
+
+Запустіть API та gRPC сервіс окремо, з кореня репозиторію:
 ```bash
-dotnet run
+dotnet run --project src/Academic/SGS.Academic.Api/SGS.API.csproj --launch-profile https
+# В іншому терміналі:
+dotnet run --project SemanticAnalysis.Service/SemanticAnalysis.Service.csproj --launch-profile https
 ```
 
 За замовчуванням доступно на https://localhost:7248/api.
@@ -138,20 +151,17 @@ Frontend:
 
 Юніт-тести:
 ```bash
-cd Tests/SGS.ServicesTests/
-dotnet test
+dotnet test SGS.ServicesTests/SGS.ServicesTests.csproj
 ```
 
 Інтеграційні тести:
 ```bash
-cd Tests/SGS.IntegrationTests/
-dotnet test
+dotnet test SGS.IntegrationTests/SGS.IntegrationTests.csproj
 ```
 
 Тести SemanticAnalysis модулю:
 ```bash
-cd Tests/SGS.SemanticAnalysisTests/
-dotnet test
+dotnet test SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
 ```
 
 Ліцензія

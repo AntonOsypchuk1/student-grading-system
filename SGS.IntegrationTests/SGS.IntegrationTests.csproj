@@ -25,8 +25,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\SGS.API\SGS.API.csproj"/>
-        <ProjectReference Include="..\SGS.Application\SGS.Application.csproj"/>
+        <ProjectReference Include="..\src\Academic\SGS.Academic.Api\SGS.API.csproj"/>
+        <ProjectReference Include="..\src\Academic\SGS.Academic.Application\SGS.Application.csproj"/>
     </ItemGroup>
     
 </Project>
