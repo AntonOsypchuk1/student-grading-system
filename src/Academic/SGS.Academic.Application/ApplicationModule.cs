@@ -12,6 +12,7 @@ using SGS.Application.Services.Grading;
 using SGS.Application.Services.User;
 using SGS.Application.Validation;
 using SGS.DocumentProcessing;
+using SGS.DocumentProcessing.Client;
 
 namespace SGS.Application;
 
@@ -68,14 +69,29 @@ public static class ApplicationModule
         var providerSettings = configuration.GetSection("Storage");
         string provider = providerSettings["Provider"] ?? "Disk";
 
+        // The legacy provider stays responsible for untagged records throughout cutover.
+        const string legacy = "legacy-document-storage";
         if (provider.Equals("Azure", StringComparison.OrdinalIgnoreCase))
         {
-            services.AddSingleton<IFileStorageService, BlobStorageService>();
+            services.AddKeyedSingleton<IFileStorageService, BlobStorageService>(legacy);
         }
         else
         {
-            services.AddSingleton<IFileStorageService, DiskFileStorageService>();
+            services.AddKeyedSingleton<IFileStorageService, DiskFileStorageService>(legacy);
         }
+
+        var remoteSettings = configuration.GetSection("DocumentProcessingService");
+        bool useRemoteForNewUploads = remoteSettings.GetValue<bool>("UseForNewUploads");
+        if (useRemoteForNewUploads || !string.IsNullOrWhiteSpace(remoteSettings["Url"]) ||
+            !string.IsNullOrWhiteSpace(remoteSettings["ApiKey"]))
+        {
+            services.AddDocumentProcessingClient(configuration);
+        }
+
+        // The client is scoped. Never capture it in the singleton legacy provider.
+        services.AddScoped<IFileStorageService>(sp => new RoutedFileStorageService(
+            sp.GetRequiredKeyedService<IFileStorageService>(legacy),
+            sp.GetService<IDocumentProcessingClient>(), useRemoteForNewUploads));
     }
 
 }

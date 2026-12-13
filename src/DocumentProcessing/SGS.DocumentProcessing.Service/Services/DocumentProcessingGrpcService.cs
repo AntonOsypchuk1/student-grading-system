@@ -9,7 +9,8 @@ using SGS.DocumentProcessing.Service.Storage;
 namespace SGS.DocumentProcessing.Service.Services;
 
 public sealed class DocumentProcessingGrpcService(DiskDocumentStore store, IDocumentProcessor processor,
-    ExtractionProfile profile, ILogger<DocumentProcessingGrpcService> logger)
+    IDocumentTextExtractionManager textExtraction, ExtractionProfile profile,
+    ILogger<DocumentProcessingGrpcService> logger)
     : DocumentProcessingRpc.DocumentProcessingRpcBase
 {
     public override Task<StoredDocument> Upload(IAsyncStreamReader<UploadDocumentFrame> requestStream,
@@ -77,6 +78,27 @@ public sealed class DocumentProcessingGrpcService(DiskDocumentStore store, IDocu
             var metadata = await store.ReadMetadataAsync(request.StorageId, token);
             return await store.FindSnapshotAsync(metadata, request.SnapshotId, token)
                 ?? throw Error(StatusCode.NotFound, "Extraction snapshot not found.");
+        }, context);
+
+    public override Task<ExtractLegacyTextResponse> ExtractLegacyText(ExtractLegacyTextRequest request,
+        ServerCallContext context) => RunAsync(async token =>
+        {
+            var metadata = await store.ReadMetadataAsync(request.StorageId, token);
+            await using var source = await store.OpenVerifiedAsync(metadata, token);
+            byte[] bytes = new byte[(int)metadata.SizeBytes];
+            await source.ReadExactlyAsync(bytes.AsMemory(), token);
+            // Do not substitute the structured context: the existing grading input is flat text.
+            string text = await textExtraction.ExtractTextAsync(metadata.FileName, bytes, token);
+            var response = new ExtractLegacyTextResponse
+            {
+                StorageId = metadata.StorageId, SourceSha256 = metadata.Sha256,
+                Text = text, TextSha256 = DiskDocumentStore.HashText(text)
+            };
+            if (response.CalculateSize() > DocumentTransferLimits.MaxSnapshotMessageBytes)
+            {
+                throw Error(StatusCode.ResourceExhausted, "Legacy text exceeds the message limit.");
+            }
+            return response;
         }, context);
 
     private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> operation, ServerCallContext context)

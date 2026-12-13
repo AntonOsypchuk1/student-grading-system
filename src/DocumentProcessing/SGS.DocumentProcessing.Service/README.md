@@ -2,8 +2,9 @@
 
 Internal gRPC host. Structured extraction is PDF-only for the master's MVP;
 DOCX/TXT end-to-end grading validation and structured TXT are deferred. Core's
-existing extractors and evidence serialization are unchanged. Academic still
-owns its old storage and upload workflow until the explicit cutover.
+existing extractors and evidence serialization are unchanged. Academic can opt
+in to service-backed new uploads while retaining its original storage for old
+records. See `docs/architecture/document-processing-boundary.md` for rollout.
 
 ## Run locally
 
@@ -56,8 +57,9 @@ claim. Do not mount this volume into another writer; back it up separately.
 Original bytes are checked against persisted size and SHA-256 before reads.
 
 Uploads/downloads use 64 KiB data frames, at most 32 MiB in total. Raw storage
-accepts safe file names independent of format; only PDF may be extracted through
-this host. Kestrel request body limit is 40 MiB to accommodate normal framing.
+accepts safe file names independent of format; structured grading extraction is
+PDF-only. `ExtractLegacyText` exposes the unchanged flat extraction manager for
+compatibility; other formats remain outside end-to-end validation. Kestrel request body limit is 40 MiB to accommodate normal framing.
 RPC receive/send message caps are 128 KiB / 16 MiB. Oversized evidence
 is rejected, not truncated. Private Core JSON has a 64 MiB persisted size limit
 (checked after serialization); original bytes are stored separately. Core JSON
@@ -99,5 +101,6 @@ ls /tmp/sgs-document-publish/tessdata
 The integration suite covers actual native PDF extraction and snapshot reuse,
 streaming transfers, restart, idempotency, limits, auth, unsafe IDs, integrity,
 unreadable results and deletion. OCR mode selection is tested with a stub;
-Linux native OCR/OpenCV validation, Docker networking, resource limits, client
-wiring into Academic, legacy-file migration and Azure storage are follow-up work.
+The compatibility RPC is also checked against the existing native PDF extractor.
+Linux native OCR/OpenCV validation, Docker networking, resource limits,
+legacy-file migration and Azure-backed service storage are follow-up work.

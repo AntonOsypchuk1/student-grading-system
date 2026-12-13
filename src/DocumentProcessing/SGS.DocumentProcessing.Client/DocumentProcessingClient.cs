@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using Google.Protobuf;
 using Grpc.Core;
 using SGS.DocumentProcessing.Contracts;
@@ -133,6 +134,22 @@ public sealed class DocumentProcessingClient(DocumentProcessingRpc.DocumentProce
         ArgumentNullException.ThrowIfNull(request);
         using var call = client.GetExtractionAsync(request, options);
         return await call.ResponseAsync;
+    }
+
+    public async Task<ExtractLegacyTextResponse> ExtractLegacyTextAsync(string storageId, CallOptions options = default)
+    {
+        options = WithDefaultDeadline(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(storageId);
+        using var call = client.ExtractLegacyTextAsync(new ExtractLegacyTextRequest { StorageId = storageId }, options);
+        var response = await call.ResponseAsync;
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(response.Text)));
+        if (!string.Equals(response.StorageId, storageId, StringComparison.Ordinal) ||
+            response.SourceSha256.Length != 64 || !response.SourceSha256.All(Uri.IsHexDigit) ||
+            !string.Equals(hash, response.TextSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Legacy text response failed its identity or integrity check.");
+        }
+        return response;
     }
 
     private static CallOptions WithDefaultDeadline(CallOptions options) =>

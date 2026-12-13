@@ -10,6 +10,8 @@ service DocumentProcessingRpc {
   rpc Delete(DeleteDocumentRequest) returns (DeleteDocumentResponse);
   rpc Extract(ExtractDocumentRequest) returns (ExtractionSnapshot);
   rpc GetExtraction(GetExtractionRequest) returns (ExtractionSnapshot);
+  // Compatibility only: the existing Academic workflow consumes flat text.
+  rpc ExtractLegacyText(ExtractLegacyTextRequest) returns (ExtractLegacyTextResponse);
 }
 
 // Exactly one header first, followed by nonempty data frames. request_id is
@@ -51,6 +53,18 @@ message DeleteDocumentRequest {
 
 message DeleteDocumentResponse {
   bool deleted = 1;
+}
+
+message ExtractLegacyTextRequest {
+  string storage_id = 1;
+}
+
+// Exact legacy extractor output, not canonical structured evidence or a grade.
+message ExtractLegacyTextResponse {
+  string storage_id = 1;
+  string source_sha256 = 2;
+  string text = 3;
+  string text_sha256 = 4;
 }
 
 enum DocumentExtractionMode {

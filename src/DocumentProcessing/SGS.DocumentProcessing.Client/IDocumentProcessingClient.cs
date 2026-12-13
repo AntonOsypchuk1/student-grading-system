@@ -13,4 +13,5 @@ public interface IDocumentProcessingClient
     Task<DeleteDocumentResponse> DeleteAsync(string storageId, CallOptions options = default);
     Task<ExtractionSnapshot> ExtractAsync(ExtractDocumentRequest request, CallOptions options = default);
     Task<ExtractionSnapshot> GetExtractionAsync(GetExtractionRequest request, CallOptions options = default);
+    Task<ExtractLegacyTextResponse> ExtractLegacyTextAsync(string storageId, CallOptions options = default);
 }

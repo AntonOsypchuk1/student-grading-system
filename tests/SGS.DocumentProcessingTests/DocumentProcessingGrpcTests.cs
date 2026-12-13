@@ -77,7 +77,7 @@ public sealed class DocumentProcessingGrpcTests : IDisposable
             Assert.Equal(Hash(Encoding.UTF8.GetBytes(expected.Text)), snapshot.ContextSha256);
             Assert.Equal(stored.Sha256, snapshot.SourceSha256);
             Assert.Equal(expected.PageCount, snapshot.PageCount);
-            Assert.Equal(DocumentFormat.Pdf, snapshot.Format);
+            Assert.Equal(DocumentProcessing.Contracts.Protos.DocumentFormat.Pdf, snapshot.Format);
             Assert.NotEmpty(snapshot.Blocks);
             Assert.NotEmpty(snapshot.Chunks);
             Assert.Equal(snapshot, await client.ExtractAsync(request, Options()));
@@ -101,6 +101,27 @@ public sealed class DocumentProcessingGrpcTests : IDisposable
         }
         Assert.Equal(0, neverCalled.Calls);
         Assert.False(Directory.Exists(Path.Combine(_volume.FullName, "documents", stored.StorageId)));
+    }
+
+    [Fact]
+    public async Task LegacyPdfTextPreservesTheExistingExtractorOutput()
+    {
+        using var factory = Factory();
+        using var channel = Channel(factory);
+        var client = Client(channel);
+        byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "lab1.pdf"));
+        var stored = await Upload(client, Guid.NewGuid(), "lab1.pdf", bytes);
+        string expected = await factory.Services.GetRequiredService<IDocumentTextExtractionManager>()
+            .ExtractTextAsync("lab1.pdf", bytes);
+        var response = await client.ExtractLegacyTextAsync(stored.StorageId, Options());
+        Assert.False(string.IsNullOrWhiteSpace(expected));
+        Assert.Equal(expected, response.Text);
+        Assert.Equal(stored.StorageId, response.StorageId);
+        Assert.Equal(stored.Sha256, response.SourceSha256);
+        Assert.Equal(Hash(Encoding.UTF8.GetBytes(expected)), response.TextSha256);
+        var snapshot = await client.ExtractAsync(new ExtractDocumentRequest
+        { StorageId = stored.StorageId, Mode = DocumentExtractionMode.Native }, Options());
+        Assert.NotEqual(response.Text, snapshot.CanonicalText);
     }
 
     [Fact]
@@ -149,6 +170,7 @@ public sealed class DocumentProcessingGrpcTests : IDisposable
         await Fails(StatusCode.Unauthenticated, () => client.DeleteAsync("../outside", noKey));
         await Fails(StatusCode.Unauthenticated, () => client.ExtractAsync(new(), noKey));
         await Fails(StatusCode.Unauthenticated, () => client.GetExtractionAsync(new(), noKey));
+        await Fails(StatusCode.Unauthenticated, () => client.ExtractLegacyTextAsync("missing", noKey));
         using var destination = new MemoryStream();
         await Fails(StatusCode.Unauthenticated, () => client.DownloadAsync("missing", destination, noKey));
         // A raw streaming call must also reject unauthorized callers before opening storage.
@@ -214,6 +236,7 @@ public sealed class DocumentProcessingGrpcTests : IDisposable
         await File.WriteAllBytesAsync(Path.Combine(_volume.FullName, "documents", pdf.StorageId, "original.bin"), [3, 2, 1]);
         using var destination = new MemoryStream();
         await Fails(StatusCode.DataLoss, () => client.DownloadAsync(pdf.StorageId, destination, Options()));
+        await Fails(StatusCode.DataLoss, () => client.ExtractLegacyTextAsync(pdf.StorageId, Options()));
         Assert.Equal(0L, destination.Length);
     }
 

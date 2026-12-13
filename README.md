@@ -119,6 +119,14 @@ dotnet ef migrations list --no-connect \
 Для розгорнутого API задайте абсолютний `Storage__BasePath` у конфігурації
 середовища; поза вихідним проєктом відносні шляхи зберігають стару поведінку.
 
+Нові завантаження можна спрямувати до окремого DocumentProcessing через
+`DocumentProcessingService__UseForNewUploads=true`, `DocumentProcessingService__Url`
+(HTTPS) та `DocumentProcessingService__ApiKey` (секрет середовища). За замовчуванням
+нові файли зберігаються старим способом. Позначені `dp-v1:` записи завжди
+потребують DocumentProcessing, навіть після вимкнення нових віддалених завантажень.
+Старі файли не переміщуються автоматично. Перед переходом перевірте резервні копії
+та хеші згідно з `docs/architecture/document-processing-boundary.md`.
+
 Запустіть API та gRPC сервіс окремо, з кореня репозиторію:
 ```bash
 dotnet run --project src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj --launch-profile https
