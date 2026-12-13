@@ -11,9 +11,11 @@ COPY ["Directory.Packages.props", "./"]
 COPY ["SGS.API/SGS.API.csproj", "SGS.API/"]
 COPY ["SGS.Application/SGS.Application.csproj", "SGS.Application/"]
 COPY ["SGS.DocumentProcessing/SGS.DocumentProcessing.csproj", "SGS.DocumentProcessing/"]
+COPY ["SGS.Grading/SGS.Grading.csproj", "SGS.Grading/"]
 COPY ["SGS.DbContext/SGS.DbContext.csproj", "SGS.DbContext/"]
 COPY ["SGS.Domain/SGS.Domain.csproj", "SGS.Domain/"]
 COPY ["SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj", "SGS.SemanticAnalysis.Client/"]
+COPY ["SemanticAnalysis.Service/Protos/semantic_analysis.proto", "SemanticAnalysis.Service/Protos/"]
 RUN dotnet restore "SGS.API/SGS.API.csproj"
 COPY . .
 WORKDIR "/src/SGS.API"
