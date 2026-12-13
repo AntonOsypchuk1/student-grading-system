@@ -23,7 +23,16 @@ public sealed record PreparedDataset(
 }
 
 public sealed record VisualPreparationProvenance(string Profile, string BasePreparedSha256,
-    string InventorySha256, string RunSha256, string ResultsSha256, string Model, string Provider);
+    string InventorySha256,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RunSha256,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ResultsSha256,
+    string Model, string Provider)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<VisualPreparationRun>? Runs { get; init; }
+}
+
+public sealed record VisualPreparationRun(string InventorySha256, string RunSha256, string ResultsSha256, int AssetCount);
 
 public sealed record PreparedCase(
     string CaseId,
