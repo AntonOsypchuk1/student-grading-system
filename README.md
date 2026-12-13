@@ -6,47 +6,30 @@
 
 ## Структура репозиторію
 
-```/
-├── SGS/ # ASP.NET Core Web API
-│ ├── Tests/
-│ │ ├── SGS.IntegrationTests/
-│ │ ├── SGS.SemanticAnalysisTests/
-│ │ └── SGS.ServicesTests/
-│ ├── SGS.API/
-│ │ ├── Controllers/ # API-контролери
-│ │ ├── appsettings*.json # Конфіги (ConnectionStrings, JwtSettings, SemanticKernelSettings, Storage)
-│ │ └── Program.cs # Startup сервісів та конфігурацій
-│ ├── SGS.Application/
-│ │ ├── DTOs/
-│ │ ├── Services/ # Сервіси бізнес-моделі
-│ │ ├── Interfaces
-│ │ └── ApplicationModule.cs # Підключення модулю в DI
-│ ├── SGS.Domain/
-│ │ ├── Entities/ # Основні сутності бази даних
-│ │ └── Enums/
-│ ├── SGS.Infrastructure/
-│ │ ├── SGS.DbContext/ # Репозиторії + Unit of Work
-│ │ │ ├── Migrations # EF Core міграції
-│ │ │ ├── Interfaces
-│ │ │ ├── Repositories # Репозиторії для EF
-│ │ │ └── InfrastructureModule.cs
-│ │ └── SGS.SemanticAnalysis.Client/  Підключення до gRPC сервісу
-│ ├── SGS.SemanticAnalysis.Service/ # gRPC сервіс, AI-модуль на базі Semantic Kernel
-│ │ ├── Kernels # Конфігурація Semantic Kernel
-│ │ ├── Prompts # Опис промтів
-│ │ ├── Services # Сервіси створення кернелів
-│ │ └── SemanticAnalysisModule.cs
-├── SGS.Web/ # React + Vite фронтенд
-│ ├── src/
-│ │ ├── api/ # Axios-клієнт
-│ │ ├── hooks/ # React-Query hooks
-│ │ ├── components/ # UI-компоненти
-│ │ ├── features/ # Сторінки для студентів і викладачів
-│ │ ├── types/ # Типи для TypeScript
-│ │ ├── context/ # Конекст для навігації
-│ │ └── App.tsx # Основний Router
-│ └── vite.config.ts # Проксі налаштування для /api
+```text
+.
+├── src/
+│   └── ClientApp/ # React + Vite, npm package sgs.webapp
+├── SGS.API/ # ASP.NET Core REST API
+├── SGS.Application/ # Бізнес-логіка та оркестрація
+├── SGS.Domain/ # Доменні сутності
+├── SGS.DbContext/ # EF Core, репозиторії та міграції
+├── SGS.DocumentProcessing/ # Обробка документів
+├── SGS.Grading/ # Спільний протокол доказів та оцінювання
+├── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
+├── SemanticAnalysis.Service/ # gRPC-сервіс та YAML-промпти
+├── SGS.Experiments/ # CLI для досліджень
+├── SGS.IntegrationTests/
+├── SGS.ServicesTests/
+├── SGS.SemanticAnalysisTests/
+├── SGS.sln
+├── Directory.Packages.props
+├── compose.yaml
+└── docs/
 ```
+
+Під час GE06.3A проєкти переміщуються поступово. Історичні шляхи в
+матеріалах досліджень збережено для відтворюваності.
 ---
 
 ## Початок роботи
@@ -119,11 +102,11 @@ dotnet run
 За замовчуванням доступно на https://localhost:7248/api.
 
 ### 4. Клієнтська частина
-Перейдіть до клієнтської папки та встановіть залежності:
+З кореня репозиторію перейдіть до клієнтської папки та встановіть залежності:
 
 ```bash
-cd ../Client
-npm install
+cd src/ClientApp
+npm ci
 ```
 
 Запустіть Vite-сервер:
