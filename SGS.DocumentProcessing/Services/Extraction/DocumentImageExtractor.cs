@@ -55,7 +55,7 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
         for (int page = 1; page <= pdf.GetNumberOfPages(); page++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var source = document.Sources.Single(s => s.PageNumber == page);
+            var source = document.Sources.Single(s => s.PageNumber == page && s.TableRegion is null && s.ImageId is null);
             // Page-level association, including continuation/image-only pages.
             // Exact nearest-heading assignment needs text bounding boxes.
             section = document.Blocks.LastOrDefault(b => b.SourceId == source.SourceId

@@ -1,7 +1,8 @@
 namespace SGS.DocumentProcessing.Models;
 
 // Source text is the canonical, normalized text against which offsets are verified.
-// PDF: one source per physical page. DOCX: one source for the document body; no
+// PDF: one native source per physical page, plus derived table/OCR/diagram sources.
+// DOCX: one source for the document body; no
 // reliable physical page number is asserted for non-paginated DOCX files.
 public sealed record DocumentSource(
     string SourceId,
@@ -13,4 +14,5 @@ public sealed record DocumentSource(
     // OCR has its own canonical text source; native text offsets never change.
     public string? ImageId { get; init; }
     public DiagramGraph? Diagram { get; init; }
+    public PdfTableRegion? TableRegion { get; init; }
 }

@@ -26,7 +26,7 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
 
         while (start < words.Count)
         {
-            var (end, budget) = SelectChunkEnd(words, start, options);
+            (int end, int budget) = SelectChunkEnd(words, start, options);
             chunks.Add(BuildChunk(document.DocumentId, chunks.Count, words, sourceMap, start, end, budget));
 
             if (end == words.Count)

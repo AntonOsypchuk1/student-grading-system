@@ -34,9 +34,14 @@ public sealed class DocumentProcessingModuleTests
         Assert.IsType<StructureAwareChunker>(provider.GetRequiredService<IDocumentChunker>());
         Assert.IsType<TesseractImageOcrProvider>(provider.GetRequiredService<IImageOcrProvider>());
         if (diagramsEnabled)
+        {
             Assert.IsType<OpenCvDiagramRecognizer>(provider.GetRequiredService<IDiagramRecognizer>());
+        }
         else
+        {
             Assert.Null(provider.GetService<IDiagramRecognizer>());
+        }
+
         Assert.DoesNotContain(typeof(DocumentProcessor).Assembly.GetReferencedAssemblies(),
             assembly => assembly.Name is "SGS.Application" or "SGS.DbContext" or "SGS.Domain");
     }

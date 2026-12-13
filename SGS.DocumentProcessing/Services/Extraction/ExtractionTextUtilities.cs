@@ -18,10 +18,17 @@ internal static class ExtractionTextUtilities
 
     public static void AddPageBlocks(
         string pageText, string sourceId, List<DocumentBlock> blocks, ref string? section,
-        IReadOnlySet<int>? ignoredLineOffsets = null)
+        IReadOnlySet<int>? ignoredLineOffsets = null,
+        IReadOnlyDictionary<int, DocumentSource>? tableStarts = null)
     {
         foreach (Match match in Lines.Matches(pageText))
         {
+            if (tableStarts is not null && tableStarts.TryGetValue(match.Index, out var table))
+            {
+                blocks.Add(new DocumentBlock($"b-{blocks.Count + 1:D6}", DocumentContentKind.Table,
+                    table.Text, section, table.SourceId, 0));
+                continue;
+            }
             if (ignoredLineOffsets?.Contains(match.Index) == true)
             {
                 continue;

@@ -16,20 +16,12 @@ internal static class PdfBoilerplateCleaner
     private sealed record Line(int Offset, string Text, string Key);
 
     public static (IReadOnlyList<DocumentSource> Sources, List<DocumentBlock> Blocks)
-        Clean(IReadOnlyList<DocumentSource> sources, List<string> warnings)
+        Clean(IReadOnlyList<DocumentSource> sources, List<string> warnings,
+            IReadOnlyList<DocumentSource>? tableSources = null)
     {
-        var pages = sources.Select(s => Lines.Matches(s.Text)
-            .Cast<Match>()
-            .Select(m => new Line(m.Index, m.Value.Trim(), Key(m.Value)))
-            .Where(l => l.Text.Length > 0)
-            .ToList()).ToList();
-
-        // A line must occur on several *different* pages to be considered
-        // document furniture, not merely a repeated statement on one page.
-        int threshold = Math.Max(3, (int)Math.Ceiling(sources.Count * 0.5));
-        var recurrent = pages.SelectMany(lines => lines.Select(l => l.Key).Distinct())
-            .GroupBy(x => x).Where(g => g.Count() >= threshold && g.Key.Length >= 4)
-            .Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        var tablesByPage = (tableSources ?? []).ToLookup(t => t.TableRegion!.ParentSourceId);
+        var pages = sources.Select(source => ReadNativeLines(source, tablesByPage[source.SourceId])).ToList();
+        var recurrent = FindRecurringLines(pages, sources.Count);
 
         var retained = new List<DocumentBlock>();
         var processed = new List<DocumentSource>(sources.Count);
@@ -38,42 +30,14 @@ internal static class PdfBoilerplateCleaner
         {
             var source = sources[page];
             var lines = pages[page];
-            var ignored = new HashSet<int>();
-
-            // Repeating headings in the first two lines are headers only if
-            // the same text also appears on many other pages.
-            for (int i = 0; i < Math.Min(1, lines.Count); i++)
-            {
-                if (recurrent.Contains(lines[i].Key) && lines.Count >= 8)
-                {
-                    ignored.Add(lines[i].Offset);
-                }
-            }
-
-            int anchor = FindFooterStart(lines, recurrent);
-            if (anchor >= 0)
-            {
-                for (int i = anchor; i < lines.Count; i++)
-                {
-                    ignored.Add(lines[i].Offset);
-                }
-            }
-            else
-            {
-                // Fallback: remove only high-confidence repeated tail lines.
-                for (int i = Math.Max(1, (int)(lines.Count * 0.4)); i < lines.Count; i++)
-                {
-                    if (recurrent.Contains(lines[i].Key))
-                    {
-                        ignored.Add(lines[i].Offset);
-                    }
-                }
-            }
-
+            var ignored = FindIgnoredLineOffsets(lines, recurrent);
+            var pageTables = tablesByPage[source.SourceId].ToArray();
+            IgnoreReconstructedTableLines(source, pageTables, ignored);
+            var tableStarts = pageTables.ToDictionary(t => t.TableRegion!.NativeStartOffset);
             ExtractionTextUtilities.AddPageBlocks(source.Text, source.SourceId,
-                retained, ref section, ignored);
+                retained, ref section, ignored, tableStarts);
 
-            bool usable = retained.Any(b => b.SourceId == source.SourceId);
+            bool usable = pageTables.Length > 0 || retained.Any(b => b.SourceId == source.SourceId);
             if (!usable && source.Status == SourceExtractionStatus.Extracted)
             {
                 warnings.Add($"PDF page {source.PageNumber} has no usable text after removing repeated page furniture; image-based content may need manual review.");
@@ -84,7 +48,70 @@ internal static class PdfBoilerplateCleaner
                 Status = usable ? SourceExtractionStatus.Extracted : SourceExtractionStatus.EmptyOrUnreadable
             });
         }
+        processed.AddRange(tableSources ?? []);
         return (processed, retained);
+    }
+
+    private static List<Line> ReadNativeLines(DocumentSource source, IEnumerable<DocumentSource> tables)
+    {
+        return Lines.Matches(source.Text).Cast<Match>()
+            .Select(match => new Line(match.Index, match.Value.Trim(), Key(match.Value)))
+            .Where(line => line.Text.Length > 0 && !tables.Any(table => table.TableRegion!.ContainsOffset(line.Offset)))
+            .ToList();
+    }
+
+    private static HashSet<string> FindRecurringLines(IReadOnlyList<List<Line>> pages, int pageCount)
+    {
+        // Repeated text must occur on different pages to qualify as document furniture.
+        int threshold = Math.Max(3, (int)Math.Ceiling(pageCount * 0.5));
+        return pages.SelectMany(lines => lines.Select(line => line.Key).Distinct())
+            .GroupBy(key => key)
+            .Where(group => group.Count() >= threshold && group.Key.Length >= 4)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static HashSet<int> FindIgnoredLineOffsets(List<Line> lines, HashSet<string> recurrent)
+    {
+        var ignored = new HashSet<int>();
+        if (lines.Count >= 8 && recurrent.Contains(lines[0].Key))
+        {
+            ignored.Add(lines[0].Offset);
+        }
+
+        int anchor = FindFooterStart(lines, recurrent);
+        if (anchor >= 0)
+        {
+            for (int i = anchor; i < lines.Count; i++)
+            {
+                ignored.Add(lines[i].Offset);
+            }
+        }
+        else
+        {
+            // Fallback: remove only high-confidence repeated tail lines.
+            for (int i = Math.Max(1, (int)(lines.Count * 0.4)); i < lines.Count; i++)
+            {
+                if (recurrent.Contains(lines[i].Key))
+                {
+                    ignored.Add(lines[i].Offset);
+                }
+            }
+        }
+
+        return ignored;
+    }
+
+    private static void IgnoreReconstructedTableLines(DocumentSource source,
+        IReadOnlyList<DocumentSource> tables, HashSet<int> ignored)
+    {
+        foreach (Match match in Lines.Matches(source.Text))
+        {
+            if (tables.Any(table => table.TableRegion!.ContainsOffset(match.Index)))
+            {
+                ignored.Add(match.Index);
+            }
+        }
     }
 
     private static int FindFooterStart(List<Line> lines, HashSet<string> recurrent)
