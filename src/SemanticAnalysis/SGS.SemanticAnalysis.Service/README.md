@@ -16,7 +16,7 @@ Run from the repository root:
 
 ```sh
 dotnet test tests/SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
-dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SemanticAnalysis.Service.csproj
+dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SGS.SemanticAnalysis.Service.csproj
 ```
 
 Configure `Auth__ApiKey`, the provider pools, and optionally `SemanticKernelSettings__Language=ua`. Select a provider with `SemanticKernelSettings__Provider=AzureOpenAI`, `OpenAI`, or `OpenRouter`. Configure the selected provider's `Model`, `Endpoint`, and `ApiKey` under `SemanticKernelSettings__AzureOpenAI__*`, `SemanticKernelSettings__OpenAI__*`, or `SemanticKernelSettings__OpenRouter__*`. Authenticate gRPC calls with `x-api-key`. The existing launch profile supplies the local ports; use TLS for remote hosting.

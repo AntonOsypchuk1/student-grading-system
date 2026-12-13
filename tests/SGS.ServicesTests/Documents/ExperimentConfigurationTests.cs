@@ -10,7 +10,7 @@ public sealed class ExperimentConfigurationTests : IDisposable
     public ExperimentConfigurationTests()
     {
         _applicationDirectory = Directory.CreateDirectory(Path.Combine(_project.FullName, "bin", "Debug", "net9.0")).FullName;
-        File.WriteAllText(Path.Combine(_project.FullName, "SGS.Experiments.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(_project.FullName, "SGS.Experiments.Cli.csproj"), "<Project />");
         File.WriteAllText(Path.Combine(_project.FullName, "appsettings.json"), """
             {
               "Experiment": {
@@ -92,7 +92,7 @@ public sealed class ExperimentConfigurationTests : IDisposable
     [Fact]
     public void Standalone_application_reads_configuration_next_to_executable()
     {
-        File.Delete(Path.Combine(_project.FullName, "SGS.Experiments.csproj"));
+        File.Delete(Path.Combine(_project.FullName, "SGS.Experiments.Cli.csproj"));
         File.Copy(Path.Combine(_project.FullName, "appsettings.json"), Path.Combine(_applicationDirectory, "appsettings.json"));
         var settings = ExperimentConfiguration.Load(["prepare"], _applicationDirectory, new Dictionary<string, string?>());
         Assert.Equal(Path.Combine(_applicationDirectory, "data", "dataset.json"), settings.DatasetPath);

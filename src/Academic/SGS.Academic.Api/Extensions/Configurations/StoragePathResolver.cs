@@ -14,7 +14,7 @@ public static class StoragePathResolver
         var contentRoot = new DirectoryInfo(contentRootPath);
         var repositoryRoot = contentRoot.Parent?.Parent?.Parent;
         if (repositoryRoot is not null &&
-            File.Exists(Path.Combine(contentRoot.FullName, "SGS.API.csproj")) &&
+            File.Exists(Path.Combine(contentRoot.FullName, "SGS.Academic.Api.csproj")) &&
             File.Exists(Path.Combine(repositoryRoot.FullName, "SGS.sln")))
         {
             return Path.GetFullPath(basePath, repositoryRoot.FullName);

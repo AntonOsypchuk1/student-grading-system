@@ -2,14 +2,21 @@
 
     <PropertyGroup>
         <TargetFramework>net9.0</TargetFramework>
+        <RootNamespace>SGS.Application</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.csproj" />
-        <ProjectReference Include="..\SGS.Academic.Domain\SGS.Domain.csproj"/>
-        <ProjectReference Include="..\SGS.Academic.Persistence\SGS.DbContext.csproj" />
+        <AssemblyAttribute Include="Microsoft.Extensions.Localization.RootNamespaceAttribute">
+            <_Parameter1>SGS.Application</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.Core.csproj" />
+        <ProjectReference Include="..\SGS.Academic.Domain\SGS.Academic.Domain.csproj"/>
+        <ProjectReference Include="..\SGS.Academic.Persistence\SGS.Academic.Persistence.csproj" />
         <ProjectReference Include="..\..\SemanticAnalysis\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj" />
     </ItemGroup>
 

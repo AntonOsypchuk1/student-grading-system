@@ -8,24 +8,24 @@ FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Directory.Packages.props", "./"]
-COPY ["src/Academic/SGS.Academic.Api/SGS.API.csproj", "src/Academic/SGS.Academic.Api/"]
-COPY ["src/Academic/SGS.Academic.Application/SGS.Application.csproj", "src/Academic/SGS.Academic.Application/"]
-COPY ["src/DocumentProcessing/SGS.DocumentProcessing.Core/SGS.DocumentProcessing.csproj", "src/DocumentProcessing/SGS.DocumentProcessing.Core/"]
+COPY ["src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj", "src/Academic/SGS.Academic.Api/"]
+COPY ["src/Academic/SGS.Academic.Application/SGS.Academic.Application.csproj", "src/Academic/SGS.Academic.Application/"]
+COPY ["src/DocumentProcessing/SGS.DocumentProcessing.Core/SGS.DocumentProcessing.Core.csproj", "src/DocumentProcessing/SGS.DocumentProcessing.Core/"]
 COPY ["src/Shared/SGS.Evidence/SGS.Evidence.csproj", "src/Shared/SGS.Evidence/"]
-COPY ["src/Academic/SGS.Academic.Persistence/SGS.DbContext.csproj", "src/Academic/SGS.Academic.Persistence/"]
-COPY ["src/Academic/SGS.Academic.Domain/SGS.Domain.csproj", "src/Academic/SGS.Academic.Domain/"]
+COPY ["src/Academic/SGS.Academic.Persistence/SGS.Academic.Persistence.csproj", "src/Academic/SGS.Academic.Persistence/"]
+COPY ["src/Academic/SGS.Academic.Domain/SGS.Academic.Domain.csproj", "src/Academic/SGS.Academic.Domain/"]
 COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj", "src/SemanticAnalysis/SGS.SemanticAnalysis.Client/"]
 COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Service/Protos/semantic_analysis.proto", "src/SemanticAnalysis/SGS.SemanticAnalysis.Service/Protos/"]
-RUN dotnet restore "src/Academic/SGS.Academic.Api/SGS.API.csproj"
+RUN dotnet restore "src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj"
 COPY . .
 WORKDIR "/src/src/Academic/SGS.Academic.Api"
-RUN dotnet build "SGS.API.csproj" -c $BUILD_CONFIGURATION -o /app/build
+RUN dotnet build "SGS.Academic.Api.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "SGS.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "SGS.Academic.Api.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
-ENTRYPOINT ["dotnet", "SGS.API.dll"]
+ENTRYPOINT ["dotnet", "SGS.Academic.Api.dll"]

@@ -2,6 +2,7 @@
 
     <PropertyGroup>
         <TargetFramework>net9.0</TargetFramework>
+        <RootNamespace>SGS.API</RootNamespace>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
@@ -33,8 +34,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\SGS.Academic.Application\SGS.Application.csproj"/>
-        <ProjectReference Include="..\SGS.Academic.Persistence\SGS.DbContext.csproj" />
+        <ProjectReference Include="..\SGS.Academic.Application\SGS.Academic.Application.csproj"/>
+        <ProjectReference Include="..\SGS.Academic.Persistence\SGS.Academic.Persistence.csproj" />
         <ProjectReference Include="..\..\SemanticAnalysis\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj" />
     </ItemGroup>
 
