@@ -27,15 +27,15 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Content Include="..\.dockerignore">
+        <Content Include="..\..\..\.dockerignore">
             <Link>.dockerignore</Link>
         </Content>
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\SGS.Application\SGS.Application.csproj"/>
-        <ProjectReference Include="..\SGS.DbContext\SGS.DbContext.csproj" />
-        <ProjectReference Include="..\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj" />
+        <ProjectReference Include="..\SGS.Academic.Application\SGS.Application.csproj"/>
+        <ProjectReference Include="..\SGS.Academic.Persistence\SGS.DbContext.csproj" />
+        <ProjectReference Include="..\..\..\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj" />
     </ItemGroup>
 
 </Project>
