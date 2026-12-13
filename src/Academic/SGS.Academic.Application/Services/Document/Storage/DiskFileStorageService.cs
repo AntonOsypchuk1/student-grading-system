@@ -10,7 +10,10 @@ public class DiskFileStorageService : IFileStorageService
     
     public DiskFileStorageService(IOptions<StorageOptions> options)
     {
-        _basePath = Path.GetFullPath($"../{options.Value.BasePath}");
+        string basePath = options.Value.BasePath;
+        _basePath = Path.IsPathFullyQualified(basePath)
+            ? Path.GetFullPath(basePath)
+            : Path.GetFullPath($"../{basePath}");
         if (!Directory.Exists(_basePath))
         {
             Directory.CreateDirectory(_basePath);

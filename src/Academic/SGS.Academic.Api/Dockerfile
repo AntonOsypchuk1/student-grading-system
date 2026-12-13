@@ -8,17 +8,17 @@ FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Directory.Packages.props", "./"]
-COPY ["SGS.API/SGS.API.csproj", "SGS.API/"]
-COPY ["SGS.Application/SGS.Application.csproj", "SGS.Application/"]
+COPY ["src/Academic/SGS.Academic.Api/SGS.API.csproj", "src/Academic/SGS.Academic.Api/"]
+COPY ["src/Academic/SGS.Academic.Application/SGS.Application.csproj", "src/Academic/SGS.Academic.Application/"]
 COPY ["SGS.DocumentProcessing/SGS.DocumentProcessing.csproj", "SGS.DocumentProcessing/"]
 COPY ["SGS.Grading/SGS.Grading.csproj", "SGS.Grading/"]
-COPY ["SGS.DbContext/SGS.DbContext.csproj", "SGS.DbContext/"]
-COPY ["SGS.Domain/SGS.Domain.csproj", "SGS.Domain/"]
+COPY ["src/Academic/SGS.Academic.Persistence/SGS.DbContext.csproj", "src/Academic/SGS.Academic.Persistence/"]
+COPY ["src/Academic/SGS.Academic.Domain/SGS.Domain.csproj", "src/Academic/SGS.Academic.Domain/"]
 COPY ["SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj", "SGS.SemanticAnalysis.Client/"]
 COPY ["SemanticAnalysis.Service/Protos/semantic_analysis.proto", "SemanticAnalysis.Service/Protos/"]
-RUN dotnet restore "SGS.API/SGS.API.csproj"
+RUN dotnet restore "src/Academic/SGS.Academic.Api/SGS.API.csproj"
 COPY . .
-WORKDIR "/src/SGS.API"
+WORKDIR "/src/src/Academic/SGS.Academic.Api"
 RUN dotnet build "SGS.API.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 FROM build AS publish

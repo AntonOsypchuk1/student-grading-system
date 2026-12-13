@@ -95,5 +95,5 @@ resharper_csharp_wrap_primary_constructor_parameters_style = wrap_if_long
 [*.{Designer,designer,g,g.i,generated}.cs]
 generated_code = true
 
-[SGS.DbContext/Migrations/**/*.cs]
+[src/Academic/SGS.Academic.Persistence/Migrations/**/*.cs]
 generated_code = true

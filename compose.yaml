@@ -3,4 +3,4 @@
     image: sgs.api
     build:
       context: .
-      dockerfile: SGS.API/Dockerfile
+      dockerfile: src/Academic/SGS.Academic.Api/Dockerfile

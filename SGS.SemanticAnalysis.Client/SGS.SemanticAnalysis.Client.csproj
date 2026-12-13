@@ -20,7 +20,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\SGS.Domain\SGS.Domain.csproj" />
+      <ProjectReference Include="..\src\Academic\SGS.Academic.Domain\SGS.Domain.csproj" />
     </ItemGroup>
 
 </Project>
