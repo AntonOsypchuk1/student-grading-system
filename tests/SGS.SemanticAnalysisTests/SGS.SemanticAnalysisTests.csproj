@@ -13,15 +13,15 @@
     <PackageReference Include="Grpc.Net.Client" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../SGS.Experiments/experiments/datasets/strategy-stress-v1.json"
+    <None Include="../../src/Experiments/SGS.Experiments.Cli/experiments/datasets/strategy-stress-v1.json"
           Link="Fixtures/strategy-stress-v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SGS.Experiments/experiments/datasets/routeros-pilot-v1.json"
+    <None Include="../../src/Experiments/SGS.Experiments.Cli/experiments/datasets/routeros-pilot-v1.json"
           Link="Fixtures/routeros-pilot-v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SGS.Experiments/experiments/datasets/routeros-atomic-v1.json"
+    <None Include="../../src/Experiments/SGS.Experiments.Cli/experiments/datasets/routeros-atomic-v1.json"
           Link="Fixtures/routeros-atomic-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
-    <ProjectReference Include="../src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SemanticAnalysis.Service.csproj" />
-    <ProjectReference Include="../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
-    <ProjectReference Include="../src/Shared/SGS.Grading/SGS.Grading.csproj" />
+    <ProjectReference Include="../../src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SemanticAnalysis.Service.csproj" />
+    <ProjectReference Include="../../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
+    <ProjectReference Include="../../src/Shared/SGS.Grading/SGS.Grading.csproj" />
   </ItemGroup>
 </Project>

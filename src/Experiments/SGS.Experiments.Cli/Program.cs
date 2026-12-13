@@ -37,7 +37,7 @@ try
     }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  recognize-visual <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  attach-visual <manifest.json> <prepared.json> <inventory.json> <run.json> <results.jsonl> <output.json>\n  attach-visual <manifest.json> <prepared.json> <final-inventory.json> <output.json> --runs <inventory.json> <run.json> <results.jsonl> [...]\n  prepare-visual <manifest.json> <prepared.json> <output-directory>");
+        Console.WriteLine("Configure appsettings.json or .env in the experiment project directory, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  recognize-visual <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  attach-visual <manifest.json> <prepared.json> <inventory.json> <run.json> <results.jsonl> <output.json>\n  attach-visual <manifest.json> <prepared.json> <final-inventory.json> <output.json> --runs <inventory.json> <run.json> <results.jsonl> [...]\n  prepare-visual <manifest.json> <prepared.json> <output-directory>");
         return 1;
     }
 

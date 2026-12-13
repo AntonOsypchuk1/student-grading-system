@@ -19,13 +19,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.DbContext", "src\Academ
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Domain", "src\Academic\SGS.Academic.Domain\SGS.Domain.csproj", "{1EA5DC0C-0A46-495A-A15D-41E4B0C51F14}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.IntegrationTests", "SGS.IntegrationTests\SGS.IntegrationTests.csproj", "{EC9BAC94-75F7-4627-8F05-2D6E2280D87B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.IntegrationTests", "tests\SGS.IntegrationTests\SGS.IntegrationTests.csproj", "{EC9BAC94-75F7-4627-8F05-2D6E2280D87B}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{51C369F5-FB04-43CC-9972-D1E97A1CC897}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.ServicesTests", "SGS.ServicesTests\SGS.ServicesTests.csproj", "{ACB5E8EA-FAA4-459D-926D-84F53699F26B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.ServicesTests", "tests\SGS.ServicesTests\SGS.ServicesTests.csproj", "{ACB5E8EA-FAA4-459D-926D-84F53699F26B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysisTests", "SGS.SemanticAnalysisTests\SGS.SemanticAnalysisTests.csproj", "{6C758A15-BEF8-4D2C-A324-D05E2A1F398A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysisTests", "tests\SGS.SemanticAnalysisTests\SGS.SemanticAnalysisTests.csproj", "{6C758A15-BEF8-4D2C-A324-D05E2A1F398A}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "SemanticAnalysis", "SemanticAnalysis", "{08919399-7D25-4359-B4C5-B70EAB079C5B}"
 EndProject
@@ -33,7 +33,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SemanticAnalysis.Service", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysis.Client", "src\SemanticAnalysis\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj", "{013DE9A0-294C-4579-8E9B-B3750F50D48D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Experiments", "SGS.Experiments\SGS.Experiments.csproj", "{46CA3C3A-EBB1-44AB-8820-FF623B0E42B0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Experiments", "src\Experiments\SGS.Experiments.Cli\SGS.Experiments.csproj", "{46CA3C3A-EBB1-44AB-8820-FF623B0E42B0}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Grading", "src\Shared\SGS.Grading\SGS.Grading.csproj", "{6AE153EF-7BAD-4089-8D17-6723B3A111A4}"
 EndProject
@@ -46,6 +46,8 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shared", "Shared", "{BAA2D3F2-A00E-4AB1-9A1D-E0AE80A790A9}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "DocumentProcessing", "DocumentProcessing", "{72DB578D-A9E0-4EB8-97C7-E9D83FF314C8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Experiments", "Experiments", "{9DA4E2D7-7C16-4A32-BF55-1C90B6E86D11}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -110,6 +112,7 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{46CA3C3A-EBB1-44AB-8820-FF623B0E42B0} = {9DA4E2D7-7C16-4A32-BF55-1C90B6E86D11}
 		{E04DF142-4079-45BB-BA10-C9CEED8F36A1} = {72DB578D-A9E0-4EB8-97C7-E9D83FF314C8}
 		{AE745997-4D16-4F1C-86F8-5085C1321F17} = {BAA2D3F2-A00E-4AB1-9A1D-E0AE80A790A9}
 		{6AE153EF-7BAD-4089-8D17-6723B3A111A4} = {BAA2D3F2-A00E-4AB1-9A1D-E0AE80A790A9}

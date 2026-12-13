@@ -6,10 +6,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../src/DocumentProcessing/SGS.DocumentProcessing.Core/SGS.DocumentProcessing.csproj" />
-    <ProjectReference Include="../src/SemanticAnalysis/SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj" />
-    <ProjectReference Include="../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
-    <ProjectReference Include="../src/Shared/SGS.Grading/SGS.Grading.csproj" />
+    <ProjectReference Include="../../DocumentProcessing/SGS.DocumentProcessing.Core/SGS.DocumentProcessing.csproj" />
+    <ProjectReference Include="../../SemanticAnalysis/SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj" />
+    <ProjectReference Include="../../Shared/SGS.Evidence/SGS.Evidence.csproj" />
+    <ProjectReference Include="../../Shared/SGS.Grading/SGS.Grading.csproj" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

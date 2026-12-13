@@ -2,6 +2,12 @@
 /SGS.Infrastructure/FileStorage/
 /FileStorage/
 
+# Legacy local research artifacts (keep ignored during relocation)
+/SGS.Experiments/.env
+/SGS.Experiments/experiments/prepared/
+/SGS.Experiments/experiments/runs/
+/SGS.Experiments/experiments/private/
+
 # Logs
 logs
 *.log

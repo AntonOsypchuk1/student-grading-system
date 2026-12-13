@@ -19,7 +19,7 @@
 
     <ItemGroup>
         <None Update="Documents\Fixtures\*.pdf;Documents\Fixtures\*.docx" CopyToOutputDirectory="PreserveNewest" />
-        <None Include="..\SGS.Experiments\experiments\datasets\submissions\lab2.pdf;..\SGS.Experiments\experiments\datasets\submissions\lab3.pdf;..\SGS.Experiments\experiments\datasets\submissions\lab4.pdf"
+        <None Include="..\..\src\Experiments\SGS.Experiments.Cli\experiments\datasets\submissions\lab2.pdf;..\..\src\Experiments\SGS.Experiments.Cli\experiments\datasets\submissions\lab3.pdf;..\..\src\Experiments\SGS.Experiments.Cli\experiments\datasets\submissions\lab4.pdf"
               Link="Documents\Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
@@ -28,11 +28,11 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.csproj" />
-      <ProjectReference Include="../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
-      <ProjectReference Include="../src/Shared/SGS.Grading/SGS.Grading.csproj" />
-      <ProjectReference Include="..\src\Academic\SGS.Academic.Application\SGS.Application.csproj" />
-      <ProjectReference Include="..\SGS.Experiments\SGS.Experiments.csproj" />
+      <ProjectReference Include="..\..\src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.csproj" />
+      <ProjectReference Include="../../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
+      <ProjectReference Include="../../src/Shared/SGS.Grading/SGS.Grading.csproj" />
+      <ProjectReference Include="..\..\src\Academic\SGS.Academic.Application\SGS.Application.csproj" />
+      <ProjectReference Include="..\..\src\Experiments\SGS.Experiments.Cli\SGS.Experiments.csproj" />
     </ItemGroup>
 
 </Project>
