@@ -3,41 +3,45 @@ using System.Text.RegularExpressions;
 
 namespace SGS.Grading;
 
-public sealed record EvidenceFragment(string Id, string Text, int StartOffset);
+public sealed record EvidenceFragment(string Id, string Text, int StartOffset)
+{
+    // Local offset of the table or visual block marker; not sent as prompt metadata.
+    public int? GroupStartOffset { get; init; }
+}
 
 // IDs are local to the exact grading context, not persistent document or database IDs.
-public static class EvidenceFragmentCatalog
+public static partial class EvidenceFragmentCatalog
 {
     private const int PreferredFragmentLength = 320;
 
     public static IReadOnlyList<EvidenceFragment> Create(string document)
     {
         var fragments = new List<EvidenceFragment>();
+        var tracker = StructuredEvidenceFormat.IsStructured(document) ? new StructuredBlockTracker() : null;
         int start = -1;
         int end = 0;
+        int? fragmentGroup = null;
 
-        foreach (Match line in Regex.Matches(document, @"[^\r\n]+"))
+        foreach (Match line in Lines().Matches(document))
         {
-            if (string.IsNullOrWhiteSpace(line.Value))
+            if (string.IsNullOrWhiteSpace(line.Value) || (tracker is not null && line.Index == 0))
             {
                 continue;
             }
 
             int lineEnd = line.Index + line.Length;
-            if (start >= 0)
+            bool adjacent = start >= 0 && (document[end..line.Index] is "\n" or "\r\n" or "\r");
+            int? group = tracker?.GetGroup(line.Value, line.Index, adjacent);
+            if (start >= 0 && (!adjacent || lineEnd - start > PreferredFragmentLength || group != fragmentGroup))
             {
-                string gap = document[end..line.Index];
-                bool sameParagraph = gap is "\n" or "\r\n" or "\r";
-                if (!sameParagraph || lineEnd - start > PreferredFragmentLength)
-                {
-                    AddFragment();
-                    start = -1;
-                }
+                AddFragment();
+                start = -1;
             }
 
             if (start < 0)
             {
                 start = line.Index;
+                fragmentGroup = group;
             }
 
             end = lineEnd;
@@ -52,9 +56,15 @@ public static class EvidenceFragmentCatalog
 
         void AddFragment()
         {
-            // Keep source characters and line endings. Long individual lines are never truncated.
+            // Keep exact source characters. Long rows and other individual lines are never truncated.
             string id = "E" + (fragments.Count + 1).ToString("D4", CultureInfo.InvariantCulture);
-            fragments.Add(new(id, document[start..end], start));
+            fragments.Add(new EvidenceFragment(id, document[start..end], start)
+            {
+                GroupStartOffset = fragmentGroup
+            });
         }
     }
+
+    [GeneratedRegex(@"[^\r\n]+")]
+    private static partial Regex Lines();
 }

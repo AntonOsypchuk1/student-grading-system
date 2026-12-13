@@ -68,7 +68,11 @@ public sealed class PageRubricEvidenceProvider(
             ["response_format"] = new { type = "json_object" },
             ["usage"] = new { include = true },
             ["provider"] = new { only = new[] { provider }, allow_fallbacks = false, require_parameters = true },
-            ["messages"] = new object[] { new { role = "system", content = PageInputContract.Prompt }, new { role = "user", content } }
+            ["messages"] = new object[]
+            {
+                new { role = "system", content = PageInputContract.PromptFor(request.DocumentText) },
+                new { role = "user", content }
+            }
         };
         if (request.PdfContent is { Length: > 0 } pdf)
         {

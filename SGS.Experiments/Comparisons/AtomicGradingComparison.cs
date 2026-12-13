@@ -79,7 +79,7 @@ public static class AtomicGradingComparison
             ValidateRubric(c, rubric);
             var sub = submissions[c.Id];
             int pages = sub.Sources.Select(s => s.PageNumber ?? 0).DefaultIfEmpty().Max();
-            var text = PageInputComparison.BuildTextInput(sub, pages);
+            var text = PageInputComparison.BuildTextInput(sub, pages, structuredEvidence: true);
             if (pages <= 0 || text.Failure is not null || text.Text.Length > 100_000 || string.IsNullOrWhiteSpace(text.Text) ||
                 sub.SourceSha256.Length != 64 || !sub.SourceSha256.All(Uri.IsHexDigit))
             {
@@ -105,13 +105,16 @@ public static class AtomicGradingComparison
             model = settings.ModelLabel, provider = settings.ModelProvider,
             maxTokens = settings.ModelMaxTokens, temperature = 0, settings.Repetitions, settings.TimeoutSeconds,
             settings.DelayBetweenRequestsMs, plannedMaximumHttpRequests = planned, authorizedMaximumHttpRequests = settings.MaxModelRequests,
-            baselinePromptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.Prompt)),
+            baselinePromptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.StructuredPrompt)),
+            evidenceFormat = StructuredEvidenceFormat.Profile,
             methods = new[] { GradingStrategies.PageEvidence, InitialMethod, verifiedMethod },
             settings.CompactVerificationContext,
             extractionReused = true, referencePolicy = "provisional-or-as-labeled", startedUtc = DateTimeOffset.UtcNow,
             cases = inputs.Select(i => new { caseId = i.Case.Id, i.Submission.SourceSha256, i.Submission.Status,
                 rubricVersion = i.Rubric.Version, i.Text.PageCount, contextSha256 = ContextHash(i.Text.Text),
-                characters = i.Text.Text.Length, items = i.Rubric.Criteria.Sum(c => c.Items.Count) })
+                characters = i.Text.Text.Length, documentUtf8Bytes = Encoding.UTF8.GetByteCount(i.Text.Text),
+                fragmentCount = EvidenceFragmentCatalog.Create(i.Text.Text).Count,
+                items = i.Rubric.Criteria.Sum(c => c.Items.Count) })
         }, token, createDirectory: false);
 
         using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
