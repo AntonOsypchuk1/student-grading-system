@@ -3,7 +3,6 @@ using SGS.API.Extensions.Configurations;
 using SGS.API.Middleware;
 using SGS.API.Validation;
 using SGS.Application;
-using SGS.Application.Common.Options;
 using SGS.DbContext;
 using SGS.DbContext.Data;
 using SGS.SemanticAnalysis;
@@ -25,13 +24,6 @@ if (!builder.Environment.IsEnvironment("Testing"))
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddApplication(builder.Configuration);
-builder.Services.PostConfigure<StorageOptions>(options =>
-{
-    if (!string.Equals(options.Provider, "Azure", StringComparison.OrdinalIgnoreCase))
-    {
-        options.BasePath = StoragePathResolver.Resolve(options.BasePath, builder.Environment.ContentRootPath);
-    }
-});
 builder.Services.AddSemanticAnalysisClient(builder.Configuration);
 builder.Services.AddApiValidation();
 builder.Services.AddControllers();

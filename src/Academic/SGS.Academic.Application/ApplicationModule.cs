@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SGS.Application.Common.Options;
 using SGS.Application.Interfaces;
 using SGS.Application.Services.Analysis;
 using SGS.Application.Services.Assignment;
@@ -11,7 +10,7 @@ using SGS.Application.Services.Document.Storage;
 using SGS.Application.Services.Grading;
 using SGS.Application.Services.User;
 using SGS.Application.Validation;
-using SGS.DocumentProcessing;
+using SGS.DocumentProcessing.Client;
 
 namespace SGS.Application;
 
@@ -22,8 +21,8 @@ public static class ApplicationModule
         services.AddLogging();
         services.AddServices();
         services.AddApplicationValidation();
-        services.AddDocumentStorageServices(configuration);
-        services.AddDocumentProcessing(configuration);
+        services.AddDocumentProcessingClient(configuration);
+        services.AddScoped<IFileStorageService, RemoteFileStorageService>();
         services.AddScoped<IDocumentService, DocumentService>();
         services.AddLocalization();
     }
@@ -57,25 +56,4 @@ public static class ApplicationModule
         //         .AddSupportedUICultures(supported);
         // });
     }
-
-    private static void AddDocumentStorageServices(this IServiceCollection services, IConfiguration configuration)
-    {
-        services.Configure<StorageOptions>(options =>
-        {
-            configuration.GetSection("Storage").Bind(options);
-        });
-
-        var providerSettings = configuration.GetSection("Storage");
-        string provider = providerSettings["Provider"] ?? "Disk";
-
-        if (provider.Equals("Azure", StringComparison.OrdinalIgnoreCase))
-        {
-            services.AddSingleton<IFileStorageService, BlobStorageService>();
-        }
-        else
-        {
-            services.AddSingleton<IFileStorageService, DiskFileStorageService>();
-        }
-    }
-
 }

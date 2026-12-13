@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="itext.bouncy-castle-adapter" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/DocumentProcessing/SGS.DocumentProcessing.Service/SGS.DocumentProcessing.Service.csproj" />
+    <ProjectReference Include="../../src/DocumentProcessing/SGS.DocumentProcessing.Client/SGS.DocumentProcessing.Client.csproj" />
+    <ProjectReference Include="../../src/DocumentProcessing/SGS.DocumentProcessing.Core/SGS.DocumentProcessing.Core.csproj" />
+    <ProjectReference Include="../../src/DocumentProcessing/SGS.DocumentProcessing.Contracts/SGS.DocumentProcessing.Contracts.csproj" />
+    <None Include="../SGS.ServicesTests/Documents/Fixtures/lab1.pdf" Link="Fixtures/lab1.pdf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -37,12 +37,23 @@ public class DocumentControllerTests(CustomWebApplicationFactory<Program> factor
         var documentDto = await response.Content.ReadFromJsonAsync<DocumentDto>();
         Assert.NotNull(documentDto);
         Assert.NotEqual(Guid.Empty, documentDto!.Id);
-        Assert.NotEmpty(documentDto.FilePath);
+        Assert.StartsWith("dp-v1:", documentDto.FilePath);
+        Assert.Equal(70, documentDto.FilePath.Length);
         
         // Check if uploaded time is within a reasonable window
         var now = DateTime.UtcNow;
         double timeDifference = Math.Abs((now - documentDto.UploadedAt).TotalSeconds);
         Assert.True(timeDifference < 10, "Document upload timestamp should be close to current time");
+
+        using var download = await _client.GetAsync($"{BaseUrl}/{documentDto.Id}/download");
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.Equal(fileBytes, await download.Content.ReadAsByteArrayAsync());
+        Assert.Equal("application/pdf", download.Content.Headers.ContentType?.MediaType);
+
+        using var deletion = await _client.DeleteAsync($"{BaseUrl}/{documentDto.Id}");
+        Assert.Equal(HttpStatusCode.OK, deletion.StatusCode);
+        using var missing = await _client.GetAsync($"{BaseUrl}/{documentDto.Id}/download");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
     
     [Fact]
