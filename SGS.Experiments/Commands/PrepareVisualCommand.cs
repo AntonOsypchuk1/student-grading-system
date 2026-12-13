@@ -110,7 +110,7 @@ internal static class PrepareVisualCommand
     private static T Deserialize<T>(byte[] bytes) where T : class =>
         JsonSerializer.Deserialize<T>(bytes, BenchmarkJson.Options) ?? throw new InvalidDataException("Empty JSON input.");
 
-    private static void ValidateSnapshot(BenchmarkDataset dataset, PreparedDataset prepared, byte[] manifestBytes)
+    internal static void ValidateSnapshot(BenchmarkDataset dataset, PreparedDataset prepared, byte[] manifestBytes)
     {
         var caseIds = dataset.Cases.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         if (prepared.ManifestSha256 != DatasetPreparer.Sha256(manifestBytes) ||
@@ -123,7 +123,7 @@ internal static class PrepareVisualCommand
         }
     }
 
-    private static async Task<byte[]> ReadVerifiedPdfAsync(BenchmarkCase benchmarkCase, PreparedCase submission,
+    internal static async Task<byte[]> ReadVerifiedPdfAsync(BenchmarkCase benchmarkCase, PreparedCase submission,
         string sourceDirectory, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(benchmarkCase.SubmissionFile) ||
@@ -147,7 +147,7 @@ internal static class PrepareVisualCommand
         return bytes;
     }
 
-    private static void ValidateImages(PreparedCase submission, ExtractedDocument extracted)
+    internal static void ValidateImages(PreparedCase submission, ExtractedDocument extracted)
     {
         var images = extracted.Images.ToDictionary(image => image.ImageId, StringComparer.Ordinal);
         if (images.Count != submission.OcrSummary!.Detected)

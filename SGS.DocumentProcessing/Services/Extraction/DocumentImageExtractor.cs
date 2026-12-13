@@ -12,11 +12,11 @@ using WParagraph = DocumentFormat.OpenXml.Wordprocessing.Paragraph;
 namespace SGS.DocumentProcessing.Services.Extraction;
 
 /// <summary>Extracts rendered PDF raster images and embedded DOCX body pictures locally.</summary>
-public sealed class DocumentImageExtractor : IDocumentImageExtractor
+public sealed class DocumentImageExtractor(bool normalizeSoftMasks = false) : IDocumentImageExtractor
 {
     public ExtractedDocument ExtractImages(byte[] fileBytes, ExtractedDocument document,
         CancellationToken cancellationToken = default) =>
-        ExtractImagesCore(fileBytes, document, false, cancellationToken);
+        ExtractImagesCore(fileBytes, document, normalizeSoftMasks, cancellationToken);
 
     public ExtractedDocument ExtractImagesWithNormalizedSoftMasks(byte[] fileBytes, ExtractedDocument document,
         CancellationToken cancellationToken = default) =>

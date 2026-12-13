@@ -15,6 +15,7 @@ internal static class StructuredEvidenceSerializer
                 ? block.Text : StructuredEvidenceFormat.MarkContinuation(block.Text, continuationRoot),
             DocumentContentKind.OcrText => StructuredEvidenceFormat.WrapVisual(block.Text, false, source.ImageId),
             DocumentContentKind.Diagram => StructuredEvidenceFormat.WrapVisual(block.Text, true, source.ImageId),
+            DocumentContentKind.VisualEvidence => StructuredEvidenceFormat.WrapRecognition(block.Text, source.ImageId),
             _ => StructuredEvidenceFormat.EscapeReservedLines(block.Text)
         };
     }

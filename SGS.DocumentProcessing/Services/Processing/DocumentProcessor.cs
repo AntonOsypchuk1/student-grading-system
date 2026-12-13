@@ -11,10 +11,11 @@ public sealed class DocumentProcessor(
     IDocumentChunker chunker,
     IDocumentImageExtractor? imageExtractor = null,
     IImageOcrProvider? ocrProvider = null,
-    IDiagramRecognizer? diagramRecognizer = null) : IDocumentProcessor, IDisposable
+    IDiagramRecognizer? diagramRecognizer = null,
+    IVisualEvidenceProvider? visualEvidenceProvider = null) : IDocumentProcessor, IDisposable
 {
     private const int MaxBytes = 32 * 1024 * 1024;
-    private readonly IDocumentImageExtractor _imageExtractor = imageExtractor ?? new DocumentImageExtractor();
+    private readonly IDocumentImageExtractor _imageExtractor = imageExtractor ?? new DocumentImageExtractor(normalizeSoftMasks: visualEvidenceProvider is not null);
     private readonly IImageOcrProvider _ocrProvider = ocrProvider ?? new TesseractImageOcrProvider(new TesseractOcrOptions());
     private readonly bool _ownsOcrProvider = ocrProvider is null;
 
@@ -54,6 +55,10 @@ public sealed class DocumentProcessor(
         {
             var enricher = new ImageEvidenceEnricher(_ocrProvider, diagramRecognizer);
             document = await enricher.EnrichAsync(document, cancellationToken);
+            if (visualEvidenceProvider is not null)
+            {
+                document = await new VisualEvidenceEnricher(visualEvidenceProvider).EnrichAsync(document, cancellationToken);
+            }
         }
 
         cancellationToken.ThrowIfCancellationRequested();

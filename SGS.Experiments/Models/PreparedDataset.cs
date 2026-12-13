@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Processing;
 
@@ -15,7 +16,14 @@ public sealed record PreparedDataset(
     int? OcrImageScaleFactor = null,
     bool? OcrConvertToGrayscale = null,
     bool? OcrFallbackToSparseText = null,
-    string? DiagramRecognitionProfile = null);
+    string? DiagramRecognitionProfile = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public VisualPreparationProvenance? VisualPreparation { get; init; }
+}
+
+public sealed record VisualPreparationProvenance(string Profile, string BasePreparedSha256,
+    string InventorySha256, string RunSha256, string ResultsSha256, string Model, string Provider);
 
 public sealed record PreparedCase(
     string CaseId,
