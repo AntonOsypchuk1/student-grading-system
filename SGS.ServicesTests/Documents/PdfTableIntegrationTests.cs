@@ -119,9 +119,13 @@ public sealed class PdfTableIntegrationTests
             }
 
             canvas.Stroke();
-            Draw(55, 675, "Field"); Draw(235, 675, "PK"); Draw(325, 675, "FK");
-            Draw(55, 651, "PurchaseKey"); Draw(235, 651, "+");
-            Draw(55, 627, "UserKey"); Draw(325, 627, "+");
+            Draw(55, 675, "Field");
+            Draw(235, 675, "PK");
+            Draw(325, 675, "FK");
+            Draw(55, 651, "PurchaseKey");
+            Draw(235, 651, "+");
+            Draw(55, 627, "UserKey");
+            Draw(325, 627, "+");
             Draw(50, 590, "After the table");
         }
         return stream.ToArray();

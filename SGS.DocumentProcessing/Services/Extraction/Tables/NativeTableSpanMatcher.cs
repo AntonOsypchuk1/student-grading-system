@@ -2,14 +2,12 @@ using System.Text.RegularExpressions;
 
 namespace SGS.DocumentProcessing.Services.Extraction.Tables;
 
-/// <summary>
-/// Replace only a unique run of complete native text lines. Region text comes
-/// from iText at the Tabula bounds, not from a search for arbitrary cell values.
-/// The cell inventory independently checks that no native characters disappear.
-/// </summary>
+/// <summary>Matches a table to a unique run of complete native lines without dropping cell content.</summary>
 internal static class NativeTableSpanMatcher
 {
     private static readonly Regex Lines = new(@"[^\n]+", RegexOptions.Compiled);
+
+    private sealed record NativeLine(int Start, int End, string Key);
 
     public static (int Start, int Length)? Find(string pageText, string regionText, CellResult[][] rows)
     {
@@ -20,48 +18,64 @@ internal static class NativeTableSpanMatcher
         }
 
         var lines = Lines.Matches(pageText).Cast<Match>()
-            .Select(m => (Match: m, Key: WithoutWhitespace(m.Value)))
-            .Where(l => l.Key.Length != 0).ToArray();
+            .Select(match => new NativeLine(match.Index, match.Index + match.Length, WithoutWhitespace(match.Value)))
+            .Where(line => line.Key.Length != 0).ToArray();
+
         (int Start, int Length)? found = null;
         for (int i = 0; i < lines.Length; i++)
         {
-            int consumed = 0;
-            for (int j = i; j < lines.Length; j++)
+            int? end = FindMatchingEnd(lines, i, region);
+            if (end is null)
             {
-                string key = lines[j].Key;
-                if (key.Length > region.Length - consumed ||
-                    !region.AsSpan(consumed, key.Length).SequenceEqual(key.AsSpan()))
-                {
-                    break;
-                }
+                continue;
+            }
 
-                consumed += key.Length;
-                if (consumed != region.Length)
-                {
-                    continue;
-                }
+            if (found is not null)
+            {
+                return null; // Ambiguous match elsewhere on the page.
+            }
 
-                if (found is not null)
-                {
-                    return null; // same text occurs elsewhere on the page
-                }
+            int start = lines[i].Start;
+            found = (start, lines[end.Value].End - start);
+        }
 
-                int start = lines[i].Match.Index;
-                found = (start, lines[j].Match.Index + lines[j].Match.Length - start);
-                break;
+        return found;
+    }
+
+    private static int? FindMatchingEnd(IReadOnlyList<NativeLine> lines, int start, string region)
+    {
+        int consumed = 0;
+        for (int i = start; i < lines.Count; i++)
+        {
+            string key = lines[i].Key;
+            if (key.Length > region.Length - consumed ||
+                !region.AsSpan(consumed, key.Length).SequenceEqual(key.AsSpan()))
+            {
+                return null;
+            }
+
+            consumed += key.Length;
+            if (consumed == region.Length)
+            {
+                return i;
             }
         }
-        return found;
+
+        return null;
     }
 
     private static bool SameInventory(string nativeText, CellResult[][] rows)
     {
-        // Explicit typographical equivalences observed in the two PDF readers.
-        // Preserve the actual reconstructed cell strings and original native text.
-        static string Key(string s) => WithoutWhitespace(s.Replace("…", "...", StringComparison.Ordinal)
+        string cells = string.Concat(rows.SelectMany(row => row).Select(cell => cell.Text));
+        return InventoryKey(nativeText).OrderBy(character => character)
+            .SequenceEqual(InventoryKey(cells).OrderBy(character => character));
+    }
+
+    private static string InventoryKey(string text)
+    {
+        // Only explicit typographical differences between the readers are equivalent.
+        return WithoutWhitespace(text.Replace("…", "...", StringComparison.Ordinal)
             .Replace("№", "No", StringComparison.Ordinal));
-        string cells = string.Concat(rows.SelectMany(r => r).Select(c => c.Text));
-        return Key(nativeText).OrderBy(c => c).SequenceEqual(Key(cells).OrderBy(c => c));
     }
 
     private static string WithoutWhitespace(string value) => new(value.Where(c => !char.IsWhiteSpace(c)).ToArray());
