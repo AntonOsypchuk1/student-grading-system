@@ -17,6 +17,8 @@ flowchart TD
 - `SGS.SemanticAnalysis.Core` owns evaluation, verification, scoring, risk, internal validators, prompt runners and model integrations.
 - `SGS.SemanticAnalysis.Service` owns hosting, RPC authentication, mappings, transport validation and configuration. It registers validators from both assemblies.
 - `SGS.SemanticAnalysis.Contracts` owns protobuf generation; Core still uses its model-call diagnostics types for compatibility.
+- `SGS.SemanticAnalysis.Client` exposes `ISemanticAnalysisClient` with typed methods for all four RPCs. It depends on Contracts, not Academic or the host. Academic Application owns its legacy request/response mappings and continues using the compatibility RPCs until the atomic workflow is integrated.
+- Academic API registers the client through `AddSemanticAnalysisClient`, using the existing endpoint and API-key configuration. The research CLI retains its explicit endpoint validation, deadlines and authentication policy.
 - The seven YAML prompt files remain in the service's `Prompts/` directory and are copied to output and publish as before. The Core loader uses the host-provided `IHostEnvironment.ContentRootPath`.
 
 Run from the repository root:

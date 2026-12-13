@@ -1,11 +1,6 @@
-using Grpc.Core;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
-using SGS.SemanticAnalysis.Client;
-using SGS.SemanticAnalysis.Client.Mappings;
+using SGS.Application.Mappings;
 using Contracts = SemanticAnalysis.Service.Protos;
 using DomainRequests = SGS.Domain.Structures.PromptRequests;
-using DomainResponses = SGS.Domain.Structures.PromptResponses;
 
 namespace SGS.ServicesTests.Mappings;
 
@@ -78,35 +73,4 @@ public class PromptMappingTests
         Assert.Single(response.Improvements);
     }
 
-    [Fact]
-    public async Task Executor_accepts_domain_requests_used_by_application()
-    {
-        var client = new Mock<Contracts.SemanticAnalysisService.SemanticAnalysisServiceClient>(MockBehavior.Strict);
-        client.Setup(c => c.EvaluateCriteriaAsync(
-                It.Is<Contracts.EvaluateCriteriaRequest>(r => r.DocumentText == "submission"),
-                It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
-            .Returns(Call(new Contracts.EvaluateCriteriaResponse
-            {
-                CriteriaResults = { new Contracts.CriterionResultResponse { Id = "a", Score = 42 } }
-            }));
-        client.Setup(c => c.GenerateSummaryAsync(
-                It.Is<Contracts.GenerateSummaryRequest>(r => r.Score == 42 && r.MaxScore == 100),
-                It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
-            .Returns(Call(new Contracts.GenerateSummaryResponse { Summary = "summary" }));
-        var executor = new PromptServiceExecutor(client.Object, NullLogger<PromptServiceExecutor>.Instance);
-
-        var criteria = await executor.ExecuteAsync<DomainRequests.EvaluateCriteriaRequest, DomainResponses.EvaluateCriteriaResponse>(
-            new() { DocumentText = "submission" });
-        var summary = await executor.ExecuteAsync<DomainRequests.GenerateSummaryRequest, DomainResponses.GenerateSummaryResponse>(
-            new() { EvaluationResult = "details", Score = 42 });
-
-        Assert.NotNull(criteria);
-        Assert.Equal(42d, Assert.Single(criteria.CriteriaResults).Score);
-        Assert.NotNull(summary);
-        Assert.Equal("summary", summary.Summary);
-        client.VerifyAll();
-    }
-
-    private static AsyncUnaryCall<T> Call<T>(T response) => new(
-        Task.FromResult(response), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { });
 }
