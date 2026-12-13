@@ -230,6 +230,14 @@ public static class PageInputComparison
 
         var sources = submission.Sources.ToDictionary(s => s.SourceId, StringComparer.Ordinal);
         var continuations = structuredEvidence ? TableContinuationResolver.Resolve(submission.Blocks, sources) : null;
+        DocumentSource[] visualSources = structuredEvidence ? submission.Sources.Where(s => s.VisualEvidence is not null).ToArray() : [];
+        if (visualSources.Any(s => s.ImageId is null || s.PageNumber is not int page || page < 1 || page > pageCount ||
+            !sources.TryGetValue(s.VisualEvidence!.ParentSourceId, out var parent) || parent.PageNumber != page) ||
+            visualSources.Select(s => s.ImageId).Distinct(StringComparer.Ordinal).Count() != visualSources.Length)
+        {
+            return Failed("Invalid visual occurrence provenance.");
+        }
+        var visualByImage = visualSources.ToDictionary(s => s.ImageId!, s => s.VisualEvidence!, StringComparer.Ordinal);
         var parts = new List<string>();
         if (structuredEvidence)
         {
@@ -253,7 +261,20 @@ public static class PageInputComparison
             }
             string? rootText = continuations is not null && continuations.TryGetValue(source.SourceId, out string? rootId)
                 ? sources[rootId].Text : null;
-            parts.Add(structuredEvidence ? StructuredEvidenceSerializer.SerializeBlock(block, source, rootText) : block.Text);
+            var visual = source.ImageId is not null ? visualByImage.GetValueOrDefault(source.ImageId) : null;
+            parts.Add(structuredEvidence ? StructuredEvidenceSerializer.SerializeBlock(block, source, rootText, visual) : block.Text);
+        }
+
+        // Metadata-only records are not canonical blocks and cannot support an achievement.
+        var representedImages = submission.Blocks.Select(b => sources[b.SourceId].ImageId).ToHashSet(StringComparer.Ordinal);
+        foreach (var source in visualSources.Where(s => !representedImages.Contains(s.ImageId)))
+        {
+            if (lastPage != source.PageNumber)
+            {
+                parts.Add($"[PDF page {source.PageNumber}]");
+                lastPage = source.PageNumber;
+            }
+            parts.Add(StructuredEvidenceSerializer.SerializeUnavailable(source));
         }
         return new(PageInputContract.SgsText, string.Join("\n\n", parts), ByteString.Empty, pageCount);
     }
