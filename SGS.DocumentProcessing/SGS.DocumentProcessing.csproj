@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../SGS.Grading/SGS.Grading.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="itext7" />
     <PackageReference Include="Tabula" />
     <PackageReference Include="DocumentFormat.OpenXml" />

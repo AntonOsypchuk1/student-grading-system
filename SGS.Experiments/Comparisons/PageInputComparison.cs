@@ -216,67 +216,9 @@ public static class PageInputComparison
     public static PageComparisonInput BuildTextInput(PreparedCase submission, int pageCount,
         bool structuredEvidence = false)
     {
-        PageComparisonInput Failed(string reason) => new(PageInputContract.SgsText, "", ByteString.Empty, pageCount, reason);
-        if (submission.Status == ExtractionStatus.Unreadable || submission.Blocks is not { Count: > 0 } || string.IsNullOrWhiteSpace(submission.Text))
-        {
-            return Failed("No usable SGS extraction.");
-        }
-
-        if (submission.Sources.Select(s => s.SourceId).Distinct(StringComparer.Ordinal).Count() != submission.Sources.Count ||
-            string.Join("\n\n", submission.Blocks.Select(b => b.Text)) != submission.Text)
-        {
-            return Failed("Invalid canonical block provenance.");
-        }
-
-        var sources = submission.Sources.ToDictionary(s => s.SourceId, StringComparer.Ordinal);
-        var continuations = structuredEvidence ? TableContinuationResolver.Resolve(submission.Blocks, sources) : null;
-        DocumentSource[] visualSources = structuredEvidence ? submission.Sources.Where(s => s.VisualEvidence is not null).ToArray() : [];
-        if (visualSources.Any(s => s.ImageId is null || s.PageNumber is not int page || page < 1 || page > pageCount ||
-            !sources.TryGetValue(s.VisualEvidence!.ParentSourceId, out var parent) || parent.PageNumber != page) ||
-            visualSources.Select(s => s.ImageId).Distinct(StringComparer.Ordinal).Count() != visualSources.Length)
-        {
-            return Failed("Invalid visual occurrence provenance.");
-        }
-        var visualByImage = visualSources.ToDictionary(s => s.ImageId!, s => s.VisualEvidence!, StringComparer.Ordinal);
-        var parts = new List<string>();
-        if (structuredEvidence)
-        {
-            parts.Add(StructuredEvidenceFormat.Header);
-        }
-
-        int? lastPage = null;
-        foreach (var block in submission.Blocks)
-        {
-            if (!sources.TryGetValue(block.SourceId, out var source) || source.PageNumber is not int page || page < 1 || page > pageCount ||
-                source.Status != SourceExtractionStatus.Extracted || block.StartOffset < 0 || block.StartOffset > source.Text.Length ||
-                block.Length > source.Text.Length - block.StartOffset || source.Text.Substring(block.StartOffset, block.Length) != block.Text)
-            {
-                return Failed("Invalid canonical block source span or page.");
-            }
-
-            if (lastPage != page)
-            {
-                parts.Add($"[PDF page {page}]");
-                lastPage = page;
-            }
-            string? rootText = continuations is not null && continuations.TryGetValue(source.SourceId, out string? rootId)
-                ? sources[rootId].Text : null;
-            var visual = source.ImageId is not null ? visualByImage.GetValueOrDefault(source.ImageId) : null;
-            parts.Add(structuredEvidence ? StructuredEvidenceSerializer.SerializeBlock(block, source, rootText, visual) : block.Text);
-        }
-
-        // Metadata-only records are not canonical blocks and cannot support an achievement.
-        var representedImages = submission.Blocks.Select(b => sources[b.SourceId].ImageId).ToHashSet(StringComparer.Ordinal);
-        foreach (var source in visualSources.Where(s => !representedImages.Contains(s.ImageId)))
-        {
-            if (lastPage != source.PageNumber)
-            {
-                parts.Add($"[PDF page {source.PageNumber}]");
-                lastPage = source.PageNumber;
-            }
-            parts.Add(StructuredEvidenceSerializer.SerializeUnavailable(source));
-        }
-        return new(PageInputContract.SgsText, string.Join("\n\n", parts), ByteString.Empty, pageCount);
+        var input = GradingTextInputBuilder.BuildPageText(submission.Text, submission.Status,
+            submission.Sources, submission.Blocks, pageCount, structuredEvidence);
+        return new(PageInputContract.SgsText, input.Text, ByteString.Empty, input.PageCount, input.Failure);
     }
 
     private static EvaluateDocumentResponse? Response(EvaluationAttempt attempt) => attempt.Response is { } raw

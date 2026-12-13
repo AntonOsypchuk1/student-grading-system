@@ -1,7 +1,7 @@
 using SGS.DocumentProcessing.Models;
 using SGS.Grading;
 
-namespace SGS.Experiments.Comparisons;
+namespace SGS.DocumentProcessing.Services.Processing;
 
 public static class StructuredEvidenceSerializer
 {
