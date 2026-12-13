@@ -1,16 +1,13 @@
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
-using SGS.Application.Extensions;
 using SGS.Application.Interfaces;
 using SGS.Application.Mappings;
-using SGS.DocumentProcessing.Interfaces;
 using SGS.Application.Models;
 using SGS.DbContext.Repositories.UnitOfWork;
 
 namespace SGS.Application.Services.Document;
 
 public class DocumentService(
-    IDocumentTextExtractionManager extractionManager,
     IFileStorageService fileStorageService,
     IUnitOfWork unitOfWork,
     ILogger<DocumentService> logger)
@@ -122,7 +119,7 @@ public class DocumentService(
                 
             string filePath = document.FilePath;
                 
-            string fileContent = await fileStorageService.GetFileTextAsync(filePath, extractionManager, cancellationToken);
+            string fileContent = await fileStorageService.GetFileTextAsync(filePath, cancellationToken);
             Logger.LogInformation("Successfully retrieved content for document with ID: {DocumentId}", id);
 
             return Result<string>.Success(fileContent);

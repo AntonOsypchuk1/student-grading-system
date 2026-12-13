@@ -55,7 +55,7 @@
 - [Node.js 18+ & npm](https://nodejs.org/)
 - [PostgreSQL 14+](https://www.postgresql.org/download/)
 - Для роботи AI модуля [AzureOpenAI](https://ai.azure.com/) (або будь-який інший ресурс), чи локально розгортати AI модель (наприклад, [Ollama](https://ollama.com/search))
-- (опціонально) Azure Blob Storage або локальний диск
+- Приватне дискове сховище сервісу DocumentProcessing
 
 ### 2. Клонування
 
@@ -83,9 +83,9 @@ cd student-grading-system
     "Url": "grpc://localhost:5042",
     "ApiKey": "123"
   },
-  "Storage": {
-    "Provider": "Disk",
-    "BasePath": "<path-to-store-files>"
+  "DocumentProcessingService": {
+    "Url": "https://localhost:7096",
+    "ApiKey": ""
   }
 }
 ```
@@ -114,18 +114,25 @@ dotnet ef migrations list --no-connect \
 Після перевірки підключення застосуйте міграції командою `dotnet ef database update`
 з тими самими параметрами `--project` та `--startup-project`.
 
-Локальний Disk storage зберігає попередній шлях `SGS.Infrastructure/FileStorage`
-відносно кореня репозиторію. Не переміщуйте наявні файли під час рефакторингу.
-Для розгорнутого API задайте абсолютний `Storage__BasePath` у конфігурації
-середовища; поза вихідним проєктом відносні шляхи зберігають стару поведінку.
+Academic використовує тільки DocumentProcessing через gRPC. Для MVP створіть
+нову базу даних і приватний каталог сервісу; не видаляйте стару базу або файли.
+Наявні записи зі старими файловими ключами не підтримуються; міграцію даних
+та Azure Blob Storage відкладено. Дослідницькі файли не переміщуються.
 
-Нові завантаження можна спрямувати до окремого DocumentProcessing через
-`DocumentProcessingService__UseForNewUploads=true`, `DocumentProcessingService__Url`
-(HTTPS) та `DocumentProcessingService__ApiKey` (секрет середовища). За замовчуванням
-нові файли зберігаються старим способом. Позначені `dp-v1:` записи завжди
-потребують DocumentProcessing, навіть після вимкнення нових віддалених завантажень.
-Старі файли не переміщуються автоматично. Перед переходом перевірте резервні копії
-та хеші згідно з `docs/architecture/document-processing-boundary.md`.
+У спільному терміналі задайте конфігурацію перед запуском процесів:
+
+```bash
+export DocumentStorage__RootPath="$HOME/.sgs/document-storage"
+export DocumentProcessingService__Url="https://localhost:7096"
+export DocumentProcessingService__ApiKey="$(openssl rand -hex 32)"
+dotnet dev-certs https --trust
+# Запуск в окремому процесі; передайте йому ці змінні середовища.
+Auth__ApiKey="$DocumentProcessingService__ApiKey" \
+  dotnet run --project src/DocumentProcessing/SGS.DocumentProcessing.Service --launch-profile https
+```
+
+Ключі передавайте через змінні середовища або локальне сховище секретів;
+не додавайте їх до Git. Зберігайте `DocumentStorage__RootPath` між запусками.
 
 Запустіть API та gRPC сервіс окремо, з кореня репозиторію:
 ```bash

@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Moq;
 using SGS.Application.Interfaces;
-using SGS.DocumentProcessing.Interfaces;
 using SGS.Application.Services.Document;
 using SGS.Domain.Entities;
 using SGS.DbContext.Repositories.Interfaces;
@@ -12,7 +11,6 @@ namespace SGS.ServicesTests.Documents
 {
     public class DocumentServiceTests : IDisposable
     {
-        private readonly Mock<IDocumentTextExtractionManager> _extractionManagerMock = new();
         private readonly Mock<IFileStorageService> _fileStorageServiceMock = new();
         private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
         private readonly Mock<ILogger<DocumentService>> _loggerMock = new();
@@ -22,7 +20,6 @@ namespace SGS.ServicesTests.Documents
         public DocumentServiceTests()
         {
             _documentService = new DocumentService(
-                _extractionManagerMock.Object,
                 _fileStorageServiceMock.Object,
                 _unitOfWorkMock.Object,
                 _loggerMock.Object
@@ -35,15 +32,13 @@ namespace SGS.ServicesTests.Documents
         }
 
         [Fact]
-        public async Task GetDocumentContentTextAsync_WithRealTestDocument_ShouldReturnContent()
+        public async Task GetDocumentContentTextAsync_ReturnsLegacyTextFromStorage()
         {
             // Arrange
             var documentId = Guid.NewGuid();
-            string filePath = "test_document.txt";
+            string filePath = "dp-v1:" + new string('a', 64);
             string expectedContent = "This is a real test document for document service testing.\r\nIt has multiple lines to ensure proper extraction.";
             var document = new Document { Id = documentId, FilePath = filePath };
-
-            byte[] txtBytes = File.ReadAllBytes(Path.Combine(_testFilesPath, "test_document.txt"));
 
             var documentRepositoryMock = new Mock<IDocumentRepository>();
             documentRepositoryMock.Setup(x => x.GetByIdAsync(documentId, It.IsAny<CancellationToken>()))
@@ -51,11 +46,7 @@ namespace SGS.ServicesTests.Documents
 
             _unitOfWorkMock.Setup(x => x.Documents).Returns(documentRepositoryMock.Object);
 
-            // Instead of trying to mock the extension method, mock the underlying methods
-            _fileStorageServiceMock.Setup(x => x.GetFileAsync(filePath, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(txtBytes);
-
-            _extractionManagerMock.Setup(x => x.ExtractTextAsync(filePath, txtBytes, It.IsAny<CancellationToken>()))
+            _fileStorageServiceMock.Setup(x => x.GetFileTextAsync(filePath, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(expectedContent);
 
             // Act
@@ -65,8 +56,8 @@ namespace SGS.ServicesTests.Documents
             Assert.True(result.IsSuccess);
             Assert.Equal(expectedContent, result.Data);
             _unitOfWorkMock.Verify(x => x.Documents.GetByIdAsync(documentId, It.IsAny<CancellationToken>()), Times.Once);
-            _fileStorageServiceMock.Verify(x => x.GetFileAsync(filePath, It.IsAny<CancellationToken>()), Times.Once);
-            _extractionManagerMock.Verify(x => x.ExtractTextAsync(filePath, txtBytes, It.IsAny<CancellationToken>()), Times.Once);
+            _fileStorageServiceMock.Verify(x => x.GetFileTextAsync(filePath, It.IsAny<CancellationToken>()), Times.Once);
+            _fileStorageServiceMock.Verify(x => x.GetFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -74,7 +65,7 @@ namespace SGS.ServicesTests.Documents
         {
             // Arrange
             var documentId = Guid.NewGuid();
-            string filePath = "test_document.txt";
+            string filePath = "dp-v1:" + new string('a', 64);
             var document = new Document { Id = documentId, FilePath = filePath };
 
             byte[] expectedBytes = File.ReadAllBytes(Path.Combine(_testFilesPath, "test_document.txt"));
@@ -122,7 +113,7 @@ namespace SGS.ServicesTests.Documents
             Assert.False(result.IsSuccess);
             Assert.Contains("Document not found", result.Error);
             _unitOfWorkMock.Verify(x => x.Documents.GetByIdAsync(documentId, It.IsAny<CancellationToken>()), Times.Once);
-            _fileStorageServiceMock.Verify(x => x.GetFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            _fileStorageServiceMock.Verify(x => x.GetFileTextAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -130,7 +121,7 @@ namespace SGS.ServicesTests.Documents
         {
             // Arrange
             var documentId = Guid.NewGuid();
-            string filePath = "test.pdf";
+            string filePath = "dp-v1:" + new string('a', 64);
             var document = new Document { Id = documentId, FilePath = filePath };
 
             var documentRepositoryMock = new Mock<IDocumentRepository>();

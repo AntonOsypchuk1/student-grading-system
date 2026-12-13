@@ -14,7 +14,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.Core.csproj" />
         <ProjectReference Include="..\..\DocumentProcessing\SGS.DocumentProcessing.Client\SGS.DocumentProcessing.Client.csproj" />
         <ProjectReference Include="..\SGS.Academic.Domain\SGS.Academic.Domain.csproj"/>
         <ProjectReference Include="..\SGS.Academic.Persistence\SGS.Academic.Persistence.csproj" />
@@ -25,7 +24,6 @@
         <PackageReference Include="Riok.Mapperly" ExcludeAssets="runtime" PrivateAssets="all" />
         <PackageReference Include="FluentValidation" />
         <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
-        <PackageReference Include="Azure.Storage.Blobs" />
         <PackageReference Include="BCrypt.Net-Next"/>
         <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
         <PackageReference Include="Microsoft.Extensions.Localization" />

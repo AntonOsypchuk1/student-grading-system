@@ -2,9 +2,10 @@
 
 Internal gRPC host. Structured extraction is PDF-only for the master's MVP;
 DOCX/TXT end-to-end grading validation and structured TXT are deferred. Core's
-existing extractors and evidence serialization are unchanged. Academic can opt
-in to service-backed new uploads while retaining its original storage for old
-records. See `docs/architecture/document-processing-boundary.md` for rollout.
+existing extractors and evidence serialization are unchanged. Academic now uses
+this service exclusively. Start with a new database/store or an existing matching
+remote-only database and volume. Legacy data migration and Azure storage are
+deferred. See `docs/architecture/document-processing-boundary.md` for rollout.
 
 ## Run locally
 

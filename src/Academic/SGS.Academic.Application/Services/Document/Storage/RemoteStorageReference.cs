@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace SGS.Application.Services.Document.Storage;
 
-// Existing FilePath values are legacy keys, not service storage IDs. Reserve a
-// versioned prefix so enabling/disabling new writes never changes read routing.
+// The database stores an opaque, versioned remote storage reference, never a local path.
 internal static class RemoteStorageReference
 {
     private const string Prefix = "dp-v1:";
@@ -14,18 +11,17 @@ internal static class RemoteStorageReference
         return Prefix + storageId;
     }
 
-    public static bool TryGetId(string reference, [NotNullWhen(true)] out string? storageId)
+    public static string GetId(string reference)
     {
         ArgumentNullException.ThrowIfNull(reference);
         if (!reference.StartsWith(Prefix, StringComparison.Ordinal))
         {
-            storageId = null;
-            return false;
+            throw new InvalidDataException("Legacy document storage is not supported by this deployment.");
         }
 
-        storageId = reference[Prefix.Length..];
+        string storageId = reference[Prefix.Length..];
         ValidateId(storageId);
-        return true;
+        return storageId;
     }
 
     private static void ValidateId(string id)
