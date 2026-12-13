@@ -1,5 +1,4 @@
-using System.Security;
-using System.Text;
+namespace SGS.DocumentProcessing.Services.Extraction.Tables;
 
 internal static class TableNormalizer
 {
@@ -11,12 +10,16 @@ internal static class TableNormalizer
     {
         int width = rows.Max(r => r.Length);
         if (rows.Any(r => r.Length != width))
+        {
             throw new InvalidDataException("Nonrectangular candidate grid.");
+        }
 
         var columns = Enumerable.Range(0, width).ToList();
         // Remove only trailing synthetic padding, never an internal empty slot.
         while (columns.Count > 2 && rows.All(r => IsPadding(r[columns[^1]])))
+        {
             columns.RemoveAt(columns.Count - 1);
+        }
 
         foreach (int col in columns.Skip(1).Take(columns.Count - 2).ToArray())
         {
@@ -24,7 +27,9 @@ internal static class TableNormalizer
                 HasBounds(r[col + 1].Bounds) &&
                 Math.Abs(r[col - 1].Bounds.Right - r[col].Bounds.Left) <= 0.5 &&
                 Math.Abs(r[col].Bounds.Right - r[col + 1].Bounds.Left) <= 0.5))
+            {
                 columns.Remove(col);
+            }
         }
 
         return rows.Select(r => columns.Select(i => r[i] with
@@ -46,9 +51,7 @@ internal static class TableNormalizer
     {
         string body = string.Join("\n", rows.Select(row => "|" + string.Join("|", row.Select(cell => EscapeCell(cell.Text))) + "|"));
         string compact = $"[Table {id}]\n{body}";
-        string xml = $"<block id=\"{id}\" type=\"table\" page=\"{page}\">\n{SecurityElement.Escape(body)}\n</block>";
-        return new TableResult(id, page, bounds, rows.Length, rows[0].Length, rows, compact, xml,
-            Encoding.UTF8.GetByteCount(compact), Encoding.UTF8.GetByteCount(xml), candidateIds);
+        return new TableResult(id, page, bounds, rows.Length, rows[0].Length, rows, compact, candidateIds);
     }
 
     private static string EscapeCell(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal)

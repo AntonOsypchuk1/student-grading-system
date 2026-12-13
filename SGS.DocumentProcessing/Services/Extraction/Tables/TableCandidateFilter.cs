@@ -1,3 +1,5 @@
+namespace SGS.DocumentProcessing.Services.Extraction.Tables;
+
 internal sealed record FilterEvent(string CandidateId, string Reason);
 internal sealed record FilterResult(IReadOnlyList<TableResult> Tables, IReadOnlyList<FilterEvent> Events);
 
@@ -47,7 +49,10 @@ internal static class TableCandidateFilter
                 if (cells.Length == 0) { invalid = true; break; }
                 var bounds = Union(cells.Select(c => c.Bounds));
                 if (groups.Count == 0 || previousBottom - bounds.Top > RowGapTolerance)
+                {
                     groups.Add(new());
+                }
+
                 groups[^1].Add(row);
                 previousBottom = bounds.Bottom;
             }
@@ -56,7 +61,10 @@ internal static class TableCandidateFilter
                 events.Add(new(candidate.Id, "row-without-geometry"));
                 continue;
             }
-            if (groups.Count > 1) events.Add(new(candidate.Id, "split-disjoint-rows"));
+            if (groups.Count > 1)
+            {
+                events.Add(new(candidate.Id, "split-disjoint-rows"));
+            }
 
             foreach (var group in groups)
             {
@@ -77,7 +85,11 @@ internal static class TableCandidateFilter
                     SameGrid(r.Rows, normalized));
                 if (duplicate is not null)
                 {
-                    if (!duplicate.CandidateIds.Contains(candidate.Id)) duplicate.CandidateIds.Add(candidate.Id);
+                    if (!duplicate.CandidateIds.Contains(candidate.Id))
+                    {
+                        duplicate.CandidateIds.Add(candidate.Id);
+                    }
+
                     events.Add(new(candidate.Id, "duplicate-grid"));
                     continue;
                 }
@@ -92,11 +104,18 @@ internal static class TableCandidateFilter
         for (int j = i + 1; j < regions.Count; j++)
         {
             var a = regions[i]; var b = regions[j];
-            if (a.Page != b.Page || !Overlaps(a.Bounds, b.Bounds)) continue;
+            if (a.Page != b.Page || !Overlaps(a.Bounds, b.Bounds))
+            {
+                continue;
+            }
+
             conflicts.Add(a); conflicts.Add(b);
         }
         foreach (var region in conflicts)
-            foreach (string id in region.CandidateIds) events.Add(new(id, "ambiguous-overlap"));
+            foreach (string id in region.CandidateIds)
+        {
+            events.Add(new(id, "ambiguous-overlap"));
+        }
 
         var tables = regions.Where(r => !conflicts.Contains(r)).OrderBy(r => r.Page)
             .ThenByDescending(r => r.Bounds.Top).ThenBy(r => r.Bounds.Left)

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using ProcessingFormat = SGS.DocumentProcessing.Models.DocumentFormat;
 using SGS.DocumentProcessing.Interfaces;
 using SGS.DocumentProcessing.Models;
+using SGS.DocumentProcessing.Services.Extraction.Tables;
 
 namespace SGS.DocumentProcessing.Services.Extraction;
 
@@ -20,16 +21,22 @@ public class PdfDocumentTextExtractor(ILogger<PdfDocumentTextExtractor> logger)
     // Preserve the old contract for the existing DocumentService and its consumers.
     public async Task<string> ExtractTextAsync(byte[] fileBytes, CancellationToken cancellationToken = default)
     {
-        var document = await ExtractStructuredAsync(fileBytes, cancellationToken);
+        var document = await ExtractCoreAsync(fileBytes, false, cancellationToken);
         return string.Join(Environment.NewLine, document.Sources.Select(s => s.Text)) + Environment.NewLine;
     }
 
     public Task<ExtractedDocument> ExtractStructuredAsync(
-        byte[] fileBytes, CancellationToken cancellationToken = default)
+        byte[] fileBytes, CancellationToken cancellationToken = default) =>
+        ExtractCoreAsync(fileBytes, true, cancellationToken);
+
+    private Task<ExtractedDocument> ExtractCoreAsync(byte[] fileBytes, bool recognizeTables,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fileBytes);
         var sources = new List<DocumentSource>();
         var warnings = new List<string>();
+        IReadOnlyList<DocumentSource> tables = [];
+        bool incompleteTables = false;
         try
         {
             using var stream = new MemoryStream(fileBytes, writable: false);
@@ -62,6 +69,10 @@ public class PdfDocumentTextExtractor(ILogger<PdfDocumentTextExtractor> logger)
                     warnings.Add($"PDF page {pageNumber} contains images that were not interpreted.");
                 }
             }
+            if (recognizeTables)
+            {
+                (tables, incompleteTables) = PdfTableExtractor.Extract(fileBytes, pdf, sources, warnings, cancellationToken);
+            }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -70,13 +81,15 @@ public class PdfDocumentTextExtractor(ILogger<PdfDocumentTextExtractor> logger)
             throw;
         }
 
-        var (cleanedSources, cleanedBlocks) = PdfBoilerplateCleaner.Clean(sources, warnings);
-        return Task.FromResult(ExtractionTextUtilities.Build(
+        var (cleanedSources, cleanedBlocks) = PdfBoilerplateCleaner.Clean(sources, warnings, tables);
+        var document = ExtractionTextUtilities.Build(
             ExtractionTextUtilities.DocumentId(fileBytes),
             ProcessingFormat.Pdf,
             cleanedSources,
             cleanedBlocks,
-            warnings));
+            warnings);
+        return Task.FromResult(incompleteTables && document.Status == ExtractionStatus.Complete
+            ? document with { Status = ExtractionStatus.Partial } : document);
     }
 
     // Inspect XObjects (including nested Form resources) rather than logging raw PDF streams.

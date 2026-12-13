@@ -16,12 +16,15 @@ internal static class PdfBoilerplateCleaner
     private sealed record Line(int Offset, string Text, string Key);
 
     public static (IReadOnlyList<DocumentSource> Sources, List<DocumentBlock> Blocks)
-        Clean(IReadOnlyList<DocumentSource> sources, List<string> warnings)
+        Clean(IReadOnlyList<DocumentSource> sources, List<string> warnings,
+            IReadOnlyList<DocumentSource>? tableSources = null)
     {
+        var tablesByPage = (tableSources ?? []).ToLookup(t => t.TableRegion!.ParentSourceId);
         var pages = sources.Select(s => Lines.Matches(s.Text)
             .Cast<Match>()
             .Select(m => new Line(m.Index, m.Value.Trim(), Key(m.Value)))
-            .Where(l => l.Text.Length > 0)
+            .Where(l => l.Text.Length > 0 && !tablesByPage[s.SourceId].Any(t =>
+                t.TableRegion!.ContainsOffset(l.Offset)))
             .ToList()).ToList();
 
         // A line must occur on several *different* pages to be considered
@@ -70,10 +73,19 @@ internal static class PdfBoilerplateCleaner
                 }
             }
 
+            var pageTables = tablesByPage[source.SourceId].ToArray();
+            foreach (Match match in Lines.Matches(source.Text))
+            {
+                if (pageTables.Any(t => t.TableRegion!.ContainsOffset(match.Index)))
+                {
+                    ignored.Add(match.Index);
+                }
+            }
+            var tableStarts = pageTables.ToDictionary(t => t.TableRegion!.NativeStartOffset);
             ExtractionTextUtilities.AddPageBlocks(source.Text, source.SourceId,
-                retained, ref section, ignored);
+                retained, ref section, ignored, tableStarts);
 
-            bool usable = retained.Any(b => b.SourceId == source.SourceId);
+            bool usable = pageTables.Length > 0 || retained.Any(b => b.SourceId == source.SourceId);
             if (!usable && source.Status == SourceExtractionStatus.Extracted)
             {
                 warnings.Add($"PDF page {source.PageNumber} has no usable text after removing repeated page furniture; image-based content may need manual review.");
@@ -84,6 +96,7 @@ internal static class PdfBoilerplateCleaner
                 Status = usable ? SourceExtractionStatus.Extracted : SourceExtractionStatus.EmptyOrUnreadable
             });
         }
+        processed.AddRange(tableSources ?? []);
         return (processed, retained);
     }
 

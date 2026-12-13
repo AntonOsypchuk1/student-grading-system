@@ -1,7 +1,11 @@
-// Dependency-free regression checks for the isolated probe; run with --self-test.
-internal static class TableProbeSelfTests
+using SGS.DocumentProcessing.Services.Extraction.Tables;
+
+namespace SGS.ServicesTests.Documents;
+
+public sealed class PdfTableNormalizationTests
 {
-    public static int Run()
+    [Fact]
+    public void Filter_preserves_valid_grids_and_rejects_ambiguous_candidates()
     {
         var frame = new Bounds(0, 0, 100, 100);
         var outer = Cell("whole page", 0, 0, 100, 100);
@@ -36,16 +40,14 @@ internal static class TableProbeSelfTests
         var narrowText = a.ToArray();
         narrowText[1] = narrowText[1] with { Text = "!" };
         Check(TableNormalizer.Normalize([narrowText, b])[0].Length == 3, "Never remove a nonempty narrow column");
-        Console.WriteLine("Table probe self-tests passed. No model calls.");
-        return 0;
     }
 
     private static CellResult Cell(string text, double left, double bottom, double right, double top) =>
         new(text, false, false, new(left, bottom, right, top));
     private static TableResult Raw(string id, Bounds bounds, CellResult[][] rows) =>
-        new(id, 1, bounds, rows.Length, rows[0].Length, rows, "", "", 0, 0);
+        new(id, 1, bounds, rows.Length, rows[0].Length, rows, "");
     private static void Check(bool condition, string name)
     {
-        if (!condition) throw new InvalidOperationException($"Table probe regression failed: {name}");
+        Assert.True(condition, name);
     }
 }
