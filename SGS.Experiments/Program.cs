@@ -13,9 +13,13 @@ try
     {
         return await RetrieveEvidenceCommand.RunAsync(args, cancellation.Token);
     }
+    if (args is ["prepare-visual", var manifest, var prepared, var output])
+    {
+        return await PrepareVisualCommand.RunAsync(manifest, prepared, output, cancellation.Token);
+    }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  prepare-visual <manifest.json> <prepared.json> <output-directory>\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
         return 1;
     }
 
