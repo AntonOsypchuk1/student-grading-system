@@ -15,7 +15,8 @@ COPY ["src/Shared/SGS.Evidence/SGS.Evidence.csproj", "src/Shared/SGS.Evidence/"]
 COPY ["src/Academic/SGS.Academic.Persistence/SGS.Academic.Persistence.csproj", "src/Academic/SGS.Academic.Persistence/"]
 COPY ["src/Academic/SGS.Academic.Domain/SGS.Academic.Domain.csproj", "src/Academic/SGS.Academic.Domain/"]
 COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj", "src/SemanticAnalysis/SGS.SemanticAnalysis.Client/"]
-COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Service/Protos/semantic_analysis.proto", "src/SemanticAnalysis/SGS.SemanticAnalysis.Service/Protos/"]
+COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/SGS.SemanticAnalysis.Contracts.csproj", "src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/"]
+COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/Protos/semantic_analysis.proto", "src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/Protos/"]
 RUN dotnet restore "src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj"
 COPY . .
 WORKDIR "/src/src/Academic/SGS.Academic.Api"

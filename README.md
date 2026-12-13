@@ -19,7 +19,8 @@
 │   │   └── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.Core.csproj, обробка документів
 │   ├── SemanticAnalysis/
 │   │   ├── SGS.SemanticAnalysis.Service/ # SGS.SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
-│   │   └── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
+│   │   ├── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
+│   │   └── SGS.SemanticAnalysis.Contracts/ # Спільні protobuf-контракти
 │   ├── Experiments/
 │   │   └── SGS.Experiments.Cli/ # SGS.Experiments.Cli.csproj, CLI та артефакти досліджень
 │   └── Shared/

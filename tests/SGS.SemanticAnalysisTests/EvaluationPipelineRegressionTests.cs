@@ -129,7 +129,7 @@ public sealed class EvaluationPipelineRegressionTests
 
     private static EvidenceBatch Batch(EvaluationRequest request, string source, double score) =>
         new(source, request.Criteria.Select(criterion =>
-            new SemanticAnalysis.Service.Evaluation.Models.Evidence(criterion.Id, source, score, [], [], "Fixture evidence.")).ToArray());
+            new global::SemanticAnalysis.Service.Evaluation.Models.Evidence(criterion.Id, source, score, [], [], "Fixture evidence.")).ToArray());
 
     private sealed class TestProvider(string source,
         Func<EvaluationRequest, CancellationToken, Task<EvidenceBatch>> collect) : IGradingEvidenceProvider
