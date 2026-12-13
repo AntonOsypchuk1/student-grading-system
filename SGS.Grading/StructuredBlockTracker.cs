@@ -3,6 +3,7 @@ namespace SGS.Grading;
 // Assign a group to fragments without copying headers or changing their source spans.
 internal sealed class StructuredBlockTracker
 {
+    private readonly Dictionary<string, int> _tableGroups = new(StringComparer.Ordinal);
     private int? _groupStartOffset;
     private bool _insideVisual;
 
@@ -27,9 +28,18 @@ internal sealed class StructuredBlockTracker
             return _groupStartOffset;
         }
 
-        if (StructuredEvidenceFormat.IsTableMarker(line))
+        if (StructuredEvidenceFormat.TryGetTableId(line, out string id))
         {
             _groupStartOffset = offset;
+            _tableGroups.TryAdd(id, offset);
+            return _groupStartOffset;
+        }
+
+        if (StructuredEvidenceFormat.TryGetContinuation(line, out string continuationId, out string rootId))
+        {
+            int group = _tableGroups.GetValueOrDefault(rootId, offset);
+            _tableGroups.TryAdd(continuationId, group);
+            _groupStartOffset = group;
             return _groupStartOffset;
         }
 

@@ -243,17 +243,25 @@ public sealed class AtomicVerificationTests
         Assert.Equal(1, runner.Calls);
     }
 
-    [Fact]
-    public async Task Compact_context_restores_entire_table_and_caption_for_a_cited_row()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Compact_context_restores_entire_table_and_caption_for_a_cited_row(bool spansPages)
     {
         var rubric = Rubric(Item("a", 10));
         string table = "[Table 1.1]\n|Column A|Column B|\n" +
             string.Join("\n", Enumerable.Range(1, 5).Select(i => $"|Row {i}|{new string('x', 350)}|"));
+        if (spansPages)
+        {
+            table = table.Replace("\n|Row 3|", "\n\n[PDF page 2]\n\n[Table 2.1 continues 1.1]\n|Row 3|",
+                StringComparison.Ordinal);
+        }
+
         string document = StructuredEvidenceFormat.Header + "\n\n[PDF page 1]\n\nCaption\n\n" + table +
             "\n\nAfter table\n\nUnrelated first\n\nUnrelated second\n\nUnrelated third";
         var fragments = EvidenceFragmentCatalog.Create(document);
         var group = fragments.Where(fragment => fragment.GroupStartOffset.HasValue).ToArray();
-        string cited = group[3].Id;
+        string cited = group[^2].Id;
         var judgment = new AtomicEvidence("a", AtomicEvidenceState.Supported, [cited], "Observed row");
         var batch = Batch(rubric, judgment) with { Fragments = fragments };
         var runner = new StubRunner(Response(Row("a", "Supported", cited)));
@@ -264,6 +272,12 @@ public sealed class AtomicVerificationTests
         Assert.All(group, fragment => Assert.Contains(fragment.Id, result.VerificationFragmentIds));
         Assert.Contains(fragments.Single(fragment => fragment.Text == "Caption").Id, result.VerificationFragmentIds);
         Assert.Contains(fragments[0].Id, result.VerificationFragmentIds);
+        if (spansPages)
+        {
+            Assert.Contains(fragments.Single(fragment => fragment.Text == "[PDF page 2]").Id,
+                result.VerificationFragmentIds);
+        }
+
         Assert.DoesNotContain(fragments[^1].Id, result.VerificationFragmentIds);
     }
 

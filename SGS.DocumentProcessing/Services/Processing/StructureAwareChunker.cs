@@ -5,12 +5,11 @@ using SGS.DocumentProcessing.Models;
 
 namespace SGS.DocumentProcessing.Services.Processing;
 
-public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null) : IDocumentChunker
+public sealed partial class StructureAwareChunker(ITextTokenEstimator? estimator = null) : IDocumentChunker
 {
-    private static readonly Regex WordRegex = new(@"\S+", RegexOptions.Compiled);
     private readonly ITextTokenEstimator _estimator = estimator ?? new Utf8TokenEstimator();
 
-    private sealed record Word(DocumentBlock Block, int Start, int End, int Weight);
+    private sealed record ChunkUnit(DocumentBlock Block, int Start, int End, int Weight);
 
     public IReadOnlyList<DocumentChunk> Chunk(ExtractedDocument document,
         ChunkingOptions? options = null)
@@ -19,38 +18,38 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
         options ??= new ChunkingOptions();
         options.Validate();
 
-        var words = Tokenize(document.Blocks, options.MaxEstimatedTokens);
+        var units = Tokenize(document.Blocks, options.MaxEstimatedTokens);
         var chunks = new List<DocumentChunk>();
         var sourceMap = document.Sources.ToDictionary(s => s.SourceId);
         int start = 0;
 
-        while (start < words.Count)
+        while (start < units.Count)
         {
-            (int end, int budget) = SelectChunkEnd(words, start, options);
-            chunks.Add(BuildChunk(document.DocumentId, chunks.Count, words, sourceMap, start, end, budget));
+            (int end, int budget) = SelectChunkEnd(units, sourceMap, start, options);
+            chunks.Add(BuildChunk(document.DocumentId, chunks.Count, units, sourceMap, start, end, budget));
 
-            if (end == words.Count)
+            if (end == units.Count)
             {
                 break;
             }
 
-            start = FindNextStart(words, start, end, options);
+            start = FindNextStart(units, sourceMap, start, end, options);
         }
 
         return chunks;
     }
 
-    private static (int End, int Budget) SelectChunkEnd(IReadOnlyList<Word> words, int start,
-        ChunkingOptions options)
+    private static (int End, int Budget) SelectChunkEnd(IReadOnlyList<ChunkUnit> units,
+        IReadOnlyDictionary<string, DocumentSource> sourceMap, int start, ChunkingOptions options)
     {
         int index = start;
-        string? section = words[index].Block.SectionPath;
+        string? section = units[index].Block.SectionPath;
         int budget = 0;
         int lastBlockBoundary = -1;
         int weightAtLastBlockBoundary = 0;
-        while (index < words.Count)
+        while (index < units.Count)
         {
-            var next = words[index];
+            var next = units[index];
             if (index > start && options.SplitAtSectionBoundaries &&
                 !string.Equals(section, next.Block.SectionPath, StringComparison.Ordinal))
             {
@@ -58,14 +57,13 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
             }
 
             if (index > start && options.SplitAtPageBoundaries &&
-                !string.Equals(words[index - 1].Block.SourceId, next.Block.SourceId,
-                    StringComparison.Ordinal))
+                sourceMap[units[index - 1].Block.SourceId].PageNumber != sourceMap[next.Block.SourceId].PageNumber)
             {
                 break;
             }
 
             if (index > start &&
-                !string.Equals(words[index - 1].Block.BlockId, next.Block.BlockId,
+                !string.Equals(units[index - 1].Block.BlockId, next.Block.BlockId,
                     StringComparison.Ordinal))
             {
                 lastBlockBoundary = index;
@@ -81,13 +79,13 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
         }
         if (index == start)
         {
-            throw new InvalidOperationException("A word exceeds the estimated chunk budget.");
+            throw new InvalidOperationException("A unit exceeds the estimated chunk budget.");
         }
 
         // When an oversized paragraph would be split, prefer completing the
         // preceding paragraph if that already fills a meaningful chunk.
-        if (options.PreferBlockBoundaries && index < words.Count &&
-            index > start && words[index - 1].Block.BlockId == words[index].Block.BlockId &&
+        if (options.PreferBlockBoundaries && index < units.Count &&
+            index > start && units[index - 1].Block.BlockId == units[index].Block.BlockId &&
             lastBlockBoundary > start &&
             weightAtLastBlockBoundary >= options.MaxEstimatedTokens * 0.6)
         {
@@ -98,19 +96,19 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
         return (index, budget);
     }
 
-    private static DocumentChunk BuildChunk(string documentId, int chunkIndex, IReadOnlyList<Word> words,
+    private static DocumentChunk BuildChunk(string documentId, int chunkIndex, IReadOnlyList<ChunkUnit> units,
         IReadOnlyDictionary<string, DocumentSource> sourceMap, int start, int index, int budget)
     {
         var slices = new List<ChunkSourceSpan>();
         var pieces = new List<string>();
         for (int j = start; j < index;)
         {
-            var current = words[j];
+            var current = units[j];
             int finish = current.End;
             int k = j + 1;
-            while (k < index && words[k].Block.BlockId == current.Block.BlockId)
+            while (k < index && units[k].Block.BlockId == current.Block.BlockId)
             {
-                finish = words[k].End;
+                finish = units[k].End;
                 k++;
             }
             string piece = current.Block.Text[current.Start..finish];
@@ -126,22 +124,22 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
         string chunkId = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))
             .ToLowerInvariant()[..16];
         return new DocumentChunk($"c-{chunkId}", documentId,
-            text, words[start].Block.SectionPath, budget, slices);
+            text, units[start].Block.SectionPath, budget, slices);
     }
 
-    private static int FindNextStart(IReadOnlyList<Word> words, int start, int index, ChunkingOptions options)
+    private static int FindNextStart(IReadOnlyList<ChunkUnit> units,
+        IReadOnlyDictionary<string, DocumentSource> sourceMap, int start, int index, ChunkingOptions options)
     {
         int nextStart = index;
         int overlap = 0;
         while (nextStart > start + 1 && options.OverlapEstimatedTokens > 0)
         {
-            var prev = words[nextStart - 1];
+            var prev = units[nextStart - 1];
             bool sameSection = !options.SplitAtSectionBoundaries ||
-                string.Equals(prev.Block.SectionPath, words[index].Block.SectionPath,
+                string.Equals(prev.Block.SectionPath, units[index].Block.SectionPath,
                     StringComparison.Ordinal);
             bool samePage = !options.SplitAtPageBoundaries ||
-                string.Equals(prev.Block.SourceId, words[index].Block.SourceId,
-                    StringComparison.Ordinal);
+                sourceMap[prev.Block.SourceId].PageNumber == sourceMap[units[index].Block.SourceId].PageNumber;
             if (!sameSection || !samePage || overlap + prev.Weight > options.OverlapEstimatedTokens)
             {
                 break;
@@ -154,32 +152,83 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
         return nextStart;
     }
 
-    private List<Word> Tokenize(IReadOnlyList<DocumentBlock> blocks, int limit)
+    private List<ChunkUnit> Tokenize(IReadOnlyList<DocumentBlock> blocks, int limit)
     {
-        var words = new List<Word>();
+        var units = new List<ChunkUnit>();
         foreach (var block in blocks)
         {
-            foreach (Match match in WordRegex.Matches(block.Text))
+            if (string.IsNullOrWhiteSpace(block.Text))
             {
-                string token = match.Value;
-                int weight = Math.Max(1, _estimator.Estimate(token) + 1); // separators
-                if (weight <= limit)
-                {
-                    words.Add(new Word(block, match.Index, match.Index + match.Length, weight));
-                    continue;
-                }
-                SplitOversizedWord(block, match, limit, words);
+                continue;
+            }
+
+            if (block.Kind is DocumentContentKind.Table or DocumentContentKind.Diagram)
+            {
+                AddStructuredUnits(block, limit, units);
+            }
+            else
+            {
+                AddTextUnits(block, 0, block.Text.Length, limit, units);
             }
         }
 
-        return words;
+        return units;
     }
 
-    private void SplitOversizedWord(DocumentBlock block, Match match, int limit, List<Word> words)
+    private void AddStructuredUnits(DocumentBlock block, int limit, List<ChunkUnit> units)
+    {
+        int weight = EstimateWeight(block.Text);
+        if (weight <= limit)
+        {
+            units.Add(new ChunkUnit(block, 0, block.Text.Length, weight));
+            return;
+        }
+
+        // Prefer complete rows or diagram lines. Only an individually oversized line
+        // falls back to word-level splitting to respect the existing hard chunk budget.
+        foreach (Match line in Lines().Matches(block.Text))
+        {
+            if (string.IsNullOrWhiteSpace(line.Value))
+            {
+                continue;
+            }
+
+            weight = EstimateWeight(line.Value);
+            if (weight <= limit)
+            {
+                units.Add(new ChunkUnit(block, line.Index, line.Index + line.Length, weight));
+            }
+            else
+            {
+                AddTextUnits(block, line.Index, line.Length, limit, units);
+            }
+        }
+    }
+
+    private void AddTextUnits(DocumentBlock block, int start, int length, int limit, List<ChunkUnit> units)
+    {
+        foreach (Match word in Words().Matches(block.Text.Substring(start, length)))
+        {
+            int offset = start + word.Index;
+            int weight = EstimateWeight(word.Value);
+            if (weight <= limit)
+            {
+                units.Add(new ChunkUnit(block, offset, offset + word.Length, weight));
+            }
+            else
+            {
+                SplitOversizedWord(block, offset, word.Length, limit, units);
+            }
+        }
+    }
+
+    private int EstimateWeight(string text) => Math.Max(1, _estimator.Estimate(text) + 1);
+
+    private void SplitOversizedWord(DocumentBlock block, int start, int length, int limit, List<ChunkUnit> units)
     {
         // Oversized run with no spaces: split without breaking surrogate pairs.
-        int index = match.Index;
-        int end = match.Index + match.Length;
+        int index = start;
+        int end = start + length;
         while (index < end)
         {
             int next = index;
@@ -199,9 +248,15 @@ public sealed class StructureAwareChunker(ITextTokenEstimator? estimator = null)
                 throw new InvalidOperationException("The token estimator cannot fit one character.");
             }
 
-            words.Add(new Word(block, index, next,
+            units.Add(new ChunkUnit(block, index, next,
                 _estimator.Estimate(block.Text[index..next]) + 1));
             index = next;
         }
     }
+
+    [GeneratedRegex(@"\S+")]
+    private static partial Regex Words();
+
+    [GeneratedRegex(@"[^\r\n]+")]
+    private static partial Regex Lines();
 }

@@ -229,6 +229,7 @@ public static class PageInputComparison
         }
 
         var sources = submission.Sources.ToDictionary(s => s.SourceId, StringComparer.Ordinal);
+        var continuations = structuredEvidence ? TableContinuationResolver.Resolve(submission.Blocks, sources) : null;
         var parts = new List<string>();
         if (structuredEvidence)
         {
@@ -250,7 +251,9 @@ public static class PageInputComparison
                 parts.Add($"[PDF page {page}]");
                 lastPage = page;
             }
-            parts.Add(structuredEvidence ? StructuredEvidenceSerializer.SerializeBlock(block, source) : block.Text);
+            string? rootText = continuations is not null && continuations.TryGetValue(source.SourceId, out string? rootId)
+                ? sources[rootId].Text : null;
+            parts.Add(structuredEvidence ? StructuredEvidenceSerializer.SerializeBlock(block, source, rootText) : block.Text);
         }
         return new(PageInputContract.SgsText, string.Join("\n\n", parts), ByteString.Empty, pageCount);
     }
