@@ -48,22 +48,41 @@ public sealed class AtomicEvidenceProvider(
         }
 
         // Scoring validates the complete set and all evidence references before awarding credit.
-        return new AtomicEvidenceBatch(rubric.Sha256, Array.AsReadOnly(fragments), ParseJudgments(output.Value));
+        return new AtomicEvidenceBatch(rubric.Sha256, Array.AsReadOnly(fragments), ParseJudgments(output.Value, fragments.Select(f => f.Id)));
     }
 
-    internal static IReadOnlyList<AtomicEvidence> ParseJudgments(AtomicRubricResponse? response)
+    internal static IReadOnlyList<AtomicEvidence> ParseJudgments(AtomicRubricResponse? response,
+        IEnumerable<string> availableEvidenceIds)
     {
         if (response?.Items is null || response.Items.Any(row => row is null))
         {
             throw new InvalidDataException("Missing or null atomic judgments.");
         }
 
+        var available = availableEvidenceIds.ToHashSet(StringComparer.Ordinal);
+        string NormalizeId(string id)
+        {
+            // Exact IDs win. Only remove redundant leading zeroes from numeric E identifiers.
+            // Never guess a nearby fragment or resolve against evidence omitted from the request.
+            if (id is null || available.Contains(id) || id.Length <= 5 || id[0] != 'E' ||
+                id[1..].Any(c => c is < '0' or > '9'))
+            {
+                return id!;
+            }
+
+            string digits = id[1..].TrimStart('0');
+            string canonical = "E" + digits.PadLeft(4, '0');
+            return available.Contains(canonical) ? canonical : id;
+        }
+
         var judgments = response.Items.Select(row => new AtomicEvidence(
             row.Id, ParseState(row.State),
-            Array.AsReadOnly(row.EvidenceIds?.ToArray() ?? throw new InvalidDataException("Missing evidence IDs.")),
+            Array.AsReadOnly(row.EvidenceIds?.Select(NormalizeId).Distinct(StringComparer.Ordinal).ToArray()
+                ?? throw new InvalidDataException("Missing evidence IDs.")),
             row.Explanation)
         {
-            DistinctProof = row.DistinctProof
+            DistinctProof = row.DistinctProof is { } proof
+                ? proof with { EvidenceId = NormalizeId(proof.EvidenceId) } : null
         }).ToArray();
         return Array.AsReadOnly(judgments);
     }

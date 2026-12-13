@@ -37,7 +37,7 @@ public sealed class AtomicEvidenceVerifier(
         var initialRisk = riskEstimator.Assess(initialScore, partialExtraction);
         var auditScore = scorer.Score(rubric, initialBatch, applyDeterministicChecks: true);
         var schedulingRisk = riskEstimator.Assess(auditScore, partialExtraction);
-        var selections = policy.Select(schedulingRisk, maxUnits);
+        var selections = policy.Select(schedulingRisk, maxUnits, rubric);
         if (selections.Count == 0)
         {
             // Preserve deterministic abstention even when no verification requests are selected.
@@ -68,7 +68,18 @@ public sealed class AtomicEvidenceVerifier(
                 throw new InvalidDataException("Atomic verification unexpectedly retried.");
             }
 
-            verification = AtomicEvidenceProvider.ParseJudgments(output.Value);
+            verification = AtomicEvidenceProvider.ParseJudgments(output.Value, context.Fragments.Keys);
+            // A complete selected set may include surplus context-item rows. They cannot
+            // affect scoring. Preserve the original response in transport diagnostics.
+            var contextIds = verificationCriteria.SelectMany(c => c.Items).Select(i => i.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            if (verification.Select(v => v.ItemId).Distinct(StringComparer.Ordinal).Count() != verification.Count ||
+                verification.Any(v => !contextIds.Contains(v.ItemId)))
+            {
+                throw new InvalidDataException("Verifier returned duplicate or unknown context item IDs.");
+            }
+
+            verification = verification.Where(v => selectedIds.Contains(v.ItemId)).ToArray();
             verifiedById = ValidateVerification(rubric, initialBatch, original, verification, selectedIds, context);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
