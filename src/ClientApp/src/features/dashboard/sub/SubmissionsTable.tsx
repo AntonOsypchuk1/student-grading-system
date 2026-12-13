@@ -16,7 +16,21 @@ const StatusBadge = styled.span<{ status: 'pending' | 'graded' }>`
                     : props.theme.colors.success};
 `;
 
-export const SubmissionsTable = ({submissions}) => (
+interface SubmissionRow {
+  id: string;
+  studentName: string;
+  courseName: string;
+  assignmentTitle: string;
+  submittedAt: string;
+  assignmentId: string;
+  isGraded: boolean;
+}
+
+interface SubmissionsTableProps {
+  submissions: readonly SubmissionRow[];
+}
+
+export const SubmissionsTable = ({submissions}: SubmissionsTableProps) => (
   <Table>
     <thead>
     <tr>
