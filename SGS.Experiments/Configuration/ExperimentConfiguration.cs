@@ -42,13 +42,18 @@ public static class ExperimentConfiguration
             .AddInMemoryCollection(NormalizeVariables(variables))
             .Build();
 
+        // Do not silently run an old retrieval configuration as a full-text experiment.
+        if (args[0] == "run" && config["Experiment:RetrievalMode"] is { Length: > 0 } retrievalMode && retrievalMode != "legacy")
+        {
+            throw new ArgumentException("Retrieval experiments are retired. Use the archived research revision or remove RetrievalMode for a full-text run.");
+        }
+
         var settings = config.GetRequiredSection(Section).Get<ExperimentSettings>()
             ?? throw new InvalidOperationException("Experiment configuration is missing.");
 
         settings.DatasetPath = ResolvePath(settings.DatasetPath, directory);
         settings.PreparedPath = ResolvePath(settings.PreparedPath, directory);
         settings.AtomicRubricPath = ResolvePath(settings.AtomicRubricPath, directory);
-        settings.EmbeddingPath = ResolvePath(settings.EmbeddingPath, directory);
         settings.OutputDirectory = ResolvePath(settings.OutputDirectory, directory);
         settings.ComparisonSourceDirectory = ResolvePath(settings.ComparisonSourceDirectory, directory);
         settings.ComparisonOutputPath = ResolvePath(settings.ComparisonOutputPath, directory);

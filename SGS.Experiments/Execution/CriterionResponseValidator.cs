@@ -1,21 +1,11 @@
 using SemanticAnalysis.Service.Protos;
-using SGS.DocumentProcessing.Models;
-using SGS.DocumentProcessing.Services.Processing;
 using SGS.Grading;
 using SGS.Experiments.Models;
 
-namespace SGS.Experiments.Retrieval;
+namespace SGS.Experiments.Execution;
 
-internal static class RetrievalGradingPolicy
+internal static class CriterionResponseValidator
 {
-    public static void ValidatePipeline(string pipeline)
-    {
-        if (pipeline is not (GradingStrategies.LlmOnly or GradingStrategies.CriterionWise or GradingStrategies.EvidenceGrounded))
-        {
-            throw new ArgumentException("Retrieval experiments require an LLM-only grading strategy.");
-        }
-    }
-
     public static bool IsValidResponse(BenchmarkCase rubric, string pipeline, EvaluateDocumentResponse response,
         string documentText)
     {
@@ -80,18 +70,4 @@ internal static class RetrievalGradingPolicy
 
     private static bool IsNormalized(double score) => double.IsFinite(score) && score is >= 0 and <= 1;
 
-    public static bool RequiresReview(EvaluateDocumentResponse response, EvidenceContext context,
-        PreparedCase submission, IReadOnlyList<QuoteTrace> quotes)
-    {
-        if (response.RequiresTeacherReview || submission.Status != ExtractionStatus.Complete)
-        {
-            return true;
-        }
-        if (context.Trace.EffectiveMode != EvidenceRetrievalModes.FullDocument)
-        {
-            return true;
-        }
-        return quotes.Any(quote => quote.Citations.Count == 0 ||
-            quote.Citations.Any(citation => citation.SourceKind == EvidenceSourceKind.DiagramReconstruction));
-    }
 }

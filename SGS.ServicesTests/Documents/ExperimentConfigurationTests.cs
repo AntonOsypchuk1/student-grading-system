@@ -113,5 +113,20 @@ public sealed class ExperimentConfigurationTests : IDisposable
         Assert.DoesNotContain("secret", error.Message);
     }
 
+    [Theory]
+    [InlineData("lexical-section-v1")]
+    [InlineData("semantic-dense-v1")]
+    [InlineData("full-document-v1")]
+    public void Retired_retrieval_configuration_cannot_silently_change_run_semantics(string mode)
+    {
+        var error = Assert.Throws<ArgumentException>(() => ExperimentConfiguration.Load(["run"], _applicationDirectory,
+            new Dictionary<string, string?>
+            {
+                ["Experiment__ApiKey"] = "test",
+                ["Experiment__RetrievalMode"] = mode
+            }));
+        Assert.Contains("Retrieval experiments are retired", error.Message);
+    }
+
     public void Dispose() => _project.Delete(recursive: true);
 }

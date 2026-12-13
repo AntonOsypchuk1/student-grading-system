@@ -9,10 +9,6 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
 
 try
 {
-    if ((args.Length is 5 or 6) && args[0] == "retrieve")
-    {
-        return await RetrieveEvidenceCommand.RunAsync(args, cancellation.Token);
-    }
     if (args is ["prepare-visual", var manifest, var prepared, var output])
     {
         return await PrepareVisualCommand.RunAsync(manifest, prepared, output, cancellation.Token);
@@ -41,7 +37,7 @@ try
     }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  recognize-visual <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  attach-visual <manifest.json> <prepared.json> <inventory.json> <run.json> <results.jsonl> <output.json>\n  attach-visual <manifest.json> <prepared.json> <final-inventory.json> <output.json> --runs <inventory.json> <run.json> <results.jsonl> [...]\n  prepare-visual <manifest.json> <prepared.json> <output-directory>\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  recognize-visual <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  attach-visual <manifest.json> <prepared.json> <inventory.json> <run.json> <results.jsonl> <output.json>\n  attach-visual <manifest.json> <prepared.json> <final-inventory.json> <output.json> --runs <inventory.json> <run.json> <results.jsonl> [...]\n  prepare-visual <manifest.json> <prepared.json> <output-directory>");
         return 1;
     }
 
