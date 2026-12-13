@@ -16,7 +16,7 @@ internal static class PrepareVisualCommand
     private const string Profile = "visual-inventory-v1";
 
     public static async Task<int> RunAsync(string manifestPath, string preparedPath, string outputDirectory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool normalizeSoftMasks = false)
     {
         byte[] manifestBytes = await File.ReadAllBytesAsync(manifestPath, cancellationToken);
         byte[] preparedBytes = await File.ReadAllBytesAsync(preparedPath, cancellationToken);
@@ -33,6 +33,7 @@ internal static class PrepareVisualCommand
         var submissions = prepared.Submissions.ToDictionary(submission => submission.CaseId, StringComparer.Ordinal);
         var assets = new Dictionary<(string ContentType, string Hash), VisualAsset>();
         var cases = new List<VisualCaseSummary>();
+        var normalizations = new List<VisualNormalization>();
         var extractor = new DocumentImageExtractor();
         foreach (var benchmarkCase in dataset.Cases)
         {
@@ -41,12 +42,21 @@ internal static class PrepareVisualCommand
             byte[] bytes = await ReadVerifiedPdfAsync(benchmarkCase, submission, sourceDirectory, cancellationToken);
             var document = new ExtractedDocument(submission.SourceSha256, DocumentProcessing.Models.DocumentFormat.Pdf,
                 submission.Sources, submission.Blocks!, submission.Status, submission.Warnings);
-            var extracted = extractor.ExtractImages(bytes, document, cancellationToken);
+            var extracted = normalizeSoftMasks
+                ? extractor.ExtractImagesWithNormalizedSoftMasks(bytes, document, cancellationToken)
+                : extractor.ExtractImages(bytes, document, cancellationToken);
             ValidateImages(submission, extracted);
 
             foreach (var image in extracted.Images.Where(image => !image.IsLikelyDecorative))
             {
-                await AddOccurrenceAsync(assets, submission, image, outputDirectory, cancellationToken);
+                bool suggested = VisualPilotSelection.IsSuggested(submission.CaseId, image.ImageId) &&
+                    (!normalizeSoftMasks || image.OriginalSha256 is not null);
+                await AddOccurrenceAsync(assets, submission, image, outputDirectory, suggested, cancellationToken);
+                if (image.OriginalSha256 is { } original)
+                {
+                    normalizations.Add(new VisualNormalization(submission.CaseId, image.ImageId, image.PageNumber,
+                        original, DatasetPreparer.Sha256(image.Bytes)));
+                }
             }
 
             cases.Add(Summarize(submission, extracted));
@@ -54,9 +64,19 @@ internal static class PrepareVisualCommand
 
         var inventory = new VisualInventory(Profile, prepared.ManifestSha256, DatasetPreparer.Sha256(preparedBytes),
             cases, assets.Values.ToArray());
+        if (normalizeSoftMasks && !inventory.Assets.Any(asset => asset.SuggestedPilot && asset.SupportedImageFormat))
+        {
+            throw new InvalidDataException("No supported pilot soft masks were normalized.");
+        }
+
         await WriteReviewAsync(outputDirectory, inventory.Assets, cancellationToken);
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(outputDirectory, "inventory.json"), inventory,
             cancellationToken, createDirectory: false);
+
+        if (normalizeSoftMasks)
+        {
+            await WriteNormalizationArtifactsAsync(outputDirectory, inventory, normalizations, cancellationToken);
+        }
 
         Console.WriteLine($"{cases.Sum(item => item.Detected)} image occurrences; " +
                           $"{cases.Sum(item => item.Decorative)} decorative; " +
@@ -64,6 +84,27 @@ internal static class PrepareVisualCommand
                           $"{assets.Values.Count(asset => asset.SuggestedPilot && asset.SupportedImageFormat)} suggested pilot assets.");
         Console.WriteLine("Local inventory only. No model requests. Review and redact images before any external processing.");
         return 0;
+    }
+
+    private sealed record VisualNormalization(string CaseId, string ImageId, int? PageNumber,
+        string OriginalSha256, string NormalizedSha256);
+
+    private static async Task WriteNormalizationArtifactsAsync(string directory, VisualInventory inventory,
+        IReadOnlyList<VisualNormalization> normalizations, CancellationToken cancellationToken)
+    {
+        string inventoryHash = DatasetPreparer.Sha256(
+            await File.ReadAllBytesAsync(Path.Combine(directory, "inventory.json"), cancellationToken));
+        await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(directory, "normalization.json"), new
+        {
+            profile = "pdf-black-matte-on-white-v1", inventorySha256 = inventoryHash,
+            inventory.PreparedSha256, occurrences = normalizations
+        }, cancellationToken, createDirectory: false);
+        await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(directory, "approvals.json"), new
+        {
+            inventorySha256 = inventoryHash,
+            assets = inventory.Assets.Where(asset => asset.SuggestedPilot && asset.SupportedImageFormat)
+                .Select(asset => new { asset.Sha256, approved = false })
+        }, cancellationToken, createDirectory: false);
     }
 
     private static T Deserialize<T>(byte[] bytes) where T : class =>
@@ -125,7 +166,7 @@ internal static class PrepareVisualCommand
     }
 
     private static async Task AddOccurrenceAsync(Dictionary<(string ContentType, string Hash), VisualAsset> assets,
-        PreparedCase submission, DocumentImage image, string outputDirectory, CancellationToken cancellationToken)
+        PreparedCase submission, DocumentImage image, string outputDirectory, bool suggested, CancellationToken cancellationToken)
     {
         string hash = DatasetPreparer.Sha256(image.Bytes);
         var key = (image.ContentType, hash);
@@ -148,7 +189,7 @@ internal static class PrepareVisualCommand
         int ocrCharacters = sources.Where(source => source.Diagram is null).Sum(source => source.Text.Length);
         asset.Occurrences.Add(new VisualOccurrence(submission.CaseId, image.ImageId, image.SourceId,
             image.PageNumber, image.Bounds, ocrCharacters, sources.Any(source => source.Diagram is not null),
-            VisualPilotSelection.IsSuggested(submission.CaseId, image.ImageId)));
+            suggested));
     }
 
     private static string GetExtension(string contentType) => contentType switch

@@ -35,7 +35,7 @@ internal sealed class ImageCollector(IReadOnlyList<string> warnings)
     }
 
     public void Add(string sourceId, int? page, string? section, string mimeType,
-        int? width, int? height, ImageBounds? bounds, byte[] bytes, bool decorative)
+        int? width, int? height, ImageBounds? bounds, byte[] bytes, bool decorative, string? originalSha256 = null)
     {
         if (!CanAdd())
         {
@@ -48,7 +48,11 @@ internal sealed class ImageCollector(IReadOnlyList<string> warnings)
             return;
         }
         Images.Add(new DocumentImage($"img-{Images.Count + 1:D6}", sourceId, page,
-            section, mimeType, width, height, bounds, bytes) { IsLikelyDecorative = decorative });
+            section, mimeType, width, height, bounds, bytes)
+        {
+            IsLikelyDecorative = decorative,
+            OriginalSha256 = originalSha256
+        });
         _totalBytes += bytes.Length;
     }
 }
