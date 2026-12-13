@@ -16,7 +16,7 @@ internal static class PrepareVisualCommand
     private const string Profile = "visual-inventory-v1";
 
     public static async Task<int> RunAsync(string manifestPath, string preparedPath, string outputDirectory,
-        CancellationToken cancellationToken, bool normalizeSoftMasks = false)
+        CancellationToken cancellationToken)
     {
         byte[] manifestBytes = await File.ReadAllBytesAsync(manifestPath, cancellationToken);
         byte[] preparedBytes = await File.ReadAllBytesAsync(preparedPath, cancellationToken);
@@ -34,7 +34,7 @@ internal static class PrepareVisualCommand
         var assets = new Dictionary<(string ContentType, string Hash), VisualAsset>();
         var cases = new List<VisualCaseSummary>();
         var normalizations = new List<VisualNormalization>();
-        var extractor = new DocumentImageExtractor();
+        var extractor = new DocumentImageExtractor(normalizeSoftMasks: true);
         foreach (var benchmarkCase in dataset.Cases)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -42,16 +42,12 @@ internal static class PrepareVisualCommand
             byte[] bytes = await ReadVerifiedPdfAsync(benchmarkCase, submission, sourceDirectory, cancellationToken);
             var document = new ExtractedDocument(submission.SourceSha256, DocumentProcessing.Models.DocumentFormat.Pdf,
                 submission.Sources, submission.Blocks!, submission.Status, submission.Warnings);
-            var extracted = normalizeSoftMasks
-                ? extractor.ExtractImagesWithNormalizedSoftMasks(bytes, document, cancellationToken)
-                : extractor.ExtractImages(bytes, document, cancellationToken);
+            var extracted = extractor.ExtractImages(bytes, document, cancellationToken);
             ValidateImages(submission, extracted);
 
             foreach (var image in extracted.Images.Where(image => !image.IsLikelyDecorative))
             {
-                bool suggested = VisualPilotSelection.IsSuggested(submission.CaseId, image.ImageId) &&
-                    (!normalizeSoftMasks || image.OriginalSha256 is not null);
-                await AddOccurrenceAsync(assets, submission, image, outputDirectory, suggested, cancellationToken);
+                await AddOccurrenceAsync(assets, submission, image, outputDirectory, cancellationToken);
                 if (image.OriginalSha256 is { } original)
                 {
                     normalizations.Add(new VisualNormalization(submission.CaseId, image.ImageId, image.PageNumber,
@@ -64,24 +60,16 @@ internal static class PrepareVisualCommand
 
         var inventory = new VisualInventory(Profile, prepared.ManifestSha256, DatasetPreparer.Sha256(preparedBytes),
             cases, assets.Values.ToArray());
-        if (normalizeSoftMasks && !inventory.Assets.Any(asset => asset.SuggestedPilot && asset.SupportedImageFormat))
-        {
-            throw new InvalidDataException("No supported pilot soft masks were normalized.");
-        }
-
         await WriteReviewAsync(outputDirectory, inventory.Assets, cancellationToken);
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(outputDirectory, "inventory.json"), inventory,
             cancellationToken, createDirectory: false);
 
-        if (normalizeSoftMasks)
-        {
-            await WriteNormalizationArtifactsAsync(outputDirectory, inventory, normalizations, cancellationToken);
-        }
+        await WriteNormalizationArtifactsAsync(outputDirectory, inventory, normalizations, cancellationToken);
 
         Console.WriteLine($"{cases.Sum(item => item.Detected)} image occurrences; " +
                           $"{cases.Sum(item => item.Decorative)} decorative; " +
                           $"{assets.Count} unique nondecorative assets; " +
-                          $"{assets.Values.Count(asset => asset.SuggestedPilot && asset.SupportedImageFormat)} suggested pilot assets.");
+                          $"{assets.Values.Count(asset => asset.SuggestedPilot && asset.SupportedImageFormat)} eligible assets (approval required).");
         Console.WriteLine("Local inventory only. No model requests. Review and redact images before any external processing.");
         return 0;
     }
@@ -129,7 +117,7 @@ internal static class PrepareVisualCommand
         if (string.IsNullOrWhiteSpace(benchmarkCase.SubmissionFile) ||
             !Path.GetExtension(benchmarkCase.SubmissionFile).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException($"{benchmarkCase.Id}: the visual pilot supports PDF submissions only.");
+            throw new InvalidDataException($"{benchmarkCase.Id}: visual inventory supports PDF submissions only.");
         }
 
         string path = Path.GetFullPath(benchmarkCase.SubmissionFile, sourceDirectory);
@@ -166,7 +154,7 @@ internal static class PrepareVisualCommand
     }
 
     private static async Task AddOccurrenceAsync(Dictionary<(string ContentType, string Hash), VisualAsset> assets,
-        PreparedCase submission, DocumentImage image, string outputDirectory, bool suggested, CancellationToken cancellationToken)
+        PreparedCase submission, DocumentImage image, string outputDirectory, CancellationToken cancellationToken)
     {
         string hash = DatasetPreparer.Sha256(image.Bytes);
         var key = (image.ContentType, hash);
@@ -189,7 +177,7 @@ internal static class PrepareVisualCommand
         int ocrCharacters = sources.Where(source => source.Diagram is null).Sum(source => source.Text.Length);
         asset.Occurrences.Add(new VisualOccurrence(submission.CaseId, image.ImageId, image.SourceId,
             image.PageNumber, image.Bounds, ocrCharacters, sources.Any(source => source.Diagram is not null),
-            suggested));
+            asset.SupportedImageFormat));
     }
 
     private static string GetExtension(string contentType) => contentType switch

@@ -23,7 +23,7 @@ public sealed class ApprovedVisualEvidenceProvider : IVisualEvidenceProvider, ID
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumRequests);
-        _client = new VisualRecognitionClient(client, model, provider, precisionOriented: true);
+        _client = new VisualRecognitionClient(client, model, provider);
         _provider = provider;
         _approvedHashes = approvedHashes.ToHashSet(StringComparer.OrdinalIgnoreCase);
         _maximumRequests = maximumRequests;

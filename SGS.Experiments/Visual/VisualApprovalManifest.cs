@@ -4,11 +4,11 @@ using SGS.Experiments.Serialization;
 
 namespace SGS.Experiments.Visual;
 
-internal sealed record VisualPilotApproval(string InventorySha256, IReadOnlyList<VisualApproval> Assets);
+internal sealed record VisualApprovalManifest(string InventorySha256, IReadOnlyList<VisualApproval> Assets);
 internal sealed record VisualApproval(string Sha256, bool Approved);
 internal sealed record ApprovedVisualAsset(VisualAsset Asset, byte[] Bytes);
 
-internal static class VisualPilotPreflight
+internal static class VisualApprovalPreflight
 {
     private const int MaxImageBytes = 16 * 1024 * 1024;
 
@@ -17,18 +17,18 @@ internal static class VisualPilotPreflight
     {
         byte[] inventoryBytes = await File.ReadAllBytesAsync(inventoryPath, cancellationToken);
         var inventory = Deserialize<VisualInventory>(inventoryBytes);
-        var approval = Deserialize<VisualPilotApproval>(await File.ReadAllBytesAsync(approvalPath, cancellationToken));
+        var approval = Deserialize<VisualApprovalManifest>(await File.ReadAllBytesAsync(approvalPath, cancellationToken));
         if (inventory.Profile != "visual-inventory-v1" || approval.InventorySha256 != DatasetPreparer.Sha256(inventoryBytes))
         {
             throw new InvalidDataException("Approval does not match the exact visual inventory.");
         }
 
-        var pilot = inventory.Assets.Where(asset => asset.SuggestedPilot && asset.SupportedImageFormat)
+        var eligible = inventory.Assets.Where(asset => asset.SuggestedPilot && asset.SupportedImageFormat)
             .ToDictionary(asset => asset.Sha256, StringComparer.Ordinal);
         if (approval.Assets.Count != approval.Assets.Select(asset => asset.Sha256).Distinct(StringComparer.Ordinal).Count() ||
-            !pilot.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(approval.Assets.Select(asset => asset.Sha256)))
+            !eligible.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(approval.Assets.Select(asset => asset.Sha256)))
         {
-            throw new InvalidDataException("Approval must contain one decision for every supported pilot asset.");
+            throw new InvalidDataException("Approval must contain one decision for every eligible asset.");
         }
 
         var approved = approval.Assets.Where(asset => asset.Approved).ToArray();
@@ -41,7 +41,7 @@ internal static class VisualPilotPreflight
         var inputs = new List<ApprovedVisualAsset>();
         foreach (var decision in approved)
         {
-            var asset = pilot[decision.Sha256];
+            var asset = eligible[decision.Sha256];
             inputs.Add(new ApprovedVisualAsset(asset, await ReadVerifiedImageAsync(directory, asset, cancellationToken)));
         }
 

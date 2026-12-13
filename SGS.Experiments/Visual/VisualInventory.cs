@@ -21,6 +21,7 @@ internal sealed record VisualAsset(
     int? PixelHeight,
     List<VisualOccurrence> Occurrences)
 {
+    // Legacy wire name: new inventories mark every supported asset eligible.
     public bool SuggestedPilot => Occurrences.Any(occurrence => occurrence.SuggestedPilot);
     public bool SupportedImageFormat => ContentType is "image/png" or "image/jpeg";
 }

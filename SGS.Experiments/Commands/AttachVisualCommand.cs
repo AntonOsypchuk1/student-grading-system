@@ -109,7 +109,7 @@ internal static class AttachVisualCommand
 
     private static Dictionary<string, VisualRecognitionResult> ReadResults(byte[] bytes, VisualInventory inventory, VisualRun run)
     {
-        var pilot = inventory.Assets.Where(asset => asset.SuggestedPilot && asset.SupportedImageFormat)
+        var eligible = inventory.Assets.Where(asset => asset.SuggestedPilot && asset.SupportedImageFormat)
             .ToDictionary(asset => asset.Sha256, StringComparer.Ordinal);
         var results = new Dictionary<string, VisualRecognitionResult>(StringComparer.Ordinal);
         foreach (string line in Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF').Split('\n',
@@ -118,10 +118,10 @@ internal static class AttachVisualCommand
             var row = JsonSerializer.Deserialize<VisualRunRow>(line, BenchmarkJson.Options)
                 ?? throw new InvalidDataException("Empty recognition result.");
             var result = row.Result;
-            if (!pilot.TryGetValue(row.Sha256, out var asset) || !row.Occurrences.SequenceEqual(asset.Occurrences) ||
+            if (!eligible.TryGetValue(row.Sha256, out var asset) || !row.Occurrences.SequenceEqual(asset.Occurrences) ||
                 result.Status != "completed" || result.Model != run.Model ||
                 !string.Equals(result.Provider, run.Provider, StringComparison.OrdinalIgnoreCase) ||
-                !VisualRecognitionClient.IsValid(result.Evidence, precisionOriented: true) || !results.TryAdd(row.Sha256, result))
+                !VisualRecognitionClient.IsValid(result.Evidence) || !results.TryAdd(row.Sha256, result))
             {
                 throw new InvalidDataException("Replay result has invalid provenance, route, contract or duplicate identity.");
             }

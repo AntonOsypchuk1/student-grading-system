@@ -47,7 +47,7 @@ public sealed class VisualEvidenceEnricher(IVisualEvidenceProvider provider)
         try
         {
             var result = await provider.RecognizeAsync(image, cancellationToken);
-            if (result.Status == "completed" && !VisualRecognitionClient.IsValid(result.Evidence, precisionOriented: true))
+            if (result.Status == "completed" && !VisualRecognitionClient.IsValid(result.Evidence))
             {
                 return result with { Status = "failed", Evidence = null, Failure = "Invalid precision evidence." };
             }

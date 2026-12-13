@@ -13,16 +13,15 @@ try
     {
         return await RetrieveEvidenceCommand.RunAsync(args, cancellation.Token);
     }
-    if (args is ["prepare-visual" or "prepare-visual-normalized", var manifest, var prepared, var output])
+    if (args is ["prepare-visual", var manifest, var prepared, var output])
     {
-        return await PrepareVisualCommand.RunAsync(manifest, prepared, output, cancellation.Token,
-            normalizeSoftMasks: args[0] == "prepare-visual-normalized");
+        return await PrepareVisualCommand.RunAsync(manifest, prepared, output, cancellation.Token);
     }
-    if (args is ["compare-visual" or "compare-visual-precision", var inventory, var approvals, var destination,
+    if (args is ["recognize-visual", var inventory, var approvals, var destination,
         var model, var provider, var budget])
     {
-        return await CompareVisualCommand.RunAsync(inventory, approvals, destination, model, provider, budget,
-            cancellation.Token, precisionOriented: args[0] == "compare-visual-precision");
+        return await RecognizeVisualCommand.RunAsync(inventory, approvals, destination, model, provider, budget,
+            cancellation.Token);
     }
     if (args is ["attach-visual", var sourceManifest, var frozenPrepared, var visualInventory, var visualRun,
         var visualResults, var enrichedOutput])
@@ -32,7 +31,7 @@ try
     }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  compare-visual[-precision] <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  attach-visual <manifest.json> <prepared.json> <inventory.json> <run.json> <results.jsonl> <output.json>\n  prepare-visual <manifest.json> <prepared.json> <output-directory>\n  prepare-visual-normalized <manifest.json> <prepared.json> <output-directory>\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  recognize-visual <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  attach-visual <manifest.json> <prepared.json> <inventory.json> <run.json> <results.jsonl> <output.json>\n  prepare-visual <manifest.json> <prepared.json> <output-directory>\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
         return 1;
     }
 
