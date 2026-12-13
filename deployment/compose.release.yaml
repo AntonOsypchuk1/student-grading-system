@@ -1,0 +1,22 @@
+# Compose v2 override: consume a complete published release rather than building.
+# Pass both files and a matching release tag; no host/model credentials in images.
+services:
+  migrate:
+    build: !reset null
+    image: ${SGS_IMAGE_PREFIX:?Set release image prefix}-academic:${SGS_IMAGE_TAG:?Set complete release tag}
+    platform: linux/amd64
+  academic-api:
+    build: !reset null
+    image: ${SGS_IMAGE_PREFIX:?Set release image prefix}-academic:${SGS_IMAGE_TAG:?Set complete release tag}
+    platform: linux/amd64
+  document-processing:
+    build: !reset null
+    image: ${SGS_IMAGE_PREFIX:?Set release image prefix}-document-processing:${SGS_IMAGE_TAG:?Set complete release tag}
+  semantic-analysis:
+    build: !reset null
+    image: ${SGS_IMAGE_PREFIX:?Set release image prefix}-semantic-analysis:${SGS_IMAGE_TAG:?Set complete release tag}
+    platform: linux/amd64
+  client-app:
+    build: !reset null
+    image: ${SGS_IMAGE_PREFIX:?Set release image prefix}-client-app:${SGS_IMAGE_TAG:?Set complete release tag}
+    platform: linux/amd64
