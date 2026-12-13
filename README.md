@@ -10,13 +10,15 @@
 .
 ├── src/
 │   ├── ClientApp/ # React + Vite, npm package sgs.webapp
-│   └── Academic/
-│       ├── SGS.Academic.Api/ # SGS.API.csproj, REST API
-│       ├── SGS.Academic.Application/ # SGS.Application.csproj
-│       ├── SGS.Academic.Domain/ # SGS.Domain.csproj
-│       └── SGS.Academic.Persistence/ # SGS.DbContext.csproj, EF Core
+│   ├── Academic/
+│   │   ├── SGS.Academic.Api/ # SGS.API.csproj, REST API
+│   │   ├── SGS.Academic.Application/ # SGS.Application.csproj
+│   │   ├── SGS.Academic.Domain/ # SGS.Domain.csproj
+│   │   └── SGS.Academic.Persistence/ # SGS.DbContext.csproj, EF Core
+│   └── Shared/
+│       ├── SGS.Evidence/ # Формат і фрагменти доказів
+│       └── SGS.Grading/ # Сумісність стратегій оцінювання та експериментів
 ├── SGS.DocumentProcessing/ # Обробка документів
-├── SGS.Grading/ # Спільний протокол доказів та оцінювання
 ├── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
 ├── SemanticAnalysis.Service/ # gRPC-сервіс та YAML-промпти
 ├── SGS.Experiments/ # CLI для досліджень

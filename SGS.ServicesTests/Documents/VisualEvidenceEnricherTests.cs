@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using SGS.DocumentProcessing.Interfaces;
 using SGS.DocumentProcessing.Models;
 using SGS.DocumentProcessing.Services.Processing;
-using SGS.Grading;
+using SGS.Evidence;
 using ProcessingFormat = SGS.DocumentProcessing.Models.DocumentFormat;
 
 namespace SGS.ServicesTests.Documents;

@@ -1,3 +1,5 @@
+using SGS.Evidence;
+
 namespace SGS.Grading;
 
 // Controlled pilot: changing any of these settings requires a new comparison protocol.

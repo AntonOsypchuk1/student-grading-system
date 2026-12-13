@@ -1,7 +1,7 @@
 using SemanticAnalysis.Service.Evaluation.Models;
 using SemanticAnalysis.Service.Evaluation.Risk;
 using SemanticAnalysis.Service.Evaluation.Scoring;
-using SGS.Grading;
+using SGS.Evidence;
 
 namespace SGS.SemanticAnalysisTests;
 

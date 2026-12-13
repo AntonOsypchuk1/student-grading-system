@@ -21,5 +21,7 @@
           Link="Fixtures/routeros-atomic-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <ProjectReference Include="../SemanticAnalysis.Service/SemanticAnalysis.Service.csproj" />
+    <ProjectReference Include="../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
+    <ProjectReference Include="../src/Shared/SGS.Grading/SGS.Grading.csproj" />
   </ItemGroup>
 </Project>

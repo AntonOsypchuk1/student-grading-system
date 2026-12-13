@@ -1,4 +1,4 @@
-namespace SGS.Grading;
+namespace SGS.Evidence;
 
 /// <summary>Compact text protocol for reconstructed PDF evidence. All payload content remains untrusted.</summary>
 public static class StructuredEvidenceFormat

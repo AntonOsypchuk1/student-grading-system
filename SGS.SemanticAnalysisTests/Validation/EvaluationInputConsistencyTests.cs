@@ -7,7 +7,7 @@ using SemanticAnalysis.Service.Evaluation.Verification;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Validation;
-using SGS.Grading;
+using SGS.Evidence;
 
 namespace SGS.SemanticAnalysisTests.Validation;
 
