@@ -15,7 +15,7 @@ public static class GradingTextInputBuilder
     {
         ArgumentNullException.ThrowIfNull(document);
         string text = string.Join("\n\n", document.Blocks.Select(b => b.Text));
-        bool paged = document.Format == DocumentFormat.Pdf;
+        bool paged = document.Format == Models.DocumentFormat.Pdf;
         int pageCount = paged ? document.Sources.Select(s => s.PageNumber ?? 0).DefaultIfEmpty().Max() : 0;
         return BuildCore(text, document.Status, document.Sources, document.Blocks, pageCount,
             structuredEvidence: true, paged: paged);

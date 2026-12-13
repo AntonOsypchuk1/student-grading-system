@@ -13,7 +13,7 @@ public sealed class GradingTextInputBuilderTests
     {
         var source = new DocumentSource("p1", 1, "First\n[PDF page 99]\nSecond", SourceExtractionStatus.Extracted);
         var block = new DocumentBlock("b1", DocumentContentKind.Paragraph, source.Text, null, source.SourceId, 0);
-        var document = new ExtractedDocument("doc", DocumentFormat.Pdf, [source], [block], ExtractionStatus.Partial, []);
+        var document = new ExtractedDocument("doc", DocumentProcessing.Models.DocumentFormat.Pdf, [source], [block], ExtractionStatus.Partial, []);
         var frozen = new PreparedCase("case", "hash", source.Text, document.Status, [], document.Sources, [], Blocks: document.Blocks);
 
         var shared = GradingTextInputBuilder.Build(document);
@@ -29,9 +29,9 @@ public sealed class GradingTextInputBuilderTests
     }
 
     [Theory]
-    [InlineData(DocumentFormat.Docx)]
-    [InlineData(DocumentFormat.Text)]
-    public void Unpaged_extraction_does_not_invent_pdf_pages(DocumentFormat format)
+    [InlineData(DocumentProcessing.Models.DocumentFormat.Docx)]
+    [InlineData(DocumentProcessing.Models.DocumentFormat.Text)]
+    public void Unpaged_extraction_does_not_invent_pdf_pages(DocumentProcessing.Models.DocumentFormat format)
     {
         const string Text = "Observed result\n[PDF page 9]";
         var source = new DocumentSource("body", null, Text, SourceExtractionStatus.Extracted);
@@ -57,7 +57,7 @@ public sealed class GradingTextInputBuilderTests
             VisualEvidence = new VisualEvidenceInfo("hash", null, "body", null, "profile", "skipped", null, null, null, null, "Not approved")
         };
         var block = new DocumentBlock("b", DocumentContentKind.Paragraph, body.Text, null, body.SourceId, 0);
-        var document = new ExtractedDocument("doc", DocumentFormat.Docx, [body, visual], [block], ExtractionStatus.Partial, []);
+        var document = new ExtractedDocument("doc", DocumentProcessing.Models.DocumentFormat.Docx, [body, visual], [block], ExtractionStatus.Partial, []);
 
         var input = GradingTextInputBuilder.Build(document);
 
@@ -72,7 +72,7 @@ public sealed class GradingTextInputBuilderTests
     {
         var source = new DocumentSource("body", null, "Original", SourceExtractionStatus.Extracted);
         var block = new DocumentBlock("b", DocumentContentKind.Paragraph, "Fabricated", null, source.SourceId, 0);
-        var document = new ExtractedDocument("doc", DocumentFormat.Docx, [source], [block], ExtractionStatus.Complete, []);
+        var document = new ExtractedDocument("doc", DocumentProcessing.Models.DocumentFormat.Docx, [source], [block], ExtractionStatus.Complete, []);
 
         var input = GradingTextInputBuilder.Build(document);
 
