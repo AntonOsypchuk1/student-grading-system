@@ -18,7 +18,8 @@
 │   ├── DocumentProcessing/
 │   │   ├── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.Core.csproj, обробка документів
 │   │   ├── SGS.DocumentProcessing.Contracts/ # Контракти gRPC
-│   │   └── SGS.DocumentProcessing.Client/ # Потокова передача файлів та клієнт обробки
+│   │   ├── SGS.DocumentProcessing.Client/ # Потокова передача файлів та клієнт обробки
+│   │   └── SGS.DocumentProcessing.Service/ # gRPC, приватне сховище, знімки PDF
 │   ├── SemanticAnalysis/
 │   │   ├── SGS.SemanticAnalysis.Service/ # SGS.SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
 │   │   ├── SGS.SemanticAnalysis.Core/ # Оцінювання, докази, ризик та модельні адаптери
@@ -32,7 +33,8 @@
 ├── tests/
 │   ├── SGS.IntegrationTests/
 │   ├── SGS.ServicesTests/
-│   └── SGS.SemanticAnalysisTests/
+│   ├── SGS.SemanticAnalysisTests/
+│   └── SGS.DocumentProcessingTests/
 ├── SGS.sln
 ├── Directory.Packages.props
 ├── compose.yaml

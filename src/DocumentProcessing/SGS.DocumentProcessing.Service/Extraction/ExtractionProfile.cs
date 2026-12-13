@@ -1,0 +1,39 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using SGS.DocumentProcessing.Options;
+using SGS.DocumentProcessing.Services.Processing;
+using SGS.DocumentProcessing.Service.Storage;
+
+namespace SGS.DocumentProcessing.Service.Extraction;
+
+public sealed class ExtractionProfile
+{
+    public ExtractionProfile(IConfiguration configuration)
+    {
+        Chunking = configuration.GetSection("DocumentProcessing:Chunking").Get<ChunkingOptions>() ?? new();
+        Chunking.Validate();
+        var ocr = configuration.GetSection("DocumentOcr").Get<TesseractOcrOptions>() ?? new();
+        ocr.Validate();
+        string revision = configuration["DocumentProcessing:ProfileRevision"] ?? "1";
+        if (string.IsNullOrWhiteSpace(revision))
+        {
+            throw new InvalidOperationException("An extraction profile revision is required.");
+        }
+
+        // Bump the revision when the extraction implementation, trained data or
+        // native dependencies change. Include settings so a configuration change
+        // cannot silently reuse a previous extraction.
+        Id = "sgs-pdf-local-v1:" + DiskDocumentStore.HashText(JsonSerializer.Serialize(new
+        {
+            Revision = revision,
+            Chunking,
+            Ocr = ocr,
+            DiagramRecognition = configuration.GetValue<bool>("DocumentDiagramRecognition:Enabled"),
+            Platform = RuntimeInformation.OSDescription,
+            Architecture = RuntimeInformation.ProcessArchitecture.ToString()
+        }));
+    }
+
+    public ChunkingOptions Chunking { get; }
+    public string Id { get; }
+}

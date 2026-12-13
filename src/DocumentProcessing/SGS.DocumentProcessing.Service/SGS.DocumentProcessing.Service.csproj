@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SGS.DocumentProcessing.Core/SGS.DocumentProcessing.Core.csproj" />
+    <ProjectReference Include="../SGS.DocumentProcessing.Contracts/SGS.DocumentProcessing.Contracts.csproj" />
+    <ProjectReference Include="../../Shared/SGS.Evidence/SGS.Evidence.csproj" />
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="itext.bouncy-castle-adapter" />
+  </ItemGroup>
+</Project>

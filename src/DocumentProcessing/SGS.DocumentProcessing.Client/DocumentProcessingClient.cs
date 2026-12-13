@@ -12,6 +12,7 @@ public sealed class DocumentProcessingClient(DocumentProcessingRpc.DocumentProce
     public async Task<StoredDocument> UploadAsync(Guid requestId, string fileName, Stream source,
         CallOptions options = default)
     {
+        options = WithDefaultDeadline(options);
         if (requestId == Guid.Empty)
         {
             throw new ArgumentException("An upload request ID is required.", nameof(requestId));
@@ -65,6 +66,7 @@ public sealed class DocumentProcessingClient(DocumentProcessingRpc.DocumentProce
 
     public async Task<StoredDocument> DownloadAsync(string storageId, Stream destination, CallOptions options = default)
     {
+        options = WithDefaultDeadline(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(storageId);
         ArgumentNullException.ThrowIfNull(destination);
         if (!destination.CanWrite)
@@ -111,6 +113,7 @@ public sealed class DocumentProcessingClient(DocumentProcessingRpc.DocumentProce
 
     public async Task<DeleteDocumentResponse> DeleteAsync(string storageId, CallOptions options = default)
     {
+        options = WithDefaultDeadline(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(storageId);
         using var call = client.DeleteAsync(new DeleteDocumentRequest { StorageId = storageId }, options);
         return await call.ResponseAsync;
@@ -118,6 +121,7 @@ public sealed class DocumentProcessingClient(DocumentProcessingRpc.DocumentProce
 
     public async Task<ExtractionSnapshot> ExtractAsync(ExtractDocumentRequest request, CallOptions options = default)
     {
+        options = WithDefaultDeadline(options);
         ArgumentNullException.ThrowIfNull(request);
         using var call = client.ExtractAsync(request, options);
         return await call.ResponseAsync;
@@ -125,10 +129,14 @@ public sealed class DocumentProcessingClient(DocumentProcessingRpc.DocumentProce
 
     public async Task<ExtractionSnapshot> GetExtractionAsync(GetExtractionRequest request, CallOptions options = default)
     {
+        options = WithDefaultDeadline(options);
         ArgumentNullException.ThrowIfNull(request);
         using var call = client.GetExtractionAsync(request, options);
         return await call.ResponseAsync;
     }
+
+    private static CallOptions WithDefaultDeadline(CallOptions options) =>
+        options.Deadline.HasValue ? options : options.WithDeadline(DateTime.UtcNow.AddMinutes(5));
 
     private static void ValidateMetadata(StoredDocument document)
     {
