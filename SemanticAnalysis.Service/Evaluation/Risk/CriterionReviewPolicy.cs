@@ -14,7 +14,7 @@ public sealed record CriterionReviewPlan(uint RequestedBudget, int RecommendedCo
 // Advisory prioritization only. Never authorizes automatic acceptance of a grade.
 public static class CriterionReviewPolicy
 {
-    public const string Version = "criterion-review-evidence-v2";
+    public const string Version = "criterion-review-evidence-v3";
 
     public static CriterionReviewPlan Build(CreditRiskAssessment risk, uint budget)
     {

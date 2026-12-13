@@ -3,7 +3,7 @@ using SGS.Grading;
 
 namespace SGS.Experiments.Comparisons;
 
-internal static class StructuredEvidenceSerializer
+public static class StructuredEvidenceSerializer
 {
     public static string SerializeBlock(DocumentBlock block, DocumentSource source,
         string? continuationRoot = null, VisualEvidenceInfo? visual = null)
@@ -44,8 +44,14 @@ internal static class StructuredEvidenceSerializer
             return StructuredEvidenceFormat.VisualUnavailable;
         }
 
-        return evidence.Readability != "readable" || evidence.Limitations.Count > 0 ||
-            evidence.UnresolvedRelationships is not { Count: 0 }
-            ? StructuredEvidenceFormat.VisualUncertain : StructuredEvidenceFormat.VisualProvisional;
+        if (evidence.Readability != "readable" || evidence.UnresolvedRelationships is not { Count: 0 })
+        {
+            return StructuredEvidenceFormat.VisualUncertain;
+        }
+
+        // Free-text caveats may be material or merely describe the scope of the image.
+        // Keep elevated review risk without automatically withholding all image-based credit.
+        return evidence.Limitations.Count > 0
+            ? StructuredEvidenceFormat.VisualLimited : StructuredEvidenceFormat.VisualProvisional;
     }
 }

@@ -32,6 +32,34 @@ public sealed class VisualExtractionInputTests
         Assert.DoesNotContain(StructuredEvidenceFormat.VisualUnavailable, PageInputComparison.BuildTextInput(submission, 1).Text);
     }
 
+    [Theory]
+    [InlineData("readable", false, false, StructuredEvidenceFormat.VisualProvisional)]
+    [InlineData("readable", true, false, StructuredEvidenceFormat.VisualLimited)]
+    [InlineData("readable", true, true, StructuredEvidenceFormat.VisualUncertain)]
+    [InlineData("partial", false, false, StructuredEvidenceFormat.VisualUncertain)]
+    [InlineData("unreadable", true, false, StructuredEvidenceFormat.VisualUnavailable)]
+    public void Visual_status_distinguishes_caveats_from_explicit_extraction_failure(
+        string readability, bool hasLimitations, bool hasUnresolved, string expected)
+    {
+        var evidence = new VisualRecognition("diagram", readability,
+            readability == "unreadable" ? [] : ["Observed output"], [],
+            hasLimitations ? ["Some details are not shown."] : [])
+        {
+            UnresolvedRelationships = hasUnresolved ? [new("Connector", "Endpoint unclear")] : []
+        };
+        var visual = new VisualEvidenceInfo("hash", null, "page", null, "profile", "completed",
+            "model", "provider", null, evidence, null);
+        var source = new DocumentSource("ocr", 1, "OCR output", SourceExtractionStatus.Extracted)
+        {
+            ImageId = "img-000001"
+        };
+        var block = new DocumentBlock("b", DocumentContentKind.OcrText, source.Text, null, source.SourceId, 0);
+
+        string text = StructuredEvidenceSerializer.SerializeBlock(block, source, visual: visual);
+
+        Assert.Equal($"[OCR img-000001]\n{expected}\nOCR output\n[/]", text);
+    }
+
     [Fact]
     public void Visual_chunks_preserve_complete_relationship_lines_when_they_fit()
     {
