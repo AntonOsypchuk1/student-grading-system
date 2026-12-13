@@ -7,20 +7,15 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <Protobuf Include="..\SGS.SemanticAnalysis.Service\Protos\semantic_analysis.proto" GrpcServices="Client" Link="Protos\semantic_analysis.proto" />
-    </ItemGroup>
-
-    <ItemGroup>
         <PackageReference Include="Riok.Mapperly" ExcludeAssets="runtime" PrivateAssets="all" />
         <PackageReference Include="Grpc.Net.ClientFactory" />
-        <PackageReference Include="Google.Protobuf" />
-        <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
         <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     </ItemGroup>
 
     <ItemGroup>
       <ProjectReference Include="..\..\Academic\SGS.Academic.Domain\SGS.Academic.Domain.csproj" />
+      <ProjectReference Include="..\SGS.SemanticAnalysis.Contracts\SGS.SemanticAnalysis.Contracts.csproj" />
     </ItemGroup>
 
 </Project>

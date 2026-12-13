@@ -8,7 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../Shared/SGS.Evidence/SGS.Evidence.csproj" />
     <ProjectReference Include="../../Shared/SGS.Grading/SGS.Grading.csproj" />
-    <Protobuf Include="Protos/semantic_analysis.proto" GrpcServices="Both" />
+    <ProjectReference Include="../SGS.SemanticAnalysis.Contracts/SGS.SemanticAnalysis.Contracts.csproj" />
     <Content Include="Prompts/*.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
