@@ -15,14 +15,22 @@ namespace SGS.DocumentProcessing.Services.Extraction;
 public sealed class DocumentImageExtractor : IDocumentImageExtractor
 {
     public ExtractedDocument ExtractImages(byte[] fileBytes, ExtractedDocument document,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ExtractImagesCore(fileBytes, document, false, cancellationToken);
+
+    public ExtractedDocument ExtractImagesWithNormalizedSoftMasks(byte[] fileBytes, ExtractedDocument document,
+        CancellationToken cancellationToken = default) =>
+        ExtractImagesCore(fileBytes, document, true, cancellationToken);
+
+    private static ExtractedDocument ExtractImagesCore(byte[] fileBytes, ExtractedDocument document,
+        bool normalizeSoftMasks, CancellationToken cancellationToken)
     {
         var collector = new ImageCollector(document.Warnings);
         using var stream = new MemoryStream(fileBytes, writable: false);
         switch (document.Format)
         {
             case ProcessingFormat.Pdf:
-                ExtractPdf(stream, document, collector, cancellationToken);
+                ExtractPdf(stream, document, collector, cancellationToken, normalizeSoftMasks);
                 break;
             case ProcessingFormat.Docx:
                 using (var word = WordprocessingDocument.Open(stream, false))
@@ -48,7 +56,7 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
     }
 
     private static void ExtractPdf(Stream stream, ExtractedDocument document,
-        ImageCollector collector, CancellationToken cancellationToken)
+        ImageCollector collector, CancellationToken cancellationToken, bool normalizeSoftMasks)
     {
         using var pdf = new PdfDocument(new PdfReader(stream));
         string? section = null;
@@ -60,7 +68,7 @@ public sealed class DocumentImageExtractor : IDocumentImageExtractor
             // Exact nearest-heading assignment needs text bounding boxes.
             section = document.Blocks.LastOrDefault(b => b.SourceId == source.SourceId
                 && b.SectionPath is not null)?.SectionPath ?? section;
-            var listener = new PdfImageListener(collector, source, section, cancellationToken);
+            var listener = new PdfImageListener(collector, source, section, cancellationToken, normalizeSoftMasks);
             try
             {
                 new PdfCanvasProcessor(listener).ProcessPageContent(pdf.GetPage(page));

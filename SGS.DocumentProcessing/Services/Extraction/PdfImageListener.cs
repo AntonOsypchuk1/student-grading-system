@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using iText.Kernel.Geom;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
@@ -8,7 +9,7 @@ using SGS.DocumentProcessing.Models;
 namespace SGS.DocumentProcessing.Services.Extraction;
 
 internal sealed class PdfImageListener(ImageCollector collector, DocumentSource source,
-    string? section, CancellationToken cancellationToken) : IEventListener
+    string? section, CancellationToken cancellationToken, bool normalizeSoftMasks = false) : IEventListener
 {
     private const long MaxPixels = 20_000_000;
 
@@ -54,8 +55,20 @@ internal sealed class PdfImageListener(ImageCollector collector, DocumentSource 
                 "jbig2" => "image/jbig2",
                 _ => "application/octet-stream"
             };
+            byte[] bytes = image.GetImageBytes();
+            string? originalSha256 = null;
+            if (normalizeSoftMasks && !decorative && mimeType == "image/png" && dictionary.ContainsKey(PdfName.SMask))
+            {
+                byte[]? normalized = Normalize(dictionary, width, height);
+                if (normalized is not null && !bytes.AsSpan().SequenceEqual(normalized))
+                {
+                    originalSha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+                    bytes = normalized;
+                }
+            }
+
             collector.Add(source.SourceId, source.PageNumber, section, mimeType,
-                width, height, Bounds(info.GetImageCtm()), image.GetImageBytes(), decorative);
+                width, height, Bounds(info.GetImageCtm()), bytes, decorative, originalSha256);
         }
         catch (OperationCanceledException)
         {
@@ -64,6 +77,24 @@ internal sealed class PdfImageListener(ImageCollector collector, DocumentSource 
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             collector.Warn($"PDF page {source.PageNumber}: an image could not be decoded ({ex.GetType().Name}).");
+        }
+    }
+
+    private byte[]? Normalize(PdfStream image, int width, int height)
+    {
+        try
+        {
+            byte[]? bytes = PdfSoftMaskNormalizer.TryNormalize(image, width, height);
+            if (bytes is null)
+            {
+                collector.Warn($"PDF page {source.PageNumber}: unsupported soft mask; original image retained.");
+            }
+            return bytes;
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            collector.Warn($"PDF page {source.PageNumber}: soft mask normalization failed ({ex.GetType().Name}); original image retained.");
+            return null;
         }
     }
 

@@ -15,4 +15,8 @@ public sealed record DocumentImage(
 {
     // Retain decorative images for inspection but avoid OCR of likely PDF furniture.
     public bool IsLikelyDecorative { get; init; }
+
+    // Set only when opt-in normalization changes the original extracted bytes.
+    [JsonIgnore]
+    public string? OriginalSha256 { get; init; }
 }
