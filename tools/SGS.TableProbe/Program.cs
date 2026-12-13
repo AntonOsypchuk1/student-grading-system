@@ -9,6 +9,8 @@ using Tabula.Extractors;
 using UglyToad.PdfPig;
 
 // Offline research probe; never modifies submissions or invokes a model.
+if (args is ["--self-test"]) return TableProbeSelfTests.Run();
+
 if (args.Length != 3)
 {
     Console.Error.WriteLine("Usage: SGS.TableProbe <manifest.json> <prepared.json> <output.json>");
@@ -96,23 +98,27 @@ foreach (var item in cases)
     {
         failures.Add(new PageFailure(null, ex.GetType().Name));
     }
+    var normalized = TableCandidateFilter.Filter(tables);
     watch.Stop();
-    results.Add(new CaseResult(id, sourceHash, pageCount, watch.Elapsed.TotalMilliseconds, tables, failures));
-    Console.WriteLine($"{id}: {pageCount} pages, {tables.Count} candidate tables, {failures.Count} failures");
+    results.Add(new CaseResult(id, sourceHash, pageCount, watch.Elapsed.TotalMilliseconds,
+        normalized.Tables, failures, tables.Count, normalized.Events, tables.Sum(t => (long)t.CompactUtf8Bytes)));
+    Console.WriteLine($"{id}: {pageCount} pages, {tables.Count} candidates -> {normalized.Tables.Count} tables, {failures.Count} failures");
 }
 totalWatch.Stop();
 long compactBytes = results.SelectMany(c => c.Tables).Sum(t => (long)t.CompactUtf8Bytes);
 long xmlBytes = results.SelectMany(c => c.Tables).Sum(t => (long)t.XmlUtf8Bytes);
 var report = new
 {
-    profile = "tabula-lattice-probe-v1",
+    profile = "tabula-lattice-normalized-v2",
     packageVersion = "1.0.1",
     manifestSha256 = manifestHash,
     preparedSha256 = Hash(preparedBytes),
     coordinateSystem = "PDF points, bottom-left origin; bounds are left,bottom,right,top",
     elapsedMs = totalWatch.Elapsed.TotalMilliseconds,
     documents = results.Count,
-    tableCandidates = results.Sum(c => c.Tables.Count),
+    tableCandidates = results.Sum(c => c.RawCandidateCount),
+    acceptedTables = results.Sum(c => c.Tables.Count),
+    rawCompactUtf8Bytes = results.Sum(c => c.RawCompactUtf8Bytes),
     failures = results.Sum(c => c.Failures.Count),
     compactUtf8Bytes = compactBytes,
     xmlUtf8Bytes = xmlBytes,
@@ -128,7 +134,7 @@ using (var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Wr
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     });
 }
-Console.WriteLine($"{report.tableCandidates} candidate tables; compact: {compactBytes} bytes; XML wrapper: {xmlBytes} bytes. No model calls.");
+Console.WriteLine($"{report.tableCandidates} candidates -> {report.acceptedTables} tables; compact: {compactBytes} bytes; XML wrapper: {xmlBytes} bytes. No model calls.");
 return report.failures == 0 ? 0 : 2;
 
 static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
@@ -139,7 +145,8 @@ static string EscapeCell(string value) => value.Replace("\\", "\\\\", StringComp
 internal sealed record Bounds(double Left, double Bottom, double Right, double Top);
 internal sealed record CellResult(string Text, bool IsSpanning, bool IsPlaceholder, Bounds Bounds);
 internal sealed record TableResult(string Id, int Page, Bounds Bounds, int RowCount, int ColumnCount,
-    CellResult[][] Rows, string Compact, string Xml, int CompactUtf8Bytes, int XmlUtf8Bytes);
+    CellResult[][] Rows, string Compact, string Xml, int CompactUtf8Bytes, int XmlUtf8Bytes, string[]? CandidateIds = null);
 internal sealed record PageFailure(int? Page, string ExceptionType);
 internal sealed record CaseResult(string CaseId, string SourceSha256, int PageCount, double ElapsedMs,
-    IReadOnlyList<TableResult> Tables, IReadOnlyList<PageFailure> Failures);
+    IReadOnlyList<TableResult> Tables, IReadOnlyList<PageFailure> Failures, int RawCandidateCount,
+    IReadOnlyList<FilterEvent> FilterEvents, long RawCompactUtf8Bytes);
