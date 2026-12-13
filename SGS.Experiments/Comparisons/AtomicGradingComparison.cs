@@ -12,6 +12,7 @@ using SGS.Experiments.Models;
 using SGS.Experiments.Reporting;
 using SGS.Experiments.Serialization;
 using SGS.Grading;
+using SGS.SemanticAnalysis.Client;
 
 namespace SGS.Experiments.Comparisons;
 
@@ -195,13 +196,11 @@ public static class AtomicGradingComparison
             var watch = Stopwatch.StartNew();
             try
             {
-                var response = await client.EvaluateAtomicDocumentAsync(new AtomicDocumentRequest
-                {
-                    Question = i.Case.Question, DocumentText = i.Text.Text, Rubric = i.Rubric,
-                    PartialExtraction = i.Submission.Status == SGS.DocumentProcessing.Models.ExtractionStatus.Partial,
-                    Verify = true, CompactVerificationContext = settings.CompactVerificationContext, ExpectedModel = settings.ModelLabel, ExpectedProvider = settings.ModelProvider,
-                    ExpectedMaxTokens = settings.ModelMaxTokens
-                }, token);
+                var request = AtomicGradingRequestBuilder.Create(i.Case.Question, i.Text.Text, i.Rubric,
+                    i.Submission.Status == SGS.DocumentProcessing.Models.ExtractionStatus.Partial,
+                    settings.ModelLabel, settings.ModelProvider, settings.ModelMaxTokens,
+                    verify: true, compactVerificationContext: settings.CompactVerificationContext);
+                var response = await client.EvaluateAtomicDocumentAsync(request, token);
                 return (response, watch.Elapsed.TotalMilliseconds, null);
             }
             catch (RpcException ex) when (!token.IsCancellationRequested)
