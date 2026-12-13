@@ -68,6 +68,7 @@ internal sealed class VisualEvidenceReview
         return lines[1].TrimEnd('\r') switch
         {
             StructuredEvidenceFormat.VisualProvisional => new(false, false),
+            StructuredEvidenceFormat.VisualLimited => new(true, false),
             StructuredEvidenceFormat.VisualUncertain or StructuredEvidenceFormat.VisualUnavailable => new(true, visual),
             // Legacy extraction snapshots have no status prefix; retain their prior behavior.
             _ => null

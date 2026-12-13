@@ -1,11 +1,9 @@
 using System.Text.Json;
-using SGS.DocumentProcessing.Services.Processing;
 using SGS.Experiments.Configuration;
 using SGS.Experiments.Datasets;
 using SGS.Experiments.Execution;
 using SGS.Experiments.Models;
 using SGS.Experiments.Reporting;
-using SGS.Experiments.Retrieval;
 using SGS.Experiments.Serialization;
 
 namespace SGS.Experiments.Commands;
@@ -18,10 +16,6 @@ internal static class RunExperimentCommand
         string pipeline = settings.Pipeline;
         string modelLabel = settings.ModelLabel;
         int repetitions = settings.Repetitions;
-        if (settings.RetrievalMode != EvidenceRetrievalModes.Legacy)
-        {
-            RetrievalGradingPolicy.ValidatePipeline(pipeline);
-        }
         string key = settings.ApiKey!;
         if (!ExperimentGrpcClient.TryValidateEndpoint(settings.ServiceUrl, out var uri))
         {
@@ -38,17 +32,6 @@ internal static class RunExperimentCommand
                       ?? throw new InvalidDataException("Prepared dataset is empty.");
 
         DatasetPreparer.Validate(dataset.Dataset);
-        PreparedSemanticRetrieval? semantic = null;
-        if (settings.RetrievalMode == EvidenceRetrievalModes.Semantic)
-        {
-            if (string.IsNullOrWhiteSpace(settings.EmbeddingPath))
-            {
-                throw new ArgumentException("Experiment:EmbeddingPath is required for semantic retrieval.");
-            }
-            semantic = await SemanticRetrievalPreparation.LoadAsync(dataset, DatasetPreparer.Sha256(bytes),
-                settings.EmbeddingPath, settings.RetrievalTopK, cancellationToken);
-        }
-        var selector = EvidenceContextSelector.Create(settings.RetrievalMode, settings.RetrievalTopK, semantic?.Retriever);
 
         ExperimentArtifactWriter.EnsureEmptyOutputDirectory(output,
             "Run output directory must be empty; existing results will not be overwritten.");
@@ -62,12 +45,9 @@ internal static class RunExperimentCommand
             pipeline,
             modelLabel,
             repetitions,
-            retrievalMode = settings.RetrievalMode,
-            retrievalTopK = settings.RetrievalTopK,
-            semantic = semantic?.Metadata,
+            contextMode = "full-extracted-text",
             endpoint = uri.GetLeftPart(UriPartial.Path),
             startedUtc = DateTimeOffset.UtcNow,
-            retrievalReviewPolicy = selector is null ? null : "provisional-zero-v1",
             timeoutSeconds = settings.TimeoutSeconds,
             delayBetweenRequestsMs = settings.DelayBetweenRequestsMs,
             dataset.ExtractionMode,
@@ -82,7 +62,7 @@ internal static class RunExperimentCommand
         }, cancellationToken);
 
         using var client = new ExperimentGrpcClient(uri, key, settings.TimeoutSeconds);
-        var runner = new ExperimentRunner(client.EvaluateDocumentAsync, selector);
+        var runner = new ExperimentRunner(client.EvaluateDocumentAsync);
 
         var attempts = new List<EvaluationAttempt>();
         await using (var writer = ExperimentArtifactWriter.CreateJsonLines(Path.Combine(output, "results.jsonl")))
@@ -97,11 +77,6 @@ internal static class RunExperimentCommand
         }
 
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "summary.json"), ExperimentMetrics.Calculate(attempts), cancellationToken);
-        if (selector is not null)
-        {
-            var summary = RetrievalRunSummary.Calculate(attempts);
-            await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(output, "retrieval-summary.json"), summary, cancellationToken);
-        }
         Console.WriteLine($"Recorded {attempts.Count} attempts; {attempts.Count(a => a.Status == AttemptStatus.Scored)} scored.");
         return attempts.Any(a => a.Status == AttemptStatus.Scored) ? 0 : 2;
     }

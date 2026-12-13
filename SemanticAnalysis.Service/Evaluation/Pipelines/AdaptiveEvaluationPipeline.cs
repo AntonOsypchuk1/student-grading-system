@@ -34,7 +34,7 @@ public sealed class AdaptiveEvaluationPipeline(AtomicEvidenceProvider provider, 
         try
         {
             batch = await provider.CollectAsync(question, documentText, rubric, token);
-            initial = scorer.Score(rubric, batch);
+            initial = scorer.Score(rubric, batch, deferInvalidDistinctProofs: true);
             initialRisk = risk.Assess(initial, partialExtraction);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

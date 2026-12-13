@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using SemanticAnalysis.Service.Evaluation.Models;
@@ -48,22 +49,41 @@ public sealed class AtomicEvidenceProvider(
         }
 
         // Scoring validates the complete set and all evidence references before awarding credit.
-        return new AtomicEvidenceBatch(rubric.Sha256, Array.AsReadOnly(fragments), ParseJudgments(output.Value));
+        return new AtomicEvidenceBatch(rubric.Sha256, Array.AsReadOnly(fragments), ParseJudgments(output.Value, fragments.Select(f => f.Id)));
     }
 
-    internal static IReadOnlyList<AtomicEvidence> ParseJudgments(AtomicRubricResponse? response)
+    internal static IReadOnlyList<AtomicEvidence> ParseJudgments(AtomicRubricResponse? response,
+        IEnumerable<string> availableEvidenceIds)
     {
         if (response?.Items is null || response.Items.Any(row => row is null))
         {
             throw new InvalidDataException("Missing or null atomic judgments.");
         }
 
+        var available = availableEvidenceIds.ToHashSet(StringComparer.Ordinal);
+        string NormalizeId(string id)
+        {
+            // Exact IDs win. Only remove redundant leading zeroes from numeric E identifiers.
+            // Never guess a nearby fragment or resolve against evidence omitted from the request.
+            if (id is null || available.Contains(id) || id.Length <= 5 || id[0] != 'E' ||
+                id[1..].Any(c => c is < '0' or > '9'))
+            {
+                return id!;
+            }
+
+            string digits = id[1..].TrimStart('0');
+            string canonical = "E" + digits.PadLeft(4, '0');
+            return available.Contains(canonical) ? canonical : id;
+        }
+
         var judgments = response.Items.Select(row => new AtomicEvidence(
             row.Id, ParseState(row.State),
-            Array.AsReadOnly(row.EvidenceIds?.ToArray() ?? throw new InvalidDataException("Missing evidence IDs.")),
+            Array.AsReadOnly(row.EvidenceIds?.Select(NormalizeId).Distinct(StringComparer.Ordinal).ToArray()
+                ?? (row.State == "InsufficientEvidence" ? Array.Empty<string>() : throw new InvalidDataException("Missing evidence IDs."))),
             row.Explanation)
         {
-            DistinctProof = row.DistinctProof
+            DistinctProof = row.DistinctProof is { } proof
+                ? proof with { EvidenceId = NormalizeId(proof.EvidenceId) } : null
         }).ToArray();
         return Array.AsReadOnly(judgments);
     }
@@ -88,7 +108,37 @@ public sealed class AtomicRubricRow
 {
     public required string Id { get; init; }
     public required string State { get; init; }
-    public required List<string> EvidenceIds { get; init; }
+    public List<string>? EvidenceIds { get; init; }
     public required string Explanation { get; init; }
+    [JsonConverter(typeof(SingleDistinctProofConverter))]
     public DistinctEvidenceProof? DistinctProof { get; init; }
+}
+
+// Accept an unambiguous wrapper, never choose between competing proofs.
+public sealed class SingleDistinctProofConverter : JsonConverter<DistinctEvidenceProof>
+{
+    public override DistinctEvidenceProof? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var value = document.RootElement;
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            if (value.GetArrayLength() != 1)
+            {
+                throw new JsonException("Expected exactly one distinct proof.");
+            }
+
+            value = value[0];
+        }
+
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("Expected a distinct proof object.");
+        }
+
+        return value.Deserialize<DistinctEvidenceProof>(options);
+    }
+
+    public override void Write(Utf8JsonWriter writer, DistinctEvidenceProof value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
 }

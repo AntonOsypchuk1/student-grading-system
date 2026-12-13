@@ -18,10 +18,6 @@ public sealed class DocumentImageExtractor(bool normalizeSoftMasks = false) : ID
         CancellationToken cancellationToken = default) =>
         ExtractImagesCore(fileBytes, document, normalizeSoftMasks, cancellationToken);
 
-    public ExtractedDocument ExtractImagesWithNormalizedSoftMasks(byte[] fileBytes, ExtractedDocument document,
-        CancellationToken cancellationToken = default) =>
-        ExtractImagesCore(fileBytes, document, true, cancellationToken);
-
     private static ExtractedDocument ExtractImagesCore(byte[] fileBytes, ExtractedDocument document,
         bool normalizeSoftMasks, CancellationToken cancellationToken)
     {

@@ -57,6 +57,19 @@ public sealed class VisualExtractionRiskTests
     }
 
     [Fact]
+    public void Readable_visual_with_caveats_keeps_credit_provisional_but_retains_elevated_review_risk()
+    {
+        var batch = Batch(StructuredEvidenceFormat.WrapRecognition(
+            StructuredEvidenceFormat.VisualLimited + "\nObserved output\nLimitation: Other results not shown.", "img-000001"));
+        var score = new AtomicRubricScorer().Score(Rubric(), batch, applyDeterministicChecks: true);
+        Assert.Equal(10, score.CandidateScore);
+        Assert.Equal(0, score.UnresolvedCredit);
+        var risk = new CreditRiskEstimator().Assess(score, false, new HashSet<string> { "a" });
+        Assert.Equal(0.5, Assert.Single(risk.Items).ExtractionUncertainty);
+        Assert.True(Assert.Single(CriterionReviewPolicy.Build(risk, 0).Decisions).Mandatory);
+    }
+
+    [Fact]
     public void Native_evidence_and_legacy_ocr_do_not_gain_new_review_flags()
     {
         foreach (string text in new[] { "Native output", StructuredEvidenceFormat.WrapVisual("Legacy OCR", false, "img-000001") })

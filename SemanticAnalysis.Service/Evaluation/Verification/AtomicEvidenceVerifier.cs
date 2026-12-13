@@ -31,13 +31,13 @@ public sealed class AtomicEvidenceVerifier(
         }
 
         // Validate the complete E1 result before spending another model invocation.
-        var initialScore = scorer.Score(rubric, initialBatch);
+        var initialScore = scorer.Score(rubric, initialBatch, deferInvalidDistinctProofs: true);
         ValidateInitialContext(initialBatch);
 
         var initialRisk = riskEstimator.Assess(initialScore, partialExtraction);
-        var auditScore = scorer.Score(rubric, initialBatch, applyDeterministicChecks: true);
+        var auditScore = scorer.Score(rubric, initialBatch, applyDeterministicChecks: true, deferInvalidDistinctProofs: true);
         var schedulingRisk = riskEstimator.Assess(auditScore, partialExtraction);
-        var selections = policy.Select(schedulingRisk, maxUnits);
+        var selections = policy.Select(schedulingRisk, maxUnits, rubric);
         if (selections.Count == 0)
         {
             // Preserve deterministic abstention even when no verification requests are selected.
@@ -68,7 +68,18 @@ public sealed class AtomicEvidenceVerifier(
                 throw new InvalidDataException("Atomic verification unexpectedly retried.");
             }
 
-            verification = AtomicEvidenceProvider.ParseJudgments(output.Value);
+            verification = AtomicEvidenceProvider.ParseJudgments(output.Value, context.Fragments.Keys);
+            // A complete selected set may include surplus context-item rows. They cannot
+            // affect scoring. Preserve the original response in transport diagnostics.
+            var contextIds = verificationCriteria.SelectMany(c => c.Items).Select(i => i.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            if (verification.Select(v => v.ItemId).Distinct(StringComparer.Ordinal).Count() != verification.Count ||
+                verification.Any(v => !contextIds.Contains(v.ItemId)))
+            {
+                throw new InvalidDataException("Verifier returned duplicate or unknown context item IDs.");
+            }
+
+            verification = verification.Where(v => selectedIds.Contains(v.ItemId)).ToArray();
             verifiedById = ValidateVerification(rubric, initialBatch, original, verification, selectedIds, context);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -96,7 +107,7 @@ public sealed class AtomicEvidenceVerifier(
             failure);
 
         var finalBatch = initialBatch with { Judgments = Array.AsReadOnly(finalJudgments) };
-        var finalScore = scorer.Score(rubric, finalBatch, applyDeterministicChecks: true);
+        var finalScore = scorer.Score(rubric, finalBatch, applyDeterministicChecks: true, deferInvalidDistinctProofs: true);
         // Citation-seeded agreement is weaker than an independent full-document recheck.
         // Keep its agreement in the trace but do not award the full-context risk discount.
         var finalRisk = riskEstimator.Assess(finalScore, partialExtraction,
@@ -177,7 +188,12 @@ public sealed class AtomicEvidenceVerifier(
         {
             Judgments = original.Select(j => verifiedById.GetValueOrDefault(j.ItemId) ?? j).ToArray()
         };
-        scorer.Score(rubric, validationBatch);
+        var validated = scorer.Score(rubric, validationBatch, deferInvalidDistinctProofs: true);
+        if (validated.Criteria.SelectMany(c => c.Items).Any(i =>
+            selectedIds.Contains(i.Item.Id) && i.Issue == AtomicRubricScorer.InvalidDistinctProofIssue))
+        {
+            throw new InvalidDataException("Verifier supplied an invalid distinct proof.");
+        }
         return verifiedById;
     }
 
@@ -188,12 +204,15 @@ public sealed class AtomicEvidenceVerifier(
         // A removed duplicate must not make an unselected, previously unresolved item gain credit.
         // Only a complete, validated group recheck may replace the group's evidence allocation.
         var initialItems = initialScore.Criteria.SelectMany(c => c.Items).ToArray();
-        var initialConflicts = initialItems.Where(i => i.Issue == "shared_distinct_evidence")
+        var initialConflicts = initialItems.Where(i => i.Issue is "shared_distinct_evidence" or
+                AtomicRubricScorer.InvalidDistinctProofIssue)
             .Select(i => i.Item.Id).ToHashSet(StringComparer.Ordinal);
         var repairedGroups = initialItems.Where(i => i.Item.DistinctEvidenceGroup is not null)
             .GroupBy(i => i.Item.DistinctEvidenceGroup)
             .Where(g => failure is null && g.Any(i => initialConflicts.Contains(i.Item.Id)) &&
-                        g.All(i => selectedIds.Contains(i.Item.Id)))
+                        g.All(i => selectedIds.Contains(i.Item.Id) &&
+                            (i.Issue != AtomicRubricScorer.InvalidDistinctProofIssue ||
+                             verifiedById![i.Item.Id].DistinctProof is not null)))
             .SelectMany(g => g.Select(i => i.Item.Id)).ToHashSet(StringComparer.Ordinal);
         var agreed = new List<string>();
         var disputed = new List<string>();

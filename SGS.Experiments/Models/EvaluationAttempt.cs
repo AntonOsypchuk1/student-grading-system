@@ -23,7 +23,9 @@ public sealed record EvaluationAttempt(
     JsonElement? Response,
     IReadOnlyList<CriterionComparison>? CriterionComparisons = null)
 {
-    public RetrievalTrace? Retrieval { get; init; }
+    // Historical result lines remain readable by the offline strategy comparison.
+    // Active grading never creates a retrieval trace.
+    public JsonElement? Retrieval { get; init; }
     public string? InputMode { get; init; }
     public int? PageCount { get; init; }
 

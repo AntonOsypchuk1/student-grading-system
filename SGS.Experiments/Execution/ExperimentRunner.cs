@@ -9,13 +9,11 @@ using SGS.Experiments.Mappings;
 using SGS.Grading;
 using SGS.Experiments.Datasets;
 using SGS.Experiments.Models;
-using SGS.Experiments.Retrieval;
 
 namespace SGS.Experiments.Execution;
 
 public sealed class ExperimentRunner(
-    Func<EvaluateDocumentRequest, CancellationToken, Task<EvaluateDocumentResponse>> evaluate,
-    EvidenceContextSelector? selector = null)
+    Func<EvaluateDocumentRequest, CancellationToken, Task<EvaluateDocumentResponse>> evaluate)
 {
     public async IAsyncEnumerable<EvaluationAttempt> RunAsync(PreparedDataset prepared, string pipeline, int repetitions,
         [EnumeratorCancellation] CancellationToken cancellationToken = default, int delayBetweenRequestsMs = 0)
@@ -25,10 +23,6 @@ public sealed class ExperimentRunner(
         if (string.IsNullOrWhiteSpace(pipeline) || repetitions < 1)
         {
             throw new ArgumentException("A pipeline and positive repetition count are required.");
-        }
-        if (selector is not null)
-        {
-            RetrievalGradingPolicy.ValidatePipeline(pipeline);
         }
         if (delayBetweenRequestsMs is < 0 or > 60000)
         {
@@ -66,31 +60,20 @@ public sealed class ExperimentRunner(
     public Task<EvaluationAttempt> EvaluatePageInputAsync(BenchmarkCase c, PreparedCase submission,
         PageComparisonInput input, int repetition, CancellationToken cancellationToken = default)
     {
-        if (selector is not null)
-        {
-            throw new InvalidOperationException("The full-input comparison must not use retrieval.");
-        }
-
         return EvaluateOneAsync(c, submission, GradingStrategies.PageEvidence, repetition, cancellationToken, input);
     }
 
     private async Task<EvaluationAttempt> EvaluateOneAsync(BenchmarkCase c, PreparedCase submission,
         string pipeline, int repetition, CancellationToken cancellationToken, PageComparisonInput? pageInput = null)
     {
-        var context = selector?.Select(c, submission);
-        var trace = context?.Trace;
         EvaluationAttempt Failed(AttemptStatus status, string reason, double? elapsed = null, JsonElement? response = null) =>
             new(c.Id, c.WorkType, c.Reference.Kind, repetition, status, submission.Status, c.MaxScore,
                 c.Reference.Score, null, true, null, elapsed, null, reason, response,
                 CriterionComparisonBuilder.Build(c, []))
-            { Retrieval = trace, InputMode = pageInput?.Mode, PageCount = pageInput?.PageCount };
+            { InputMode = pageInput?.Mode, PageCount = pageInput?.PageCount };
 
-        if (context is not null && context.Text is null)
-        {
-            return Failed(AttemptStatus.ExtractionUnavailable, context.Trace.FallbackReason ?? "Evidence unavailable.");
-        }
         bool nativePdf = pageInput?.Mode == PageInputContract.NativePdf;
-        string documentText = pageInput?.Text ?? context?.Text ?? submission.Text;
+        string documentText = pageInput?.Text ?? submission.Text;
         if (pageInput?.Failure is not null)
         {
             return Failed(AttemptStatus.ExtractionUnavailable, pageInput.Failure);
@@ -115,10 +98,6 @@ public sealed class ExperimentRunner(
         
         try
         {
-            if (trace is not null)
-            {
-                trace = trace with { RpcCalls = 1 };
-            }
             response = await evaluate(request, cancellationToken);
         }
         catch (RpcException ex) when (!cancellationToken.IsCancellationRequested)
@@ -153,7 +132,7 @@ public sealed class ExperimentRunner(
         IReadOnlyList<string> uncertainZeroCriterionIds = [];
         if (pageInput is not null)
         {
-            if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response, documentText) ||
+            if (!CriterionResponseValidator.IsValidResponse(c, pipeline, response, documentText) ||
                 !response.RequiresTeacherReview || response.ModelCall?.TransportComparable != true ||
                 response.Criteria.SelectMany(row => row.Evidence).SelectMany(e => e.PageObservations)
                     .Any(p => p.Page < 1 || p.Page > pageInput.PageCount || string.IsNullOrWhiteSpace(p.Observation)))
@@ -166,32 +145,12 @@ public sealed class ExperimentRunner(
                 uncertainZeroCriterionIds = response.Criteria.Where(row => row.NormalizedScore == 0).Select(row => row.Id).ToArray();
             }
         }
-        if (context is not null)
-        {
-            if (!RetrievalGradingPolicy.IsValidResponse(c, pipeline, response, documentText))
-            {
-                return Failed(AttemptStatus.InvalidResponse, "Invalid criterion evidence.", watch.Elapsed.TotalMilliseconds, raw);
-            }
-            var quotes = EvidenceContextSelector.ResolveQuotes(response, context, submission);
-            trace = trace! with { Quotes = quotes };
-            // Keep a validated prediction for analysis, but never accept an uncertain zero automatically.
-            bool hasUnknownZero = EvidenceContextSelector.HasUnknownZero(response, context, submission);
-            if (hasUnknownZero)
-            {
-                uncertainZeroCriterionIds = response.Criteria
-                    .Where(criterion => criterion.NormalizedScore == 0)
-                    .Select(criterion => criterion.Id)
-                    .ToArray();
-            }
-            requiresReview = hasUnknownZero || RetrievalGradingPolicy.RequiresReview(response, context, submission, quotes);
-        }
 
         return new(c.Id, c.WorkType, c.Reference.Kind, repetition, AttemptStatus.Scored, submission.Status, c.MaxScore,
             c.Reference.Score, response.Score, requiresReview, response.RiskIndicator,
             watch.Elapsed.TotalMilliseconds, response.MethodVersion, null, raw,
             CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore))))
         {
-            Retrieval = trace,
             InputMode = pageInput?.Mode,
             PageCount = pageInput?.PageCount,
             UncertainZeroCriterionIds = uncertainZeroCriterionIds
