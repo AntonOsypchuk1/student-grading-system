@@ -63,7 +63,6 @@ public sealed class PageRubricEvidenceProvider(
         var body = new Dictionary<string, object>
         {
             ["model"] = model,
-            ["temperature"] = 0,
             ["max_tokens"] = maxTokens,
             ["response_format"] = new { type = "json_object" },
             ["usage"] = new { include = true },
@@ -74,6 +73,11 @@ public sealed class PageRubricEvidenceProvider(
                 new { role = "user", content }
             }
         };
+        if (ControlledModelParameters.GetTemperature(model) is double temperature)
+        {
+            body["temperature"] = temperature;
+        }
+
         if (request.PdfContent is { Length: > 0 } pdf)
         {
             content.Add(new { type = "file", file = new { filename = "submission.pdf", file_data = "data:application/pdf;base64," + Convert.ToBase64String(pdf) } });

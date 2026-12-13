@@ -13,14 +13,18 @@ namespace SGS.SemanticAnalysisTests;
 
 public sealed class AtomicGrpcIntegrationTests
 {
-    [Fact]
-    public async Task Paired_rpc_runs_one_initial_and_one_blind_verification_and_records_usage()
+    [Theory]
+    [InlineData("openai/gpt-4.1-mini", "openai", true)]
+    [InlineData("anthropic/claude-haiku-5.5", "anthropic", false)]
+    public async Task Paired_rpc_runs_one_initial_and_one_blind_verification_and_records_usage(string model, string provider, bool hasTemperature)
     {
-        using var handler = new ModelHandler([First, Second]);
-        using var factory = Factory(handler);
+        using var handler = new ModelHandler([First, Second], model, provider);
+        using var factory = Factory(handler, model);
         using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
         var client = new GrpcService.SemanticAnalysisServiceClient(channel);
         var request = Request();
+        request.ExpectedModel = model;
+        request.ExpectedProvider = provider;
         request.CriterionReviewBudget = 0;
         var response = await client.EvaluateAtomicDocumentAsync(request, Headers());
         Assert.Equal(2, handler.Bodies.Count);
@@ -58,7 +62,14 @@ public sealed class AtomicGrpcIntegrationTests
         foreach (string body in handler.Bodies)
         {
             using var json = JsonDocument.Parse(body);
-            Assert.Equal("openai", json.RootElement.GetProperty("provider").GetProperty("only")[0].GetString());
+            Assert.Equal(provider, json.RootElement.GetProperty("provider").GetProperty("only")[0].GetString());
+            Assert.Equal(hasTemperature, json.RootElement.TryGetProperty("temperature", out var temperature));
+            if (hasTemperature)
+            {
+                Assert.Equal(0.0, temperature.GetDouble());
+            }
+
+            Assert.True(json.RootElement.GetProperty("provider").GetProperty("require_parameters").GetBoolean());
             Assert.False(json.RootElement.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
             Assert.True(json.RootElement.GetProperty("usage").GetProperty("include").GetBoolean());
             Assert.Equal(4096, json.RootElement.GetProperty("max_tokens").GetInt32());
@@ -201,13 +212,13 @@ public sealed class AtomicGrpcIntegrationTests
         Assert.Empty(handler.Bodies);
     }
 
-    private static WebApplicationFactory<Program> Factory(ModelHandler handler) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    private static WebApplicationFactory<Program> Factory(ModelHandler handler, string model = "openai/gpt-4.1-mini") => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
     {
         builder.UseSetting("Auth:ApiKey", "test-only-key");
         builder.UseSetting("SemanticKernelSettings:Provider", "OpenRouter");
         builder.UseSetting("SemanticKernelSettings:OpenRouter:Endpoint", "https://openrouter.ai/api/v1");
         builder.UseSetting("SemanticKernelSettings:OpenRouter:ApiKey", "test-only-model-key");
-        builder.UseSetting("SemanticKernelSettings:OpenRouter:Model", "openai/gpt-4.1-mini");
+        builder.UseSetting("SemanticKernelSettings:OpenRouter:Model", model);
         builder.UseSetting("SemanticKernelSettings:OpenRouter:MaxTokens", "4096");
         builder.UseSetting("SemanticKernelSettings:OpenRouter:RequireJsonObject", "true");
         builder.ConfigureTestServices(services => services.AddHttpClient("PageGradingModel")
@@ -228,7 +239,8 @@ public sealed class AtomicGrpcIntegrationTests
     };
     private const string First = """{"items":[{"id":"one","state":"Supported","evidenceIds":["E0001"],"explanation":"First-pass explanation"},{"id":"two","state":"Supported","evidenceIds":["E0002"],"explanation":"Second"}]}""";
     private const string Second = """{"items":[{"id":"one","state":"Contradicted","evidenceIds":["E0001"],"explanation":"Contradiction"},{"id":"two","state":"Supported","evidenceIds":["E0002"],"explanation":"Proof"}]}""";
-    private sealed class ModelHandler(string[] outputs) : HttpMessageHandler
+    private sealed class ModelHandler(string[] outputs, string model = "openai/gpt-4.1-mini",
+        string provider = "OpenAI") : HttpMessageHandler
     {
         public List<string> Bodies { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -238,7 +250,7 @@ public sealed class AtomicGrpcIntegrationTests
             string json = JsonSerializer.Serialize(new
             {
                 id = $"test-{Bodies.Count}", @object = "chat.completion", created = 1,
-                model = "openai/gpt-4.1-mini", provider = "OpenAI",
+                model, provider,
                 choices = new[] { new { index = 0, message = new { role = "assistant", content = output }, finish_reason = "stop" } },
                 usage = new { prompt_tokens = 100, completion_tokens = 50, total_tokens = 150, cost = 0.001 }
             });

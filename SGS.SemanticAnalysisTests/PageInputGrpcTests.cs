@@ -118,11 +118,11 @@ public sealed class PageInputGrpcTests
         Assert.Empty(handler.Bodies);
     }
 
-    [Fact]
-    public async Task Explicit_page_text_route_is_used_for_non_default_model()
+    [Theory]
+    [InlineData("google/test-model", "Google", true)]
+    [InlineData("anthropic/claude-haiku-5.5", "anthropic", false)]
+    public async Task Explicit_page_text_route_is_used_for_non_default_model(string model, string provider, bool hasTemperature)
     {
-        const string model = "google/test-model";
-        const string provider = "Google";
         using var handler = new RecordingHandler(ValidOutput, provider: provider, model: model);
         using var factory = Factory(handler, model, 8192);
         using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
@@ -136,6 +136,13 @@ public sealed class PageInputGrpcTests
         var body = Assert.Single(handler.Bodies);
         Assert.Equal(model, body.GetProperty("model").GetString());
         Assert.Equal(8192, body.GetProperty("max_tokens").GetInt32());
+        Assert.Equal(hasTemperature, body.TryGetProperty("temperature", out var temperature));
+        if (hasTemperature)
+        {
+            Assert.Equal(0.0, temperature.GetDouble());
+        }
+
+        Assert.True(body.GetProperty("provider").GetProperty("require_parameters").GetBoolean());
         Assert.Equal(provider, body.GetProperty("provider").GetProperty("only")[0].GetString());
         Assert.False(body.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
     }

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SemanticAnalysis.Service.Prompts.Models;
+using SGS.Grading;
 using static SemanticAnalysis.Service.Prompts.Transport.OpenRouterResponseDiagnostics;
 
 namespace SemanticAnalysis.Service.Prompts.Transport;
@@ -34,7 +35,16 @@ public sealed class AtomicOpenRouterHandler(HttpMessageHandler inner, AtomicMode
             throw new InvalidDataException("Unexpected model or streaming request.");
         }
 
-        body["temperature"] = 0;
+        if (ControlledModelParameters.GetTemperature(calls.ExpectedModel) is double temperature)
+        {
+            body["temperature"] = temperature;
+        }
+        else
+        {
+            // The SDK may already have populated this unsupported parameter.
+            body.Remove("temperature");
+        }
+
         body.Remove("max_completion_tokens");
         body["max_tokens"] = calls.MaxTokens;
         body["response_format"] = new JsonObject { ["type"] = "json_object" };
