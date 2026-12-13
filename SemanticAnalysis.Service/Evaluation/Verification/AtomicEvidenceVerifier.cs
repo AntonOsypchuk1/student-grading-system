@@ -40,9 +40,10 @@ public sealed class AtomicEvidenceVerifier(
         var selections = policy.Select(schedulingRisk, maxUnits);
         if (selections.Count == 0)
         {
-            // Keep exact E1 object when the audit found nothing (including zero-budget fixtures).
+            // Preserve deterministic abstention even when no verification requests are selected.
             bool changed = auditScore.Criteria.SelectMany(c => c.Items).Any(i => i.Issue is not null &&
-                i.Issue.StartsWith(Checks.RouterOsForwardOrderCheck.IssuePrefix, StringComparison.Ordinal));
+                (i.Issue == VisualEvidenceReview.UnresolvedIssue ||
+                 i.Issue.StartsWith(Checks.RouterOsForwardOrderCheck.IssuePrefix, StringComparison.Ordinal)));
             return new(initialBatch, initialScore, initialRisk, maxUnits, selections, AtomicVerificationStatus.Skipped,
                 [], [], [], null, initialBatch, changed ? auditScore : initialScore, changed ? schedulingRisk : initialRisk);
         }

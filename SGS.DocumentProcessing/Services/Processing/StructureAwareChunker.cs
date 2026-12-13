@@ -162,7 +162,7 @@ public sealed partial class StructureAwareChunker(ITextTokenEstimator? estimator
                 continue;
             }
 
-            if (block.Kind is DocumentContentKind.Table or DocumentContentKind.Diagram)
+            if (block.Kind is DocumentContentKind.Table or DocumentContentKind.Diagram or DocumentContentKind.VisualEvidence)
             {
                 AddStructuredUnits(block, limit, units);
             }

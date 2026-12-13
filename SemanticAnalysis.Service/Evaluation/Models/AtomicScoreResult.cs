@@ -5,7 +5,11 @@ public sealed record AtomicItemScore(
     AtomicEvidence Judgment,
     AtomicEvidenceState State,
     double EffectiveCredit,
-    string? Issue);
+    string? Issue)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? VisualReviewReason { get; init; }
+}
 
 public sealed record AtomicCriterionScore(
     string CriterionId,
