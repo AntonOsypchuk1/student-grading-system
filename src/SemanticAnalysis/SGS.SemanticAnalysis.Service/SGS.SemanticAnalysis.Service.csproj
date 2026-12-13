@@ -6,8 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Shared/SGS.Evidence/SGS.Evidence.csproj" />
-    <ProjectReference Include="../../Shared/SGS.Grading/SGS.Grading.csproj" />
+    <ProjectReference Include="../SGS.SemanticAnalysis.Core/SGS.SemanticAnalysis.Core.csproj" />
     <ProjectReference Include="../SGS.SemanticAnalysis.Contracts/SGS.SemanticAnalysis.Contracts.csproj" />
     <Content Include="Prompts/*.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -16,8 +15,5 @@
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <PackageReference Include="Grpc.AspNetCore" />
-    <PackageReference Include="Microsoft.SemanticKernel" />
-    <PackageReference Include="Microsoft.SemanticKernel.PromptTemplates.Handlebars" />
-    <PackageReference Include="Microsoft.SemanticKernel.Yaml" />
   </ItemGroup>
 </Project>

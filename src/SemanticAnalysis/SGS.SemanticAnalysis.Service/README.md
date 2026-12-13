@@ -12,6 +12,13 @@ flowchart TD
     F --> R["Risk and review policy"]
 ```
 
+## Component boundaries
+
+- `SGS.SemanticAnalysis.Core` owns evaluation, verification, scoring, risk, internal validators, prompt runners and model integrations.
+- `SGS.SemanticAnalysis.Service` owns hosting, RPC authentication, mappings, transport validation and configuration. It registers validators from both assemblies.
+- `SGS.SemanticAnalysis.Contracts` owns protobuf generation; Core still uses its model-call diagnostics types for compatibility.
+- The seven YAML prompt files remain in the service's `Prompts/` directory and are copied to output and publish as before. The Core loader uses the host-provided `IHostEnvironment.ContentRootPath`.
+
 Run from the repository root:
 
 ```sh
