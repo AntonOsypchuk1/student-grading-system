@@ -19,6 +19,7 @@
 │   │   └── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.Core.csproj, обробка документів
 │   ├── SemanticAnalysis/
 │   │   ├── SGS.SemanticAnalysis.Service/ # SGS.SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
+│   │   ├── SGS.SemanticAnalysis.Core/ # Оцінювання, докази, ризик та модельні адаптери
 │   │   ├── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
 │   │   └── SGS.SemanticAnalysis.Contracts/ # Спільні protobuf-контракти
 │   ├── Experiments/

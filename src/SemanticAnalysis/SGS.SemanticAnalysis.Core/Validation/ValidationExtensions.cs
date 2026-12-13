@@ -2,7 +2,7 @@ using FluentValidation;
 
 namespace SemanticAnalysis.Service.Validation;
 
-internal static class ValidationExtensions
+public static class ValidationExtensions
 {
     public static async Task ValidateRequestAsync<TRequest>(this IValidator<TRequest> validator,
         TRequest request, CancellationToken cancellationToken)

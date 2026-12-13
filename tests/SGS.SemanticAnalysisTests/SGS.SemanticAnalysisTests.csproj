@@ -21,6 +21,7 @@
           Link="Fixtures/routeros-atomic-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SGS.SemanticAnalysis.Service.csproj" />
+    <ProjectReference Include="../../src/SemanticAnalysis/SGS.SemanticAnalysis.Core/SGS.SemanticAnalysis.Core.csproj" />
     <ProjectReference Include="../../src/SemanticAnalysis/SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj" />
     <ProjectReference Include="../../src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/SGS.SemanticAnalysis.Contracts.csproj" />
     <ProjectReference Include="../../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
