@@ -11,17 +11,17 @@
 ├── src/
 │   ├── ClientApp/ # React + Vite, npm package sgs.webapp
 │   ├── Academic/
-│   │   ├── SGS.Academic.Api/ # SGS.API.csproj, REST API
-│   │   ├── SGS.Academic.Application/ # SGS.Application.csproj
-│   │   ├── SGS.Academic.Domain/ # SGS.Domain.csproj
-│   │   └── SGS.Academic.Persistence/ # SGS.DbContext.csproj, EF Core
+│   │   ├── SGS.Academic.Api/ # SGS.Academic.Api.csproj, REST API
+│   │   ├── SGS.Academic.Application/ # SGS.Academic.Application.csproj
+│   │   ├── SGS.Academic.Domain/ # SGS.Academic.Domain.csproj
+│   │   └── SGS.Academic.Persistence/ # SGS.Academic.Persistence.csproj, EF Core
 │   ├── DocumentProcessing/
-│   │   └── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.csproj, обробка документів
+│   │   └── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.Core.csproj, обробка документів
 │   ├── SemanticAnalysis/
-│   │   ├── SGS.SemanticAnalysis.Service/ # SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
+│   │   ├── SGS.SemanticAnalysis.Service/ # SGS.SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
 │   │   └── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
 │   ├── Experiments/
-│   │   └── SGS.Experiments.Cli/ # SGS.Experiments.csproj, CLI та артефакти досліджень
+│   │   └── SGS.Experiments.Cli/ # SGS.Experiments.Cli.csproj, CLI та артефакти досліджень
 │   └── Shared/
 │       ├── SGS.Evidence/ # Формат і фрагменти доказів
 │       └── SGS.Grading/ # Сумісність стратегій оцінювання та експериментів
@@ -35,8 +35,10 @@
 └── docs/
 ```
 
-Під час GE06.3A проєкти переміщуються поступово. Історичні шляхи в
-матеріалах досліджень збережено для відтворюваності.
+Назви .NET-проєктів та збірок відповідають каталогам. Для сумісності
+існуючі C# namespaces і RootNamespace збережено; їх уточнення відбуватиметься
+під час виділення сервісних меж. Історичні шляхи в матеріалах досліджень
+збережено для відтворюваності.
 ---
 
 ## Початок роботи
@@ -99,8 +101,8 @@ cd student-grading-system
 ```bash
 # З кореня репозиторію; перед database update перевірте рядок підключення.
 dotnet ef migrations list --no-connect \
-  --project src/Academic/SGS.Academic.Persistence/SGS.DbContext.csproj \
-  --startup-project src/Academic/SGS.Academic.Api/SGS.API.csproj
+  --project src/Academic/SGS.Academic.Persistence/SGS.Academic.Persistence.csproj \
+  --startup-project src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj
 ```
 
 Після перевірки підключення застосуйте міграції командою `dotnet ef database update`
@@ -113,9 +115,9 @@ dotnet ef migrations list --no-connect \
 
 Запустіть API та gRPC сервіс окремо, з кореня репозиторію:
 ```bash
-dotnet run --project src/Academic/SGS.Academic.Api/SGS.API.csproj --launch-profile https
+dotnet run --project src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj --launch-profile https
 # В іншому терміналі:
-dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SemanticAnalysis.Service.csproj --launch-profile https
+dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SGS.SemanticAnalysis.Service.csproj --launch-profile https
 ```
 
 За замовчуванням доступно на https://localhost:7248/api.
@@ -143,7 +145,7 @@ npm run dev
 
 ```bash
 SMOKE_DIR="$(mktemp -d)"
-dotnet run --project src/Experiments/SGS.Experiments.Cli/SGS.Experiments.csproj -- prepare \
+dotnet run --project src/Experiments/SGS.Experiments.Cli/SGS.Experiments.Cli.csproj -- prepare \
   "$PWD/src/Experiments/SGS.Experiments.Cli/experiments/datasets/smoke-v1.json" \
   "$SMOKE_DIR/prepared.json" native
 ```

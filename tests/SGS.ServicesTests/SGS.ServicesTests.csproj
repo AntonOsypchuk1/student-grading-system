@@ -28,11 +28,11 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\..\src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.csproj" />
+      <ProjectReference Include="..\..\src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.Core.csproj" />
       <ProjectReference Include="../../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
       <ProjectReference Include="../../src/Shared/SGS.Grading/SGS.Grading.csproj" />
-      <ProjectReference Include="..\..\src\Academic\SGS.Academic.Application\SGS.Application.csproj" />
-      <ProjectReference Include="..\..\src\Experiments\SGS.Experiments.Cli\SGS.Experiments.csproj" />
+      <ProjectReference Include="..\..\src\Academic\SGS.Academic.Application\SGS.Academic.Application.csproj" />
+      <ProjectReference Include="..\..\src\Experiments\SGS.Experiments.Cli\SGS.Experiments.Cli.csproj" />
     </ItemGroup>
 
 </Project>

@@ -1,6 +1,6 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.API", "src\Academic\SGS.Academic.Api\SGS.API.csproj", "{8E556904-0638-4AEB-A1AD-D62C4E56632A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Academic.Api", "src\Academic\SGS.Academic.Api\SGS.Academic.Api.csproj", "{8E556904-0638-4AEB-A1AD-D62C4E56632A}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{E877EEF5-5674-46F0-8890-3E1BDEA2552E}"
 	ProjectSection(SolutionItems) = preProject
@@ -13,11 +13,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		README.md = README.md
 	EndProjectSection
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Application", "src\Academic\SGS.Academic.Application\SGS.Application.csproj", "{56FD5D12-B99E-40A2-A773-17B63C445CD7}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Academic.Application", "src\Academic\SGS.Academic.Application\SGS.Academic.Application.csproj", "{56FD5D12-B99E-40A2-A773-17B63C445CD7}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.DbContext", "src\Academic\SGS.Academic.Persistence\SGS.DbContext.csproj", "{2E4E7682-AC85-4AA8-9F15-F2E253720BFF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Academic.Persistence", "src\Academic\SGS.Academic.Persistence\SGS.Academic.Persistence.csproj", "{2E4E7682-AC85-4AA8-9F15-F2E253720BFF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Domain", "src\Academic\SGS.Academic.Domain\SGS.Domain.csproj", "{1EA5DC0C-0A46-495A-A15D-41E4B0C51F14}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Academic.Domain", "src\Academic\SGS.Academic.Domain\SGS.Academic.Domain.csproj", "{1EA5DC0C-0A46-495A-A15D-41E4B0C51F14}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.IntegrationTests", "tests\SGS.IntegrationTests\SGS.IntegrationTests.csproj", "{EC9BAC94-75F7-4627-8F05-2D6E2280D87B}"
 EndProject
@@ -29,15 +29,15 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysisTests",
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "SemanticAnalysis", "SemanticAnalysis", "{08919399-7D25-4359-B4C5-B70EAB079C5B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SemanticAnalysis.Service", "src\SemanticAnalysis\SGS.SemanticAnalysis.Service\SemanticAnalysis.Service.csproj", "{0A971196-FDEF-46C3-8C0C-856F01E36958}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysis.Service", "src\SemanticAnalysis\SGS.SemanticAnalysis.Service\SGS.SemanticAnalysis.Service.csproj", "{0A971196-FDEF-46C3-8C0C-856F01E36958}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysis.Client", "src\SemanticAnalysis\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj", "{013DE9A0-294C-4579-8E9B-B3750F50D48D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Experiments", "src\Experiments\SGS.Experiments.Cli\SGS.Experiments.csproj", "{46CA3C3A-EBB1-44AB-8820-FF623B0E42B0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Experiments.Cli", "src\Experiments\SGS.Experiments.Cli\SGS.Experiments.Cli.csproj", "{46CA3C3A-EBB1-44AB-8820-FF623B0E42B0}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Grading", "src\Shared\SGS.Grading\SGS.Grading.csproj", "{6AE153EF-7BAD-4089-8D17-6723B3A111A4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.DocumentProcessing", "src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.csproj", "{E04DF142-4079-45BB-BA10-C9CEED8F36A1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.DocumentProcessing.Core", "src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.Core.csproj", "{E04DF142-4079-45BB-BA10-C9CEED8F36A1}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Academic", "Academic", "{DDA4E938-60F5-4A32-9EC4-56A13BC4A102}"
 EndProject

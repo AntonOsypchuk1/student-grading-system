@@ -18,7 +18,7 @@ public sealed class StoragePathResolverTests
         try
         {
             File.WriteAllText(Path.Combine(repositoryRoot, "SGS.sln"), "");
-            File.WriteAllText(Path.Combine(apiRoot, "SGS.API.csproj"), "");
+            File.WriteAllText(Path.Combine(apiRoot, "SGS.Academic.Api.csproj"), "");
             byte[] expected = [1, 2, 3];
             string existingId = "existing.txt";
             await File.WriteAllBytesAsync(Path.Combine(legacyPath, existingId), expected);

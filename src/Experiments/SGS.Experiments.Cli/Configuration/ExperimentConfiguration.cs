@@ -85,7 +85,7 @@ public static class ExperimentConfiguration
         // dotnet run / IDE: read the editable project configuration, not a stale bin copy.
         for (var directory = new DirectoryInfo(applicationDirectory); directory != null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "SGS.Experiments.csproj")))
+            if (File.Exists(Path.Combine(directory.FullName, "SGS.Experiments.Cli.csproj")))
             {
                 return directory.FullName;
             }
