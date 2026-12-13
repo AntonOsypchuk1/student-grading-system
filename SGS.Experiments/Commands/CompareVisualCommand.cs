@@ -10,7 +10,8 @@ namespace SGS.Experiments.Commands;
 internal static class CompareVisualCommand
 {
     public static async Task<int> RunAsync(string inventoryPath, string approvalPath, string outputDirectory,
-        string model, string provider, string requestBudget, CancellationToken cancellationToken)
+        string model, string provider, string requestBudget, CancellationToken cancellationToken,
+        bool precisionOriented = false)
     {
         if (string.IsNullOrWhiteSpace(model) || !model.Contains('/') || string.IsNullOrWhiteSpace(provider) ||
             !int.TryParse(requestBudget, out int budget) || budget is < 1 or > 12)
@@ -29,17 +30,18 @@ internal static class CompareVisualCommand
         Directory.CreateDirectory(outputDirectory);
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(outputDirectory, "run.json"), new
         {
-            profile = "visual-recognition-pilot-v1", model, provider, temperature = 0,
+            profile = precisionOriented ? "visual-recognition-precision-v2" : "visual-recognition-pilot-v1",
+            model, provider, temperature = 0,
             maxOutputTokens = VisualRecognitionClient.MaxOutputTokens, authorizedMaximumRequests = budget,
             plannedRequests = inputs.Count, inventorySha256 = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(inventoryPath, cancellationToken)),
             approvalSha256 = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(approvalPath, cancellationToken)),
-            promptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(VisualRecognitionClient.Prompt)),
+            promptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(VisualRecognitionClient.GetPrompt(precisionOriented))),
             assets = inputs.Select(input => input.Asset.Sha256), startedUtc = DateTimeOffset.UtcNow
         }, cancellationToken, createDirectory: false);
 
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        var recognizer = new VisualRecognitionClient(client, model, provider);
+        var recognizer = new VisualRecognitionClient(client, model, provider, precisionOriented);
         using var writer = ExperimentArtifactWriter.CreateJsonLines(Path.Combine(outputDirectory, "results.jsonl"));
         int completed = 0;
         foreach (var input in inputs)

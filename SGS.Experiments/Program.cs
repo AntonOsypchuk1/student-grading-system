@@ -18,10 +18,11 @@ try
         return await PrepareVisualCommand.RunAsync(manifest, prepared, output, cancellation.Token,
             normalizeSoftMasks: args[0] == "prepare-visual-normalized");
     }
-    if (args is ["compare-visual", var inventory, var approvals, var destination, var model, var provider, var budget])
+    if (args is ["compare-visual" or "compare-visual-precision", var inventory, var approvals, var destination,
+        var model, var provider, var budget])
     {
         return await CompareVisualCommand.RunAsync(inventory, approvals, destination, model, provider, budget,
-            cancellation.Token);
+            cancellation.Token, precisionOriented: args[0] == "compare-visual-precision");
     }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
