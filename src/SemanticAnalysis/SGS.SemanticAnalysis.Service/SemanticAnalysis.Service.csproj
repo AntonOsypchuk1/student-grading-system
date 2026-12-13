@@ -5,8 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
-    <ProjectReference Include="../src/Shared/SGS.Grading/SGS.Grading.csproj" />
+    <ProjectReference Include="../../Shared/SGS.Evidence/SGS.Evidence.csproj" />
+    <ProjectReference Include="../../Shared/SGS.Grading/SGS.Grading.csproj" />
     <Protobuf Include="Protos/semantic_analysis.proto" GrpcServices="Both" />
     <Content Include="Prompts/*.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

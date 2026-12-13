@@ -10,12 +10,12 @@ WORKDIR /src
 COPY ["Directory.Packages.props", "./"]
 COPY ["src/Academic/SGS.Academic.Api/SGS.API.csproj", "src/Academic/SGS.Academic.Api/"]
 COPY ["src/Academic/SGS.Academic.Application/SGS.Application.csproj", "src/Academic/SGS.Academic.Application/"]
-COPY ["SGS.DocumentProcessing/SGS.DocumentProcessing.csproj", "SGS.DocumentProcessing/"]
+COPY ["src/DocumentProcessing/SGS.DocumentProcessing.Core/SGS.DocumentProcessing.csproj", "src/DocumentProcessing/SGS.DocumentProcessing.Core/"]
 COPY ["src/Shared/SGS.Evidence/SGS.Evidence.csproj", "src/Shared/SGS.Evidence/"]
 COPY ["src/Academic/SGS.Academic.Persistence/SGS.DbContext.csproj", "src/Academic/SGS.Academic.Persistence/"]
 COPY ["src/Academic/SGS.Academic.Domain/SGS.Domain.csproj", "src/Academic/SGS.Academic.Domain/"]
-COPY ["SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj", "SGS.SemanticAnalysis.Client/"]
-COPY ["SemanticAnalysis.Service/Protos/semantic_analysis.proto", "SemanticAnalysis.Service/Protos/"]
+COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Client/SGS.SemanticAnalysis.Client.csproj", "src/SemanticAnalysis/SGS.SemanticAnalysis.Client/"]
+COPY ["src/SemanticAnalysis/SGS.SemanticAnalysis.Service/Protos/semantic_analysis.proto", "src/SemanticAnalysis/SGS.SemanticAnalysis.Service/Protos/"]
 RUN dotnet restore "src/Academic/SGS.Academic.Api/SGS.API.csproj"
 COPY . .
 WORKDIR "/src/src/Academic/SGS.Academic.Api"
