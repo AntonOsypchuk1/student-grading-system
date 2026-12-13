@@ -24,9 +24,15 @@ try
         return await CompareVisualCommand.RunAsync(inventory, approvals, destination, model, provider, budget,
             cancellation.Token, precisionOriented: args[0] == "compare-visual-precision");
     }
+    if (args is ["attach-visual", var sourceManifest, var frozenPrepared, var visualInventory, var visualRun,
+        var visualResults, var enrichedOutput])
+    {
+        return await AttachVisualCommand.RunAsync(sourceManifest, frozenPrepared, visualInventory, visualRun,
+            visualResults, enrichedOutput, cancellation.Token);
+    }
     if (!ExperimentConfiguration.IsSupportedCommand(args))
     {
-        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  compare-visual <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  prepare-visual <manifest.json> <prepared.json> <output-directory>\n  prepare-visual-normalized <manifest.json> <prepared.json> <output-directory>\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
+        Console.WriteLine("Configure SGS.Experiments/appsettings.json or .env, then run:\n  prepare\n  ablate\n  run\n  compare\n  compare-input\n  compare-atomic\n  compare-visual[-precision] <inventory.json> <approvals.json> <output-directory> <model> <provider> <max-requests>\n  attach-visual <manifest.json> <prepared.json> <inventory.json> <run.json> <results.jsonl> <output.json>\n  prepare-visual <manifest.json> <prepared.json> <output-directory>\n  prepare-visual-normalized <manifest.json> <prepared.json> <output-directory>\n  retrieve <prepared.json> <annotations.json> <output.json> <topK> [embeddings.json]");
         return 1;
     }
 

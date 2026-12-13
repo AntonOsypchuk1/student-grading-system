@@ -17,7 +17,13 @@ public static class StructuredEvidenceFormat
 
     public static string WrapVisual(string text, bool isDiagram, string? imageId)
     {
-        string kind = isDiagram ? "Diagram" : "OCR";
+        return WrapVisual(text, isDiagram ? "Diagram" : "OCR", imageId);
+    }
+
+    public static string WrapRecognition(string text, string? imageId) => WrapVisual(text, "Visual", imageId);
+
+    private static string WrapVisual(string text, string kind, string? imageId)
+    {
         string marker = IsImageId(imageId) ? $"[{kind} {imageId}]" : $"[{kind}]";
         return $"{marker}\n{EscapeReservedLines(text)}\n{VisualEnd}";
     }
@@ -85,7 +91,8 @@ public static class StructuredEvidenceFormat
         return parts.Length == 2 && parts.All(part => part.Length > 0 && part.All(char.IsAsciiDigit));
     }
 
-    internal static bool IsVisualMarker(string line) => IsVisualMarker(line, "OCR") || IsVisualMarker(line, "Diagram");
+    internal static bool IsVisualMarker(string line) => IsVisualMarker(line, "OCR") || IsVisualMarker(line, "Diagram") ||
+        IsVisualMarker(line, "Visual");
 
     private static bool IsVisualMarker(string line, string kind)
     {
@@ -103,5 +110,6 @@ public static class StructuredEvidenceFormat
         line.StartsWith("[Table ", StringComparison.Ordinal) ||
         line.StartsWith("[OCR", StringComparison.Ordinal) ||
         line.StartsWith("[Diagram", StringComparison.Ordinal) ||
+        line.StartsWith("[Visual", StringComparison.Ordinal) ||
         line.StartsWith(VisualEnd, StringComparison.Ordinal);
 }

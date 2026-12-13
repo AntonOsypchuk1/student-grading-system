@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
+using SGS.DocumentProcessing.Services.Processing;
 using SGS.Experiments.Datasets;
 using SGS.Experiments.Reporting;
 using SGS.Experiments.Visual;
@@ -48,7 +49,7 @@ internal static class CompareVisualCommand
         {
             cancellationToken.ThrowIfCancellationRequested();
             var watch = Stopwatch.StartNew();
-            var result = await recognizer.RecognizeAsync(input, cancellationToken);
+            var result = await recognizer.RecognizeAsync(input.Asset.ContentType, input.Bytes, cancellationToken);
             await ExperimentArtifactWriter.WriteJsonLineAsync(writer, new
             {
                 sha256 = input.Asset.Sha256, input.Asset.Occurrences, latencyMs = watch.Elapsed.TotalMilliseconds, result

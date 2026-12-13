@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SGS.DocumentProcessing.Models;
 
 // Source text is the canonical, normalized text against which offsets are verified.
@@ -15,4 +17,7 @@ public sealed record DocumentSource(
     public string? ImageId { get; init; }
     public DiagramGraph? Diagram { get; init; }
     public PdfTableRegion? TableRegion { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public VisualEvidenceInfo? VisualEvidence { get; init; }
 }
