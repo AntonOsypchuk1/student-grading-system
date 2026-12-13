@@ -23,6 +23,6 @@ public static class SemanticAnalysisClientModule
                 return Task.CompletedTask;
             });
 
-        services.AddScoped<IPromptServiceExecutor, PromptServiceExecutor>();
+        services.AddScoped<ISemanticAnalysisClient, SemanticAnalysisClient>();
     }
 }

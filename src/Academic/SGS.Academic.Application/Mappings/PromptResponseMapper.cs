@@ -2,7 +2,7 @@ using Riok.Mapperly.Abstractions;
 using Contracts = SemanticAnalysis.Service.Protos;
 using DomainResponses = SGS.Domain.Structures.PromptResponses;
 
-namespace SGS.SemanticAnalysis.Client.Mappings;
+namespace SGS.Application.Mappings;
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class PromptResponseMapper

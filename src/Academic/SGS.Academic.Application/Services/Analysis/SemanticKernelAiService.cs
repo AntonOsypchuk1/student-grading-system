@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.Logging;
 using SGS.Application.Interfaces;
+using SGS.Application.Mappings;
 using SGS.Domain.Entities;
 using SGS.Domain.Structures.PromptResponses;
 using SGS.Domain.Structures.PromptRequests;
@@ -9,7 +10,7 @@ using SGS.SemanticAnalysis.Client;
 namespace SGS.Application.Services.Analysis;
 
 public class SemanticKernelAiService(
-    IPromptServiceExecutor promptServiceExecutor,
+    ISemanticAnalysisClient semanticClient,
     IDocumentService documentService,
     ILogger<SemanticKernelAiService> logger) : IAiService
 {
@@ -73,15 +74,15 @@ public class SemanticKernelAiService(
         };
 
         logger.LogInformation("Evaluating {Count} criteria for document {DocumentId}", criteriaInfos.Count, document.Id);
-        var evaluationResults = await promptServiceExecutor.ExecuteAsync<EvaluateCriteriaRequest, EvaluateCriteriaResponse>(
-            evaluateRequest, cancellationToken);
+        var evaluationResults = await semanticClient.EvaluateCriteriaAsync(
+            evaluateRequest.ToGrpc(), cancellationToken);
 
         if (evaluationResults == null || evaluationResults.CriteriaResults.Count == 0)
         {
             throw new Exception("Failed to evaluate document criteria or received empty results");
         }
 
-        return evaluationResults;
+        return evaluationResults.ToDomain();
     }
 
     private static (string, double) AnalysePromptResult(
@@ -147,13 +148,13 @@ public class SemanticKernelAiService(
             MaxScore = 100
         };
 
-        var summaryResponse = await promptServiceExecutor.ExecuteAsync<GenerateSummaryRequest, GenerateSummaryResponse>(summaryRequest, cancellationToken);
+        var summaryResponse = await semanticClient.GenerateSummaryAsync(summaryRequest.ToGrpc(), cancellationToken);
 
         if (summaryResponse == null || string.IsNullOrWhiteSpace(summaryResponse.Summary))
         {
             throw new Exception("Failed to generate summary");
         }
 
-        return summaryResponse;
+        return summaryResponse.ToDomain();
     }
 }
