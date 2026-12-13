@@ -29,21 +29,23 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysisTests",
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "SemanticAnalysis", "SemanticAnalysis", "{08919399-7D25-4359-B4C5-B70EAB079C5B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SemanticAnalysis.Service", "SemanticAnalysis.Service\SemanticAnalysis.Service.csproj", "{0A971196-FDEF-46C3-8C0C-856F01E36958}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SemanticAnalysis.Service", "src\SemanticAnalysis\SGS.SemanticAnalysis.Service\SemanticAnalysis.Service.csproj", "{0A971196-FDEF-46C3-8C0C-856F01E36958}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysis.Client", "SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj", "{013DE9A0-294C-4579-8E9B-B3750F50D48D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.SemanticAnalysis.Client", "src\SemanticAnalysis\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj", "{013DE9A0-294C-4579-8E9B-B3750F50D48D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Experiments", "SGS.Experiments\SGS.Experiments.csproj", "{46CA3C3A-EBB1-44AB-8820-FF623B0E42B0}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Grading", "src\Shared\SGS.Grading\SGS.Grading.csproj", "{6AE153EF-7BAD-4089-8D17-6723B3A111A4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.DocumentProcessing", "SGS.DocumentProcessing\SGS.DocumentProcessing.csproj", "{E04DF142-4079-45BB-BA10-C9CEED8F36A1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.DocumentProcessing", "src\DocumentProcessing\SGS.DocumentProcessing.Core\SGS.DocumentProcessing.csproj", "{E04DF142-4079-45BB-BA10-C9CEED8F36A1}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Academic", "Academic", "{DDA4E938-60F5-4A32-9EC4-56A13BC4A102}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SGS.Evidence", "src\Shared\SGS.Evidence\SGS.Evidence.csproj", "{AE745997-4D16-4F1C-86F8-5085C1321F17}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shared", "Shared", "{BAA2D3F2-A00E-4AB1-9A1D-E0AE80A790A9}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "DocumentProcessing", "DocumentProcessing", "{72DB578D-A9E0-4EB8-97C7-E9D83FF314C8}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -108,6 +110,7 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{E04DF142-4079-45BB-BA10-C9CEED8F36A1} = {72DB578D-A9E0-4EB8-97C7-E9D83FF314C8}
 		{AE745997-4D16-4F1C-86F8-5085C1321F17} = {BAA2D3F2-A00E-4AB1-9A1D-E0AE80A790A9}
 		{6AE153EF-7BAD-4089-8D17-6723B3A111A4} = {BAA2D3F2-A00E-4AB1-9A1D-E0AE80A790A9}
 		{8E556904-0638-4AEB-A1AD-D62C4E56632A} = {DDA4E938-60F5-4A32-9EC4-56A13BC4A102}

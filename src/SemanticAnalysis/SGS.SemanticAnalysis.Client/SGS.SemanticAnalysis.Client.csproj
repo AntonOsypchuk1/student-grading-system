@@ -7,7 +7,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <Protobuf Include="..\SemanticAnalysis.Service\Protos\semantic_analysis.proto" GrpcServices="Client" Link="Protos\semantic_analysis.proto" />
+        <Protobuf Include="..\SGS.SemanticAnalysis.Service\Protos\semantic_analysis.proto" GrpcServices="Client" Link="Protos\semantic_analysis.proto" />
     </ItemGroup>
 
     <ItemGroup>
@@ -20,7 +20,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\src\Academic\SGS.Academic.Domain\SGS.Domain.csproj" />
+      <ProjectReference Include="..\..\Academic\SGS.Academic.Domain\SGS.Domain.csproj" />
     </ItemGroup>
 
 </Project>

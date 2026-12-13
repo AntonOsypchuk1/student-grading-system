@@ -35,7 +35,7 @@
     <ItemGroup>
         <ProjectReference Include="..\SGS.Academic.Application\SGS.Application.csproj"/>
         <ProjectReference Include="..\SGS.Academic.Persistence\SGS.DbContext.csproj" />
-        <ProjectReference Include="..\..\..\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj" />
+        <ProjectReference Include="..\..\SemanticAnalysis\SGS.SemanticAnalysis.Client\SGS.SemanticAnalysis.Client.csproj" />
     </ItemGroup>
 
 </Project>

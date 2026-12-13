@@ -15,12 +15,14 @@
 │   │   ├── SGS.Academic.Application/ # SGS.Application.csproj
 │   │   ├── SGS.Academic.Domain/ # SGS.Domain.csproj
 │   │   └── SGS.Academic.Persistence/ # SGS.DbContext.csproj, EF Core
+│   ├── DocumentProcessing/
+│   │   └── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.csproj, обробка документів
+│   ├── SemanticAnalysis/
+│   │   ├── SGS.SemanticAnalysis.Service/ # SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
+│   │   └── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
 │   └── Shared/
 │       ├── SGS.Evidence/ # Формат і фрагменти доказів
 │       └── SGS.Grading/ # Сумісність стратегій оцінювання та експериментів
-├── SGS.DocumentProcessing/ # Обробка документів
-├── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
-├── SemanticAnalysis.Service/ # gRPC-сервіс та YAML-промпти
 ├── SGS.Experiments/ # CLI для досліджень
 ├── SGS.IntegrationTests/
 ├── SGS.ServicesTests/
@@ -111,7 +113,7 @@ dotnet ef migrations list --no-connect \
 ```bash
 dotnet run --project src/Academic/SGS.Academic.Api/SGS.API.csproj --launch-profile https
 # В іншому терміналі:
-dotnet run --project SemanticAnalysis.Service/SemanticAnalysis.Service.csproj --launch-profile https
+dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SemanticAnalysis.Service.csproj --launch-profile https
 ```
 
 За замовчуванням доступно на https://localhost:7248/api.
