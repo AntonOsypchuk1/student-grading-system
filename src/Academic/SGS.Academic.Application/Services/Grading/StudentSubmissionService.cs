@@ -87,7 +87,7 @@ public sealed class StudentSubmissionService(AppDbContext db)
 
     private sealed record JobInfo(Guid Id, Guid DocumentId, Guid AssignmentId, Guid RubricVersionId, AtomicEvaluationStatus Status);
     private sealed record ReviewInfo(Guid JobId, Guid GradeId, int PublishedGrade, double ApprovedScore, double MaxScore);
-    private sealed record Row(Document Document, JobInfo? Job, Grade? Grade, ReviewInfo? Review, bool Ambiguous);
+    private sealed record Row(SGS.Domain.Entities.Document Document, JobInfo? Job, Grade? Grade, ReviewInfo? Review, bool Ambiguous);
 
     private async Task<Row[]> LoadAsync(Guid userId, Guid? assignmentId, Guid? documentId, CancellationToken token)
     {
