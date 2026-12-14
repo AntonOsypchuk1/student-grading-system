@@ -10,9 +10,9 @@ public sealed class AtomicRubricVersion
     }
 
     public AtomicRubricVersion(Guid assignmentId, Guid publishedByUserId, string definitionJson,
-        string definitionSha256)
+        string definitionSha256, Guid? publicationId = null)
     {
-        Id = Guid.NewGuid();
+        Id = publicationId ?? Guid.NewGuid();
         AssignmentId = assignmentId;
         PublishedByUserId = publishedByUserId;
         PublishedAtUtc = DateTime.UtcNow;

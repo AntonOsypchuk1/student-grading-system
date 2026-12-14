@@ -49,6 +49,11 @@ export const getCourseById = async (id: string): Promise<CourseDto> => {
   return response.data;
 };
 
+export const updateCourse = async (id: string, data: CreateCourseCommand): Promise<CourseDto> => {
+  const response = await api.put<CourseDto>(`/courses/${id}`, data);
+  return response.data;
+};
+
 export const getCoursesByTeacher = async (teacherId: string): Promise<CourseDto[]> => {
   const response = await api.get<CourseDto[]>(`/courses/teacher/${teacherId}`);
   return response.data;
@@ -60,11 +65,11 @@ export const getCoursesByStudent = async (studentId: string): Promise<CourseDto[
 };
 
 export const assignTeacherToCourse = async (courseId: string, teacherId: string): Promise<boolean> => {
-  const response = await api.post<boolean>(`/courses/${courseId}/teachers/${teacherId})`);
+  const response = await api.post<boolean>(`/courses/${courseId}/teachers/${teacherId}`);
   return response.data;
 }
 
 export const assignGroupToCourse = async (courseId: string, groupId: string): Promise<boolean> => {
-  const response = await api.post<boolean>(`/courses/${courseId}/groups/${groupId})`);
+  const response = await api.post<boolean>(`/courses/${courseId}/groups/${groupId}`);
   return response.data;
 }

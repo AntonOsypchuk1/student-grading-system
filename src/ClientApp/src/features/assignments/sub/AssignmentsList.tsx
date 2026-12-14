@@ -1,12 +1,14 @@
 import styled from 'styled-components';
-import {AssignmentDto} from '../../../types/AssignmentTypes.ts';
+import {AssignmentDto, assignmentGroupIds} from '../../../types/AssignmentTypes.ts';
+import type {StudentsGroupDto} from '../../../types/GroupTypes.ts';
 import {Link} from "react-router-dom";
+import {AssignmentStatus} from './AssignmentStatus.tsx';
 
-const List = styled.div`
+const List = styled.div<{ $showTeacherStatus: boolean }>`
     display: grid;
     gap: 1rem;
     overflow-block: visible;
-    max-height: 60vh;
+    max-height: ${props => props.$showTeacherStatus ? 'none' : '60vh'};
 `;
 
 const AssignmentCard = styled.div`
@@ -46,6 +48,7 @@ const Description = styled.p`
 
 const Meta = styled.div`
     display: flex;
+    flex-wrap: wrap;
     gap: 1rem;
     font-size: 0.875rem;
     color: ${props => props.theme.colors.gray[500]};
@@ -59,9 +62,11 @@ const FallbackItem = styled.div`
 
 interface AssignmentsListProps {
   assignments: AssignmentDto[];
+  showTeacherStatus?: boolean;
+  groups?: StudentsGroupDto[];
 }
 
-export function AssignmentsList({assignments}: AssignmentsListProps) {
+export function AssignmentsList({assignments, showTeacherStatus = false, groups = []}: AssignmentsListProps) {
   if (!assignments?.length) {
     return (
       <FallbackItem>
@@ -71,23 +76,27 @@ export function AssignmentsList({assignments}: AssignmentsListProps) {
   }
 
   return (
-    <List>
-      {assignments.map(assignment => (
-        <AssignmentLink
-          key={assignment.id}
-          to={`/assignments/${assignment.id}`}
-        >
-          <AssignmentCard>
-            <Title>{assignment.title}</Title>
-            <Description>{assignment.description}</Description>
-            <Meta>
-              <span>Строк: {new Date(assignment.dueDate).toLocaleDateString()}</span>
-              <span>•</span>
-              <span>Макс. спроб: {assignment.maxAttempts}</span>
-            </Meta>
-          </AssignmentCard>
-        </AssignmentLink>
-      ))}
+    <List $showTeacherStatus={showTeacherStatus}>
+      {assignments.map(assignment => {
+        const groupIds = assignmentGroupIds(assignment);
+        const groupNames = groups.filter(group => groupIds.includes(group.id)).map(group => group.name);
+        return (
+          <AssignmentLink key={assignment.id} to={`/assignments/${assignment.id}`}>
+            <AssignmentCard>
+              <Title>{assignment.title}</Title>
+              {showTeacherStatus
+                ? <AssignmentStatus assignment={assignment}/>
+                : <Description>{assignment.description}</Description>}
+              <Meta>
+                <span>Строк: {new Date(assignment.dueDate).toLocaleDateString()}</span>
+                <span>•</span>
+                <span>Макс. спроб: {assignment.maxAttempts}</span>
+                {groupNames.length > 0 && <span>Групи: {groupNames.join(', ')}</span>}
+              </Meta>
+            </AssignmentCard>
+          </AssignmentLink>
+        );
+      })}
     </List>
   );
 }

@@ -55,8 +55,6 @@ const AssignmentGrades = () => {
     return <FallbackItem>Оцінок не знайдено</FallbackItem>;
   }
 
-  console.log(gradingResults);
-
   return (
     <GradesContainer>
       <Header>
@@ -85,10 +83,9 @@ const AssignmentGrades = () => {
               }
             </Td>
             <Td>
-              {!result.editedGrade && !result.generatedGrade ?
-                'Завантаження...' :
-                `${result.editedGrade ?? result.generatedGrade ?? 0} / 100`
-              }
+              {(result.editedGrade ?? result.generatedGrade) == null
+                ? 'Не оцінено'
+                : `${result.editedGrade ?? result.generatedGrade} / 100`}
             </Td>
             <Td>
               <GradeStatus $isFinalized={result.isFinalized ?? false}>

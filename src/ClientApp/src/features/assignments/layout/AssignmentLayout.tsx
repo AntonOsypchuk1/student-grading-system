@@ -17,6 +17,7 @@ export default function AssignmentLayout() {
     ];
     if (userRole === 'teacher')
       links.push(
+        {title: 'Рубрика', path: `/assignments/${assignmentId}/rubric`},
         {title: 'Студенти', path: `/assignments/${assignmentId}/students`},
         {title: 'Оцінки', path: `/assignments/${assignmentId}/grades`}
       );

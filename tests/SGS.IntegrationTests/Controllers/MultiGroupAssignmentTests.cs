@@ -54,6 +54,36 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(1, await db.Assignments.CountAsync(a => a.CourseId == data.CourseId));
         Assert.Equal(2, await db.AssignmentGroups.CountAsync(g => g.AssignmentId == assignment.Id));
+
+        var document = await TestDataSeeder.CreateTestDocumentAsync(db, assignment.Id, data.FirstUserId);
+        db.Grades.Add(new Grade
+        {
+            Id = Guid.NewGuid(), DocumentId = document.Id, AssignmentId = assignment.Id,
+            GeneratedGrade = 80, EditedGrade = 0, IsFinalized = true
+        });
+        await db.SaveChangesAsync();
+
+        var groups = await client.GetFromJsonAsync<GroupDto[]>($"/api/groups/course/{data.CourseId}");
+        var member = Assert.Single(groups!.Single(group => group.Id == data.FirstGroupId).Students);
+        Assert.Equal(data.FirstStudentId, member.Id);
+        Assert.Equal(data.FirstUserId, member.UserId);
+        Assert.NotEqual(member.Id, member.UserId);
+
+        var allGroups = await client.GetFromJsonAsync<CourseGradingDto>($"/api/grading/course/{data.CourseId}");
+        Assert.Equal(2, allGroups!.Students.Count);
+        var results = Assert.Single(allGroups.AssignmentResults).Results;
+        Assert.Equal(2, results.Count);
+        Assert.Equal(0, results.Single(result => result.StudentId == data.FirstStudentId).EditedGrade);
+        Assert.Null(results.Single(result => result.StudentId == data.SecondStudentId).SubmissionDate);
+
+        using var firstGroupOnly = await client.PostAsJsonAsync($"{BaseUrl}/create",
+            CreateCommand(data.CourseId, [data.FirstGroupId]));
+        Assert.Equal(HttpStatusCode.Created, firstGroupOnly.StatusCode);
+        var firstAssignment = await firstGroupOnly.Content.ReadFromJsonAsync<AssignmentDto>();
+        var updated = await client.GetFromJsonAsync<CourseGradingDto>($"/api/grading/course/{data.CourseId}");
+        Assert.Equal(2, updated!.AssignmentResults.Count);
+        var firstGroupResults = updated.AssignmentResults.Single(item => item.Id == firstAssignment!.Id).Results;
+        Assert.Equal(data.FirstStudentId, Assert.Single(firstGroupResults).StudentId);
     }
 
     [Theory]

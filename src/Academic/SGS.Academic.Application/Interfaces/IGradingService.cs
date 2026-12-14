@@ -14,6 +14,9 @@ public interface IGradingService
     Task<Result<CourseGradingDto>> GetGradingResultsByCourseAndGroupAsync(Guid courseId, Guid groupId, 
         CancellationToken cancellationToken = default);
 
+    Task<Result<CourseGradingDto?>> GetCourseGradebookAsync(Guid courseId, Guid? groupId,
+        CancellationToken cancellationToken = default);
+
     Task<Result<AnalysisResultDto?>> FinalizeGradeAsync(Guid gradeId, 
         CancellationToken cancellationToken = default);
 }

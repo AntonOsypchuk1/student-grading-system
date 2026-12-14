@@ -16,7 +16,7 @@ public static class AtomicRubricDefinitionCodec
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public static AtomicRubricVersion CreateVersion(Guid assignmentId, Guid teacherUserId,
-        AtomicRubricDefinition definition)
+        AtomicRubricDefinition definition, Guid? publicationId = null)
     {
         if (assignmentId == Guid.Empty || teacherUserId == Guid.Empty)
         {
@@ -30,7 +30,7 @@ public static class AtomicRubricDefinitionCodec
             throw new ArgumentException("The rubric definition exceeds the storage limit.");
         }
 
-        return new AtomicRubricVersion(assignmentId, teacherUserId, json, Hash(json));
+        return new AtomicRubricVersion(assignmentId, teacherUserId, json, Hash(json), publicationId);
     }
 
     public static AtomicRubricDefinition Read(AtomicRubricVersion version)

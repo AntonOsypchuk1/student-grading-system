@@ -148,21 +148,68 @@ public class GradingService(
         }
     }
 
+    public async Task<Result<CourseGradingDto?>> GetCourseGradebookAsync(Guid courseId, Guid? groupId,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await UnitOfWork.Courses.GetByIdAsync(courseId, cancellationToken);
+        if (course is null) return Result<CourseGradingDto?>.Success(null);
+
+        var groups = (await UnitOfWork.StudentsGroups.GetByCourseIdAsync(courseId, cancellationToken))
+            .Where(group => groupId is null || group.Id == groupId)
+            .ToDictionary(group => group.Id);
+        if (groupId.HasValue && !groups.ContainsKey(groupId.Value))
+            return Result<CourseGradingDto?>.Success(null);
+
+        var students = groups.Values.SelectMany(group => group.Students)
+            .OrderBy(student => student.Id)
+            .DistinctBy(student => student.UserId)
+            .OrderBy(student => student.User.FullName)
+            .ToList();
+        var gradebook = new CourseGradingDto
+        {
+            CourseId = course.Id,
+            CourseName = course.Title,
+            GroupId = groupId ?? Guid.Empty,
+            GroupName = groupId.HasValue ? groups[groupId.Value].Name : string.Empty,
+            Students = students.Select(student => new CourseGradebookStudentDto(student.Id, student.User.FullName))
+                .ToList()
+        };
+        var assignments = await UnitOfWork.Assignments.GetByCourseIdAsync(courseId, cancellationToken);
+        foreach (var assignment in assignments.OrderBy(item => item.DueDate).ThenBy(item => item.Id))
+        {
+            var matchingGroups = assignment.AssignmentGroups.Where(link => groups.ContainsKey(link.GroupId)).ToList();
+            if (matchingGroups.Count == 0 && groupId.HasValue) continue;
+
+            var eligibleUserIds = matchingGroups.SelectMany(link => groups[link.GroupId].Students)
+                .Select(student => student.UserId).ToHashSet();
+            var results = await BuildResultsAsync(assignment.Id,
+                students.Where(student => eligibleUserIds.Contains(student.UserId)), cancellationToken);
+            gradebook.AssignmentResults.Add(assignment.ToGradingDto(results));
+        }
+
+        return Result<CourseGradingDto?>.Success(gradebook);
+    }
+
     private async Task<List<GradingResultDto>> BuildResultsAsync(Guid assignmentId,
         IEnumerable<Student> students, CancellationToken cancellationToken)
     {
-        var results = new List<GradingResultDto>();
-        foreach (var student in students)
-        {
-            var document = await UnitOfWork.Documents
-                .GetDocumentByUserIdAndAssignmentIdAsync(student.Id, assignmentId, cancellationToken);
-            Grade? grade = null;
-            if (document is not null)
-                grade = (await UnitOfWork.Grades.GetByDocumentIdAsync(document.Id, cancellationToken)).FirstOrDefault();
+        var roster = students.ToList();
+        if (roster.Count == 0) return [];
 
-            results.Add(student.ToGradingResult(assignmentId, document, grade, grade?.Id ?? Guid.NewGuid()));
-        }
-        return results;
+        var latestDocuments = (await UnitOfWork.Documents.GetDocumentsByAssignmentIdAsync(assignmentId, cancellationToken))
+            .OrderByDescending(document => document.UploadedAt)
+            .ThenByDescending(document => document.Id)
+            .DistinctBy(document => document.UserId)
+            .ToDictionary(document => document.UserId);
+        var grades = (await UnitOfWork.Grades.GetByAssignmentIdAsync(assignmentId, cancellationToken))
+            .ToLookup(grade => grade.DocumentId);
+
+        return roster.Select(student =>
+        {
+            var document = latestDocuments.GetValueOrDefault(student.UserId);
+            var grade = document is null ? null : grades[document.Id].FirstOrDefault();
+            return student.ToGradingResult(assignmentId, document, grade, grade?.Id ?? Guid.NewGuid());
+        }).ToList();
     }
 
     public async Task<Result<AnalysisResultDto?>> FinalizeGradeAsync(Guid gradeId,

@@ -8,6 +8,7 @@ namespace SGS.Application.Mappings;
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target, AutoUserMappings = false)]
 public static partial class UserMapper
 {
+    [MapProperty(nameof(User.Id), nameof(UserDto.UserId))]
     [MapperIgnoreTarget(nameof(UserDto.GroupId))]
     [MapperIgnoreTarget(nameof(UserDto.Group))]
     [MapperIgnoreTarget(nameof(UserDto.Courses))]
@@ -21,6 +22,7 @@ public static partial class UserMapper
     public static UserDto ToDto(this Student source) => new()
     {
         Id = source.Id,
+        UserId = source.UserId,
         GroupId = source.GroupId,
         FullName = source.User?.FullName ?? string.Empty,
         Email = source.User?.Email ?? string.Empty,
@@ -31,6 +33,7 @@ public static partial class UserMapper
     internal static UserDto ToGroupMemberDto(this Student source) => new()
     {
         Id = source.Id,
+        UserId = source.UserId,
         FullName = source.User.FullName,
         Email = source.User.Email
     };
@@ -38,6 +41,7 @@ public static partial class UserMapper
     internal static TeacherDto ToCourseTeacherDto(this Teacher source) => new()
     {
         Id = source.Id,
+        UserId = source.UserId,
         FullName = source.User.FullName,
         Email = source.User.Email
     };

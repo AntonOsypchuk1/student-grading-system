@@ -26,6 +26,7 @@ export interface UserDto {
 }
 
 export interface StudentDto extends UserDto {
+  userId?: string | null;
   groupId: string;
 }
 

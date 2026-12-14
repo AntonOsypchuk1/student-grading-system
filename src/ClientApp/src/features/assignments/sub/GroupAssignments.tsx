@@ -14,24 +14,24 @@ const GroupHeader = styled.h2`
 `;
 
 interface GroupAssignmentsProps {
-  groupId: string;
+  groupId?: string;
   groupName: string;
   courseId: string;
+  showTeacherStatus?: boolean;
 }
 
-export function GroupAssignments({groupId, groupName, courseId}: GroupAssignmentsProps) {
+export function GroupAssignments({groupId, groupName, courseId, showTeacherStatus}: GroupAssignmentsProps) {
   const {getAssignmentsByGroupAndCourseQuery} = useAssignments({courseId, groupId});
-  const {data: assignments, isLoading} = getAssignmentsByGroupAndCourseQuery;
+  const {data: assignments, isLoading, isError} = getAssignmentsByGroupAndCourseQuery;
 
   if (isLoading) return <div>Завантаження завдань...</div>;
+  if (isError) return <div role="alert">Не вдалося завантажити завдання</div>;
   if (!assignments?.length) return <div>Завдань не знайдено</div>;
 
   return (
     <GroupContainer>
       <GroupHeader>{groupName}</GroupHeader>
-      {!isLoading && (
-        <AssignmentsList assignments={assignments}/>
-      )}
+      <AssignmentsList assignments={assignments} showTeacherStatus={showTeacherStatus}/>
     </GroupContainer>
   );
 }

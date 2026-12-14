@@ -5,7 +5,10 @@ namespace SGS.Application.Interfaces;
 
 public interface ICourseService
 {
-    Task<Result<CourseDto>> CreateCourseAsync(CreateCourseCommand command,
+    Task<Result<CourseDto>> CreateCourseAsync(CreateCourseCommand command, Guid teacherUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<CourseDto?>> UpdateCourseAsync(Guid courseId, Guid teacherUserId, UpdateCourseDto command,
         CancellationToken cancellationToken = default);
     
     Task<Result<IEnumerable<CourseDto>>> GetAllCoursesAsync(

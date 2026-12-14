@@ -1,219 +1,102 @@
-import {useFieldArray, useForm} from 'react-hook-form';
-import {FormInput} from "../../../components/form/FormInput.tsx";
-import {UpdateAssignmentCommand} from "../../../types/AssignmentTypes.ts";
-import {useGroups} from "../../../hooks/useGroups.ts";
-import {FormSelect} from "../../../components/form/FormSelect.tsx";
-import {useParams} from "react-router-dom";
-import {useAssignments, useAssignmentsMutation} from "../../../hooks/useAssignments.ts";
-import {Button, CriteriaGroup, Error, Field, FieldGroup, Form} from '../styles.ts';
-import {useEffect} from "react";
+import {type FormEvent} from 'react';
+import {Link, useNavigate, useParams} from 'react-router-dom';
+import styled from 'styled-components';
+import {useAssignments, useAssignmentsMutation} from '../../../hooks/useAssignments.ts';
+import {useAuthContext} from '../../../auth/AuthProvider.tsx';
+import {useLocalDraft} from '../../../hooks/useLocalDraft.ts';
+import {DiscardDraftButton, DraftStatus, FillExampleButton} from '../../../components/form/DraftStatus.tsx';
+import {assignmentExample} from '../setup/gitDemo.ts';
+import {useGroups} from '../../../hooks/useGroups.ts';
+import {AssignmentDto, assignmentGroupIds} from '../../../types/AssignmentTypes.ts';
+import {StudentsGroupDto} from '../../../types/GroupTypes.ts';
+import {AssignmentFields, isAssignmentFields, validAssignmentFields} from '../setup/AssignmentFields.tsx';
+import {Action, ErrorText, Panel, Row, SetupPage} from '../setup/SetupStyles.ts';
 
-const UpdateAssignmentForm = () => {
-  const {assignmentId} = useParams<{ assignmentId: string }>();
-  const {getAssignmentByIdQuery} = useAssignments({assignmentId});
-  const assignment = getAssignmentByIdQuery.data;
+const FormFooter = styled.div`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .75rem;
+`;
 
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    formState: {errors, isSubmitting}
-  } = useForm<UpdateAssignmentCommand>({
-    defaultValues: {
-      gradingCriteria: [{title: '', description: '', maxGrade: 0, weight: 0}]
-    }
-  });
+export default function UpdateAssignmentForm() {
+  const {assignmentId} = useParams();
+  const {user: {data: user}} = useAuthContext();
+  const {getAssignmentByIdQuery: assignment} = useAssignments({assignmentId});
+  const {getGroupsByCourseIdQuery: groups} = useGroups({courseId: assignment.data?.courseId});
 
-  useEffect(() => {
-    if (assignment) {
-      reset({
-        id: assignment.id,
-        groupId: assignment.groupId,
-        title: assignment.title,
-        description: assignment.description,
-        maxAttempts: assignment.maxAttempts,
-        dueDate: assignment.dueDate,
-        gradingCriteria: assignment.gradingCriteria?.map(criteria => ({
-          id: criteria.id,
-          title: criteria.title,
-          description: criteria.description,
-          maxGrade: criteria.maxGrade,
-          weight: criteria.weight
-        })) || []
-      });
-    }
-  }, [assignment, reset]);
-
-  const {fields, append, remove} = useFieldArray({
-    name: 'gradingCriteria',
-    control
-  });
-
-  if (fields.length != assignment?.gradingCriteria?.length) {
-    fields.splice(0, fields.length, ...(assignment?.gradingCriteria || []).map(criteria => ({
-      id: criteria.id,
-      title: criteria.title,
-      description: criteria.description,
-      maxGrade: criteria.maxGrade,
-      weight: criteria.weight
-    })));
+  if (assignment.isError || groups.isError) {
+    return <SetupPage>Не вдалося завантажити завдання або групи.</SetupPage>;
+  }
+  if (!assignment.data || !groups.data || !user) {
+    return <SetupPage>Завантаження...</SetupPage>;
   }
 
-  const {getGroupsByCourseIdQuery} = useGroups({courseId: assignment?.courseId});
-  const {data: groups} = getGroupsByCourseIdQuery;
-  const groupNames = groups?.map(group =>
-    ({value: group.id, label: group.name})) || [];
+  return <AssignmentEdit key={assignment.data.id} assignment={assignment.data} groups={groups.data} teacherId={user.id}/>;
+}
+
+function AssignmentEdit({assignment, groups, teacherId}: {assignment: AssignmentDto; groups: StudentsGroupDto[]; teacherId: string}) {
+  const navigate = useNavigate();
   const {updateAssignmentMutation} = useAssignmentsMutation();
-
-  const onSubmit = async (data: UpdateAssignmentCommand) => {
-    console.log(data)
-    try {
-      await updateAssignmentMutation.mutateAsync(data);
-      window.location.replace(`/assignments/${assignment?.id}`);
-    } catch (error) {
-      console.error('Error updating assignment:', error);
-    }
+  const assignmentPath = `/assignments/${assignment.id}`;
+  const {draft, saveDraft, clearDraft, storageError} = useLocalDraft(
+    `sgs:assignment-edit-draft:v1:${teacherId}:${assignment.id}`, isAssignmentFields,
+  );
+  const fields = draft ?? {
+    title: assignment.title,
+    description: assignment.description,
+    dueDate: assignment.dueDate.slice(0, 10),
+    attempts: String(assignment.maxAttempts),
+    groupIds: assignmentGroupIds(assignment),
   };
+  const isSubmitting = updateAssignmentMutation.isPending;
+  const valid = validAssignmentFields(fields);
 
-  if (getAssignmentByIdQuery.isLoading) {
-    return <div>Loading...</div>;
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!valid || isSubmitting) return;
+
+    try {
+      await updateAssignmentMutation.mutateAsync({
+        id: assignment.id,
+        title: fields.title.trim(),
+        description: fields.description,
+        dueDate: fields.dueDate === assignment.dueDate.slice(0, 10) ? assignment.dueDate : fields.dueDate,
+        maxAttempts: Number(fields.attempts),
+        groupIds: fields.groupIds,
+      });
+      if (draft) clearDraft(draft);
+      navigate(assignmentPath, {replace: true});
+    } catch {
+      // The mutation error is displayed below the form.
+    }
   }
 
   return (
-    <Form onSubmit={handleSubmit(onSubmit)}>
-      <Field>
-        <FormInput
-          label="Назва завдання"
-          register={register}
-          name="title"
-          rules={{required: 'Введіть назву завдання'}}
-          errors={errors}
-          type="text"
-        />
-        {errors.title && <Error>{errors.title.message}</Error>}
-      </Field>
-
-      <Field>
-        <FormInput
-          label="Опис завдання"
-          register={register}
-          {...register('description', {required: 'Введіть опис завдання'})}
-          rows={4}
-          errors={errors}
-        />
-      </Field>
-
-      <FieldGroup>
-        <Field>
-          <FormInput
-            label="Строк подання"
-            name="dueDate"
-            register={register}
-            rules={{required: 'Введіть строк подання'}}
-            type="date"
-            errors={errors}
-            defaultValue={assignment?.dueDate ? new Date(assignment.dueDate).toISOString().split('T')[0] : ''}
-          />
-        </Field>
-        <Field>
-          <FormInput
-            style={{maxWidth: '100%', width: '100%', textAlign: 'left'}}
-            label="Макс. спроб"
-            register={register}
-            {...register(`maxAttempts`, {
-              required: 'Введіть макс. спроби',
-              min: {value: 1, message: 'Min value is 1'},
-              max: {value: 10, message: 'Max value is 10'}
-            })}
-            type="number"
-            placeholder="Макс. спроби"
-            errors={errors}
-            min={1}
-            max={10}
-          />
-        </Field>
-        <Field>
-          <FormSelect
-            label="Група"
-            options={groupNames}
-            register={register}
-            {...register('groupId', {required: 'Виберіть групу'})}
-            errors={errors}
-            defaultValue={assignment?.groupId}
-          />
-        </Field>
-      </FieldGroup>
-
-      <Field>
-        <label>Критерії оцінювання</label>
-        {fields.map((field, index) => (
-          <CriteriaGroup key={field.id}>
-            <FormInput
-              type="text"
-              register={register}
-              {...register(`gradingCriteria.${index}.title`, {
-                required: 'Введіть назву критерію'
-              })}
-              placeholder="Назва критерію"
-              errors={errors}
-            />
-            <FormInput
-              type="text"
-              register={register}
-              {...register(`gradingCriteria.${index}.description`, {
-                required: 'Введіть опис критерію'
-              })}
-              placeholder="Опис критерію"
-              errors={errors}
-            />
-            <FormInput
-              register={register}
-              {...register(`gradingCriteria.${index}.maxGrade`, {
-                required: 'Макс. бали обов\'язкові',
-                min: {value: 1, message: 'Min value is 1'},
-                max: {value: 100, message: 'Max value is 100'}
-              })}
-              type="number"
-              placeholder="Макс. бал"
-              errors={errors}
-              min={1}
-              max={100}
-            />
-            <FormInput
-              register={register}
-              {...register(`gradingCriteria.${index}.weight`, {
-                required: 'Вага критерію обов\'язкова',
-                min: {value: 0.1, message: 'Min value is 0.1'},
-                max: {value: 1, message: 'Max value is 1'}
-              })}
-              type="number"
-              placeholder="Вага"
-              errors={errors}
-              min={0}
-              max={1}
-              step={0.1}
-            />
-            <Button style={{background: "#dc2626"}} disabled={fields.length <= 1} type="button"
-                    onClick={() => remove(index)}>
-              X
-            </Button>
-          </CriteriaGroup>
-        ))}
-        <Button
-          type="button"
-          onClick={() => append({id: '', title: '', description: '', maxGrade: 0, weight: 0})}
-          disabled={fields.length >= 5}
-        >
-          Додати критерій
-        </Button>
-      </Field>
-
-      <Button type="submit" disabled={isSubmitting}>
-        {isSubmitting ? 'Оновлюємо...' : 'Оновити завдання'}
-      </Button>
-    </Form>
+    <SetupPage>
+      <Row style={{justifyContent: 'space-between'}}>
+        <h2>Редагувати завдання</h2>
+        <FillExampleButton disabled={!!draft || isSubmitting} onClick={() => saveDraft({...fields, ...assignmentExample})}>
+          Заповнити приклад
+        </FillExampleButton>
+      </Row>
+      <Panel as="form" onSubmit={save}>
+        <fieldset disabled={isSubmitting} style={{display: 'grid', gap: '.75rem', border: 0, padding: 0, margin: 0, minWidth: 0}}>
+          <AssignmentFields value={fields} onChange={change => saveDraft({...fields, ...change})} groups={groups}/>
+        </fieldset>
+        {updateAssignmentMutation.isError && <ErrorText role="alert">Не вдалося оновити завдання. Перевірте дані та спробуйте ще раз.</ErrorText>}
+        <FormFooter>
+          <Row>
+            <Link to={assignmentPath}>До завдання</Link>
+            {draft && !isSubmitting && <DiscardDraftButton onDiscard={() => {
+              clearDraft(draft);
+              updateAssignmentMutation.reset();
+            }}/>}
+            <DraftStatus saved={!!draft} storageError={storageError}/>
+          </Row>
+          <Action type="submit" disabled={!valid || isSubmitting}>{isSubmitting ? 'Збереження…' : 'Зберегти зміни'}</Action>
+        </FormFooter>
+      </Panel>
+    </SetupPage>
   );
-};
-
-export default UpdateAssignmentForm;
+}

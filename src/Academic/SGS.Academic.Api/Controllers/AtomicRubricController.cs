@@ -15,7 +15,7 @@ public sealed class AtomicRubricController(AtomicRubricVersionService rubrics) :
     [HttpPost]
     [RequestSizeLimit(512 * 1024)]
     public async Task<IActionResult> Publish(Guid assignmentId, [FromBody] AtomicRubricDefinition definition,
-        CancellationToken cancellationToken)
+        [FromHeader(Name = "Idempotency-Key")] Guid? publicationId, CancellationToken cancellationToken)
     {
         if (!TryGetTeacherId(out Guid teacherId))
         {
@@ -24,10 +24,14 @@ public sealed class AtomicRubricController(AtomicRubricVersionService rubrics) :
 
         try
         {
-            var version = await rubrics.PublishAsync(teacherId, assignmentId, definition, cancellationToken);
+            var version = await rubrics.PublishAsync(teacherId, assignmentId, definition, cancellationToken, publicationId);
             return version is null
                 ? NotFound()
                 : CreatedAtAction(nameof(GetVersion), new { assignmentId, versionId = version.Id }, version);
+        }
+        catch (RubricPublicationConflictException ex)
+        {
+            return Conflict(new { error = ex.Message });
         }
         catch (ArgumentException ex)
         {

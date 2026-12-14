@@ -3,8 +3,6 @@ import {
   DashboardContainer,
   DashboardContent,
   DashboardHeader,
-  GroupItem,
-  GroupsList,
   LeftPanel,
   MainPanel,
   StatItem,
@@ -26,6 +24,7 @@ import {useMemo} from "react";
 import {CourseDto} from "../../../types/CourseTypes.ts";
 import {StudentsGroupDto} from "../../../types/GroupTypes.ts";
 import {ErrorMessage} from "../../courses/styles.ts";
+import {CourseGroups} from "../../courses/sub/CourseGroups.tsx";
 
 export default function TeacherDashboard() {
   const {user} = useAuth();
@@ -40,15 +39,12 @@ export default function TeacherDashboard() {
     return Array.from(map.values());
   }, [courses]);
 
-  console.log(courses)
-  console.log(allGroups)
-
   const assignmentQueries = useAssignmentsByGroups(allGroups, courses ?? []);
   const allAssignments = useMemo(() =>
-      assignmentQueries
+      Array.from(new Map(assignmentQueries
         .filter(query => query.data && !query.isError)
-        .flatMap(query => query.data)
-        .filter(Boolean),
+        .flatMap(query => query.data ?? [])
+        .map(assignment => [assignment.id, assignment] as const)).values()),
     [assignmentQueries]
   );
 
@@ -99,6 +95,7 @@ export default function TeacherDashboard() {
     <DashboardContainer>
       <DashboardHeader>
         <Title>Інформаційна панель вчителя</Title>
+        <Link to="/courses/new">+ Створити курс</Link>
         <Stats>
           <StatItem>
             <StatNumber>{stats.totalCourses}</StatNumber>
@@ -131,23 +128,7 @@ export default function TeacherDashboard() {
                   Завдання: {assignmentsByCourse[course.id]?.length ?? 0}
                 </div>
               </CourseStats>
-              <GroupsList>
-                {course.studentsGroups?.map(group => (
-                  <GroupItem key={group?.id}>
-                    {group?.name}
-                  </GroupItem>
-                ))}
-              </GroupsList>
-
-              <GroupsList>
-                {allGroups
-                  .filter(group => group?.courses?.some(c => c?.id === course.id))
-                  .map(group => (
-                    <GroupItem key={group?.id}>
-                      {group?.name}
-                    </GroupItem>
-                  ))}
-              </GroupsList>
+              <CourseGroups courseId={course.id} groups={course.studentsGroups ?? []} canManage/>
             </Widget>
           ))}
         </LeftPanel>
@@ -155,6 +136,7 @@ export default function TeacherDashboard() {
         <MainPanel>
           <WidgetTitle>Нещодавні завдання</WidgetTitle>
           <AssignmentsList
+            showTeacherStatus
             assignments={allAssignments
               .filter(assignment =>
                 assignment?.dueDate && !isNaN(new Date(assignment.dueDate).getTime())

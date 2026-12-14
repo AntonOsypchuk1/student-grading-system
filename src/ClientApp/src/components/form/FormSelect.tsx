@@ -14,6 +14,8 @@ interface FormSelectProps {
   rules?: RegisterOptions;
   errors: FieldErrors;
   defaultValue?: string;
+  placeholder?: string;
+  disabled?: boolean;
 }
 
 const SelectWrapper = styled.div`
@@ -75,28 +77,32 @@ export function FormSelect({
                              register,
                              rules,
                              errors,
-                             defaultValue
+                             defaultValue,
+                             placeholder = 'Виберіть варіант',
+                             disabled
                            }: FormSelectProps) {
   return (
     <SelectWrapper>
-      <Label>{label}</Label>
+      <Label htmlFor={name}>{label}</Label>
       <SelectContainer>
         <StyledSelect
           {...register(name, rules)}
+          id={name}
           hasError={Boolean(errors[name])}
+          defaultValue={defaultValue}
+          disabled={disabled}
         >
-          <option value="">Виберіть варіант</option>
+          <option value="">{placeholder}</option>
           {options.map((option) => (
             <option
               key={option.value}
               value={option.value}
-              selected={option.value === defaultValue}
             >
               {option.label}
             </option>
           ))}
         </StyledSelect>
-        <SelectIcon>
+        <SelectIcon aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor">
             <path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/>
           </svg>

@@ -7,6 +7,7 @@ interface UseGradingProps {
   assignmentId?: string;
   courseId?: string;
   groupId?: string;
+  teacherGradebook?: boolean;
 }
 
 export const useGrading = (props: UseGradingProps) => {
@@ -35,14 +36,16 @@ export const useGrading = (props: UseGradingProps) => {
   });
 
   const getGradingResultByCourseAndGroupQuery = useQuery({
-    queryKey: ["grades", props?.courseId, props?.groupId],
+    queryKey: ["grades", props.courseId, props.groupId, props.teacherGradebook],
     queryFn: async () => {
-      if (!props?.courseId || !props?.groupId) {
-        throw new Error("CourseId and GroupId are required.");
+      if (!props.courseId) throw new Error("Course ID is required.");
+      if (props.teacherGradebook) {
+        return gradingApi.getCourseGradebook(props.courseId, props.groupId);
       }
-      return await gradingApi.getGradingResultByCourseAndGroup(props.courseId, props.groupId);
+      if (!props.groupId) throw new Error("Group ID is required.");
+      return gradingApi.getGradingResultByCourseAndGroup(props.courseId, props.groupId);
     },
-    enabled: !!props?.courseId || !!props?.groupId
+    enabled: !!props.courseId && (!!props.groupId || !!props.teacherGradebook),
   });
 
   const editGradeMutation = useMutation({

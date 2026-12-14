@@ -26,6 +26,11 @@ export const getGradingResultByCourseAndGroup = async (courseId: string, groupId
   return response.data;
 };
 
+export const getCourseGradebook = async (courseId: string, groupId?: string): Promise<CourseGradingDto> => {
+  const response = await api.get<CourseGradingDto>(`/grading/course/${courseId}`, {params: {groupId}});
+  return response.data;
+};
+
 export const finalizeGrade = async (gradeId: string): Promise<AnalysisResultDto> => {
   const response = await api.put<AnalysisResultDto>(`/grading/finalize/${gradeId}`);
   return response.data;

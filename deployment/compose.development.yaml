@@ -1,0 +1,57 @@
+# Use with the root compose.yaml via deployment/dev-backend.sh.
+services:
+  migrate:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+    volumes:
+      - &academic-settings
+        type: bind
+        source: ./src/Academic/SGS.Academic.Api/appsettings.Development.json
+        target: /app/appsettings.Development.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  academic-api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AtomicEvaluation__Enabled: !reset null
+      AtomicEvaluation__Model: !reset null
+      AtomicEvaluation__Provider: !reset null
+      AtomicEvaluation__MaxTokens: !reset null
+      AtomicEvaluation__ReviewBudget: !reset null
+    volumes:
+      - *academic-settings
+
+  document-processing:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      DocumentOcr__Languages: !reset null
+      DocumentDiagramRecognition__Enabled: !reset null
+    volumes:
+      - type: bind
+        source: ./src/DocumentProcessing/SGS.DocumentProcessing.Service/appsettings.Development.json
+        target: /app/appsettings.Development.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  semantic-analysis:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      SemanticKernelSettings__Provider: !reset null
+      SemanticKernelSettings__OpenRouter__Model: !reset null
+      SemanticKernelSettings__OpenRouter__MaxTokens: !reset null
+      SemanticKernelSettings__OpenRouter__ApiKey: !reset null
+      SemanticKernelSettings__OpenAI__Model: !reset null
+      SemanticKernelSettings__OpenAI__ApiKey: !reset null
+      SemanticKernelSettings__AzureOpenAI__Model: !reset null
+      SemanticKernelSettings__AzureOpenAI__ApiKey: !reset null
+      SemanticKernelSettings__AzureOpenAI__Endpoint: !reset null
+    volumes:
+      - type: bind
+        source: ./src/SemanticAnalysis/SGS.SemanticAnalysis.Service/appsettings.Development.json
+        target: /app/appsettings.Development.json
+        read_only: true
+        bind:
+          create_host_path: false

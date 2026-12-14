@@ -1,3 +1,4 @@
+import type {InputHTMLAttributes} from 'react';
 import styled, {css} from 'styled-components';
 import {FieldErrors, RegisterOptions, UseFormRegister} from 'react-hook-form';
 
@@ -74,6 +75,8 @@ interface FormInputProps {
   min?: string | number;
   max?: string | number;
   rows?: number;
+  maxLength?: number;
+  inputMode?: InputHTMLAttributes<HTMLInputElement>['inputMode'];
   style?: React.CSSProperties;
   defaultValue?: string | number;
 }
@@ -90,6 +93,8 @@ export function FormInput({
                             min,
                             max,
                             rows,
+                            maxLength,
+                            inputMode,
                             style,
                             defaultValue
                           }: FormInputProps) {
@@ -118,6 +123,7 @@ export function FormInput({
             placeholder={placeholder}
             hasError={Boolean(errors[name])}
             rows={rows}
+            maxLength={maxLength}
             style={style}
             value={defaultValue}
           />
@@ -128,6 +134,8 @@ export function FormInput({
             {...register(name, rules)}
             id={name}
             type={type}
+            inputMode={inputMode}
+            maxLength={maxLength}
             placeholder={placeholder}
             hasError={Boolean(errors[name])}
             style={style}

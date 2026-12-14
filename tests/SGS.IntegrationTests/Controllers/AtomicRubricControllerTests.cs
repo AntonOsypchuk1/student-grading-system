@@ -13,6 +13,31 @@ namespace SGS.IntegrationTests.Controllers;
 public sealed class AtomicRubricControllerTests(CustomWebApplicationFactory<Program> factory) : BaseControllerTests
 {
     [Fact]
+    public async Task Publish_RepeatOperation_ReturnsSameVersion()
+    {
+        using var client = factory.CreateClient();
+        await AuthenticateAsTeacher(client);
+        var (owned, _, _) = await CreateAssignmentsAsync();
+        var url = $"/api/assignments/{owned}/atomic-rubrics";
+        Guid id = Guid.NewGuid();
+        client.DefaultRequestHeaders.Add("Idempotency-Key", id.ToString());
+        var definition = new AtomicRubricDefinition("Explain the model.", 10,
+            [new AtomicCriterionDefinition("c1", "Model", 10, 10,
+                [new AtomicItemDefinition("i1", 10, "Show the model", "Cite the diagram")])]);
+
+        using var first = await client.PostAsJsonAsync(url, definition);
+        using var retry = await client.PostAsJsonAsync(url, definition);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        var version = await retry.Content.ReadFromJsonAsync<AtomicRubricVersionDto>();
+        Assert.Equal(id, version!.Id);
+        Assert.Equal(id, Assert.Single((await client.GetFromJsonAsync<AtomicRubricVersionSummaryDto[]>(url))!).Id);
+
+        using var changed = await client.PostAsJsonAsync(url, definition with { Question = "Different definition." });
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+    }
+
+    [Fact]
     public async Task OnlyCourseTeacherCanPublishAndRetrieveImmutableRubricVersions()
     {
         using var client = factory.CreateClient();
