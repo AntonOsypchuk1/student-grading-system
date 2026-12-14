@@ -13,6 +13,7 @@ public class AssignmentRepository(AppDbContext context)
     {
         return Context.Assignments
             .Include(a => a.GradingCriteria)
+            .Include(a => a.AssignmentGroups).ThenInclude(g => g.Group)
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
     }
 
@@ -20,7 +21,8 @@ public class AssignmentRepository(AppDbContext context)
         CancellationToken cancellationToken = default)
     {
         return await Context.Assignments
-            .Where(a => a.GroupId == groupId && a.CourseId == courseId)
+            .Include(a => a.AssignmentGroups).ThenInclude(g => g.Group)
+            .Where(a => a.CourseId == courseId && a.AssignmentGroups.Any(g => g.GroupId == groupId))
             .ToListAsync(cancellationToken);
     }
     
@@ -42,13 +44,15 @@ public class AssignmentRepository(AppDbContext context)
     public async Task<IEnumerable<Assignment>> GetByGroupIdAsync(Guid groupId, CancellationToken cancellationToken = default)
     {
         return await Context.Assignments
-            .Where(a => a.GroupId == groupId)
+            .Include(a => a.AssignmentGroups).ThenInclude(g => g.Group)
+            .Where(a => a.AssignmentGroups.Any(g => g.GroupId == groupId))
             .ToListAsync(cancellationToken);
     }
     
     public async Task<IEnumerable<Assignment>> GetByCourseIdAsync(Guid courseId, CancellationToken cancellationToken = default)
     {
         return await Context.Assignments
+            .Include(a => a.AssignmentGroups).ThenInclude(g => g.Group)
             .Where(a => a.CourseId == courseId)
             .ToListAsync(cancellationToken);
     }

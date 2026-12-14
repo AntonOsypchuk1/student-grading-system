@@ -122,7 +122,7 @@ public static class TestDataSeeder
         Assignment = new Assignment
         {
             Id = GuidAssignment,
-            GroupId = Group.Id,
+            AssignmentGroups = [new AssignmentGroup { GroupId = Group.Id }],
             CourseId = Course1.Id,
             Title = "Algebra Test",
             Description = "Solve Algebra problems",
@@ -183,7 +183,7 @@ public static class TestDataSeeder
         var assignment = new Assignment
         {
             Id = Guid.NewGuid(),
-            GroupId = GuidGroup,
+            AssignmentGroups = [new AssignmentGroup { GroupId = GuidGroup }],
             CourseId = GuidCourse1,
             Title = title,
             Description = description,

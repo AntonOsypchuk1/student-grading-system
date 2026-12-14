@@ -53,7 +53,8 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         var teacher = new Teacher { Id = Guid.NewGuid(), User = teacherUser, UserId = _teacherId };
         var group = new StudentsGroup { Id = Guid.NewGuid(), Name = "Test group", CreatedAt = DateTime.UtcNow };
         var course = new Course { Id = Guid.NewGuid(), Title = "Test course", Description = "Test", Teachers = [teacher] };
-        var assignment = new Assignment { Id = _assignmentId, CourseId = course.Id, GroupId = group.Id,
+        var assignment = new Assignment { Id = _assignmentId, CourseId = course.Id,
+            AssignmentGroups = [new AssignmentGroup { GroupId = group.Id }],
             Title = "Test assignment", Description = "Test", DueDate = DateTime.UtcNow.AddDays(1), MaxAttempts = 1 };
         _db.Users.AddRange(teacherUser, studentUser);
         _db.Teachers.Add(teacher);

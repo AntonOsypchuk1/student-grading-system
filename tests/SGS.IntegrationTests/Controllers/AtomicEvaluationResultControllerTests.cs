@@ -186,7 +186,8 @@ public sealed class AtomicEvaluationResultControllerTests(CustomWebApplicationFa
         AtomicEvaluationJob SeedJob(Guid courseId)
         {
             var assignment = new Assignment { Id = Guid.NewGuid(), CourseId = courseId,
-                GroupId = TestDataSeeder.GuidGroup, Title = "Result test", Description = "Result test",
+                AssignmentGroups = [new AssignmentGroup { GroupId = TestDataSeeder.GuidGroup }],
+                Title = "Result test", Description = "Result test",
                 DueDate = DateTime.UtcNow.AddDays(1), MaxAttempts = 1 };
             var document = new Document { Id = Guid.NewGuid(), AssignmentId = assignment.Id,
                 UserId = TestDataSeeder.GuidStudent, FileName = "submission.pdf",

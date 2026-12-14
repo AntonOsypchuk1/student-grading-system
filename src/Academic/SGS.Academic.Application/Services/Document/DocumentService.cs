@@ -30,6 +30,10 @@ public class DocumentService(
                     return Result<DocumentDto>.Failure("Assignment not found");
                 }
 
+                var studentGroup = await UnitOfWork.StudentsGroups.GetByStudentIdAsync(command.UserId, cancellationToken);
+                if (studentGroup is null || !assignment.AssignmentGroups.Any(g => g.GroupId == studentGroup.Id))
+                    return Result<DocumentDto>.Failure("The student is not assigned to this assignment.");
+
                 string filePath =
                     await fileStorageService.SaveFileAsync(command.FileName, command.FileContent, cancellationToken);
                 Logger.LogInformation("File saved successfully at: {FilePath}", filePath);

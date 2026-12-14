@@ -113,7 +113,7 @@ public sealed class AtomicRubricControllerTests(CustomWebApplicationFactory<Prog
     {
         Id = Guid.NewGuid(),
         CourseId = courseId,
-        GroupId = TestDataSeeder.GuidGroup,
+        AssignmentGroups = [new AssignmentGroup { GroupId = TestDataSeeder.GuidGroup }],
         Title = "Atomic rubric API test",
         Description = "Explicitly authored rubric",
         MaxAttempts = 1,

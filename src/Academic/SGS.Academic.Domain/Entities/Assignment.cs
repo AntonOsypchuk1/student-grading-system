@@ -7,9 +7,6 @@ namespace SGS.Domain.Entities;
 public class Assignment : BaseEntity
 {
     [Required]
-    public Guid GroupId { get; set; }
-
-    [Required]
     public Guid CourseId { get; set; }
 
     [Required]
@@ -24,12 +21,10 @@ public class Assignment : BaseEntity
     [Required]
     public DateTime DueDate { get; set; }
 
-    [ForeignKey(nameof(GroupId))]
-    public StudentsGroup Group { get; set; } = null!;
-
     [ForeignKey(nameof(CourseId))]
     public Course Course { get; set; } = null!;
 
+    public ICollection<AssignmentGroup> AssignmentGroups { get; set; } = [];
     public ICollection<Document> Documents { get; set; } = [];
     
     public ICollection<GradingCriteria> GradingCriteria { get; set; } = [];
