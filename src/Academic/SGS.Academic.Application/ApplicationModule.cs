@@ -22,9 +22,19 @@ public static class ApplicationModule
         services.AddLogging();
         services.AddServices();
         services.AddApplicationValidation();
+        var evaluationOptions = configuration.GetSection(AtomicEvaluationOptions.SectionName)
+            .Get<AtomicEvaluationOptions>() ?? new AtomicEvaluationOptions();
+        evaluationOptions.Validate();
+        services.AddSingleton(evaluationOptions);
+        services.AddScoped<AtomicEvaluationJobService>();
+        services.AddScoped<AtomicEvaluationProcessor>();
         if (registerDocumentProcessingClient)
         {
             services.AddDocumentProcessingClient(configuration);
+            if (evaluationOptions.Enabled)
+            {
+                services.AddHostedService<AtomicEvaluationWorker>();
+            }
         }
         services.AddScoped<IFileStorageService, RemoteFileStorageService>();
         services.AddScoped<IDocumentService, DocumentService>();

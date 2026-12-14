@@ -68,4 +68,6 @@ public class DocumentRepository(AppDbContext context)
 
         await CreateAsync(document, cancellationToken);
     }
+    public Task<bool> HasAtomicEvaluationAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+        Context.AtomicEvaluationJobs.AnyAsync(job => job.DocumentId == documentId, cancellationToken);
 }

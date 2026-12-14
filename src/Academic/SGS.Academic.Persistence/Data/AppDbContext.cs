@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
     public DbSet<AnalysisResults> AnalysisResults { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<AtomicRubricVersion> AtomicRubricVersions { get; set; }
+    public DbSet<AtomicEvaluationJob> AtomicEvaluationJobs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -96,6 +97,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
             entity.HasOne<Assignment>(gc => gc.Assignment)
                 .WithMany(a => a.GradingCriteria)
                 .HasForeignKey(gc => gc.AssignmentId);
+        });
+
+        modelBuilder.Entity<AtomicEvaluationJob>(entity =>
+        {
+            entity.HasKey(j => j.Id);
+            entity.Property(j => j.Status).IsConcurrencyToken();
+            entity.Property(j => j.StorageId).HasMaxLength(64).IsRequired();
+            entity.Property(j => j.Model).HasMaxLength(200).IsRequired();
+            entity.Property(j => j.Provider).HasMaxLength(200).IsRequired();
+            entity.Property(j => j.FailureCode).HasMaxLength(100);
+            entity.Property(j => j.ExtractionSnapshotId).HasMaxLength(64);
+            entity.HasIndex(j => j.DocumentId).IsUnique();
+            entity.HasIndex(j => new { j.Status, j.CreatedAtUtc });
+            entity.HasOne<Document>().WithMany().HasForeignKey(j => j.DocumentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Assignment>().WithMany().HasForeignKey(j => j.AssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AtomicRubricVersion>().WithMany().HasForeignKey(j => j.RubricVersionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(j => j.RequestedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<AtomicRubricVersion>(entity =>
