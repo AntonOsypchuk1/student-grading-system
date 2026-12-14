@@ -3,6 +3,7 @@ import {useGroups} from "../../../hooks/useGroups.ts";
 import {useCoursesByTeacher} from "../../../hooks/useCourses.ts";
 import {ErrorMessage, LoadingWrapper} from "../styles.ts";
 import styled from 'styled-components';
+import {compactButton} from '../../../styles/compactButton.ts';
 import {GroupAssignments} from "../../assignments/sub/GroupAssignments.tsx";
 import {useAuthContext} from "../../../auth/AuthProvider.tsx";
 import {useState} from "react";
@@ -22,7 +23,7 @@ const FloatingButton = styled.button`
     position: absolute;
     bottom: 0;
     right: 0;
-    padding: 0.75rem 1.5rem;
+    ${compactButton}
     background-color: ${props => props.theme.colors.primary};
     color: white;
     border: none;

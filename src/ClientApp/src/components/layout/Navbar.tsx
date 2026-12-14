@@ -1,6 +1,7 @@
 import React from "react";
 import {Link, useNavigate} from "react-router-dom";
 import styled from 'styled-components';
+import {compactButton} from '../../styles/compactButton.ts';
 import {useAuthContext} from "../../auth/AuthProvider";
 
 const Nav = styled.nav`
@@ -66,7 +67,7 @@ const LoginLink = styled(Link)`
 const RegisterLink = styled(Link)`
     background-color: ${props => props.theme.colors.primary};
     color: ${props => props.theme.colors.white};
-    padding: 0.5rem 1rem;
+    ${compactButton}
     border-radius: 0.5rem;
     transition: background-color ${props => props.theme.transitions.default};
     text-decoration: none;
@@ -79,7 +80,7 @@ const RegisterLink = styled(Link)`
 const LogoutButton = styled.button`
     background-color: ${props => props.theme.colors.danger};
     color: ${props => props.theme.colors.white};
-    padding: 0.5rem 1rem;
+    ${compactButton}
     border-radius: 0.5rem;
     transition: background-color ${props => props.theme.transitions.default};
 

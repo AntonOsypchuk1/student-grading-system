@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import {compactButton} from '../../styles/compactButton.ts';
 
 export const Container = styled.div`
     padding: 1.5rem;
@@ -43,7 +44,7 @@ export const Input = styled.input`
 `;
 
 export const Button = styled.button`
-    padding: 0.5rem 1rem;
+    ${compactButton}
     background-color: #2563eb;
     color: white;
     border-radius: 0.25rem;

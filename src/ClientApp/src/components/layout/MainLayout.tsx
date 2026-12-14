@@ -23,6 +23,7 @@ const Container = styled.div`
 
 const Main = styled.main<{ hasUser: boolean }>`
     flex-grow: 1;
+    min-width: 0;
     margin-left: 2rem;
     padding: 1rem;
     border-radius: 1rem;

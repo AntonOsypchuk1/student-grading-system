@@ -1,4 +1,5 @@
 import styled, {keyframes} from 'styled-components';
+import {compactButton} from '../../styles/compactButton.ts';
 
 interface FormSubmitButtonProps {
   isSubmitting: boolean;
@@ -17,11 +18,12 @@ const spin = keyframes`
 `;
 
 const StyledButton = styled.button<{ variant: "primary" | "success" }>`
-    width: 100%;
+    align-self: center;
+    max-width: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.75rem 1rem;
+    ${compactButton}
     color: ${props => props.theme.colors.white};
     font-weight: 500;
     border-radius: 0.5rem;

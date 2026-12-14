@@ -12,6 +12,7 @@ import {
 } from "../../../components/shared/StyledComponents.ts";
 import {useState} from "react";
 import styled from "styled-components";
+import {compactButton} from '../../../styles/compactButton.ts';
 import DocumentItem from "../../documents/DocumentItem.tsx";
 import {PdfPreview} from "../sub/PdfPreview.tsx";
 
@@ -26,7 +27,7 @@ const BackButton = styled.button`
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 1rem;
+    ${compactButton}
     margin-bottom: 1rem;
     background: none;
     border: none;

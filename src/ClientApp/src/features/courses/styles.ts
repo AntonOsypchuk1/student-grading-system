@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import {compactButton} from '../../styles/compactButton.ts';
 import {Link} from "react-router-dom";
 
 export const Container = styled.div`
@@ -285,12 +286,11 @@ export const SubmissionsCount = styled.span`
 `;
 
 export const ViewDetailsButton = styled(Link)`
-    padding: 0.5rem 1rem;
+    ${compactButton}
     background: ${props => props.theme.colors.primary};
     color: white;
     border-radius: 4px;
     text-decoration: none;
-    font-size: 0.875rem;
     transition: all 0.2s ease;
 
     &:hover {

@@ -1,9 +1,10 @@
 import styled from "styled-components";
+import {compactButton} from '../../styles/compactButton.ts';
 import {DocumentDto} from "../../types/DocumentTypes.ts";
 import {useDocuments} from "../../hooks/useDocuments.ts";
 
 const ActionButton = styled.button`
-    padding: 0.5rem 1rem;
+    ${compactButton}
     border-radius: 4px;
     border: 1px solid ${props => props.theme.colors.gray[300]};
     background: white;

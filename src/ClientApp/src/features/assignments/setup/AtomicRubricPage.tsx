@@ -11,7 +11,7 @@ import {useDocuments} from '../../../hooks/useDocuments.ts';
 import {useLocalDraft} from '../../../hooks/useLocalDraft.ts';
 import {getRubric, listRubrics, publishRubric} from '../../../api/apiEndpoints/AtomicRubricApi.ts';
 import type {AtomicRubricVersionSummary} from '../../../types/AtomicRubricTypes.ts';
-import {Action, ErrorText, Hint, Panel, Row, SetupPage} from './SetupStyles.ts';
+import {Action, AssignmentPage, AssignmentPageHeader, ErrorText, Hint, Panel, Row} from './SetupStyles.ts';
 import {RubricEditor, RubricReadOnly} from './RubricEditor.tsx';
 import {isRubricPublication, rubricPublicationKey} from './rubricPublication.ts';
 import {buildRubric, draftFromRubric, emptyRubric, isRubricDraft, rubricDraftKey} from './rubricDraft.ts';
@@ -28,7 +28,7 @@ export default function AtomicRubricPage() {
   const {user: {data: user}} = useAuthContext();
 
   if (user?.role.toLowerCase() !== 'teacher') {
-    return <SetupPage>Доступно лише викладачам.</SetupPage>;
+    return <AssignmentPage>Доступно лише викладачам.</AssignmentPage>;
   }
 
   const storageKey = rubricDraftKey(user.id, assignmentId);
@@ -120,15 +120,30 @@ function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; sto
     }
   }
 
-  if (versions.isPending || assignment.isPending) return <SetupPage>Завантаження...</SetupPage>;
+  if (versions.isPending || assignment.isPending) return <AssignmentPage>Завантаження...</AssignmentPage>;
   if (versions.isError || assignment.isError || !assignment.data) {
-    return <SetupPage>Не вдалося отримати рубрики або завдання.</SetupPage>;
+    return <AssignmentPage>Не вдалося отримати рубрики або завдання.</AssignmentPage>;
   }
 
   return (
-    <SetupPage>
-      <h2>Рубрика оцінювання</h2>
-      <Hint>{assignment.data.title}</Hint>
+    <AssignmentPage>
+      <AssignmentPageHeader>
+        <div>
+          <h2>Рубрика оцінювання</h2>
+          <Hint>{assignment.data.title}</Hint>
+        </div>
+        {(latestId || pendingPublication) && (
+          <Row>
+            <Action type="button" $secondary onClick={() => {
+              if (pendingPublication) void versions.refetch();
+              setHistoryOpen(true);
+            }}>Історія версій</Action>
+            {!editing && !pendingPublication && editableDraft && (
+              <Action type="button" onClick={() => saveDraft(editableDraft)}>Редагувати рубрику</Action>
+            )}
+          </Row>
+        )}
+      </AssignmentPageHeader>
       {error && <ErrorText role="alert">{error}</ErrorText>}
       {pendingPublication && (
         <Panel>
@@ -173,26 +188,16 @@ function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; sto
       ) : latestId && <>
         {latest.isLoading ? <Hint>Завантаження рубрики...</Hint> :
           latest.isError ? <ErrorText>Не вдалося отримати рубрику.</ErrorText> :
-            latest.data && <RubricReadOnly definition={latest.data.definition} showQuestion/>}
-        {!pendingPublication && latest.data && (
-          editableDraft ? (
-            <Row><Action type="button" onClick={() => saveDraft(editableDraft)}>Редагувати рубрику</Action></Row>
-          ) : <Hint>Редактор не підтримує схему балів цієї версії.</Hint>
+            latest.data && <RubricReadOnly definition={latest.data.definition}/>}
+        {!pendingPublication && latest.data && !editableDraft && (
+          <Hint>Редактор не підтримує схему балів цієї версії.</Hint>
         )}
       </>}
       {(publicationStorageError || (storageError && (!editing || confirm || pendingPublication))) && <DraftStatus saved={false} storageError/>}
-      {(latestId || pendingPublication) && (
-        <Row>
-          <Action type="button" $secondary onClick={() => {
-            if (pendingPublication) void versions.refetch();
-            setHistoryOpen(true);
-          }}>Історія версій</Action>
-        </Row>
-      )}
       {historyOpen && (
         <RubricHistory assignmentId={assignmentId} versions={publishedVersions} onClose={() => setHistoryOpen(false)}/>
       )}
-    </SetupPage>
+    </AssignmentPage>
   );
 }
 

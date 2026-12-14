@@ -1,6 +1,7 @@
 // components/documents/GradeEditor.tsx
 import React, {useEffect, useState} from 'react';
 import styled from 'styled-components';
+import {compactButton} from '../../styles/compactButton.ts';
 import {useGrading} from '../../hooks/useGrading';
 import {AnalysisResultDto} from "../../types/AnalysisTypes.ts";
 
@@ -37,7 +38,7 @@ const EditableGradeBox = styled(GradeBox)`
 `;
 
 const ActionButton = styled.button`
-    padding: 0.5rem 1rem;
+    ${compactButton}
     border-radius: 4px;
     border: 1px solid ${props => props.theme.colors.gray[300]};
     background: white;
