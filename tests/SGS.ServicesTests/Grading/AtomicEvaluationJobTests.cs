@@ -423,6 +423,157 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         Assert.Empty(Assert.Single(result.Evidence).PageNumbers);
     }
 
+    private AtomicGradeReviewService Reviews => new(_db, new TeacherAssignmentAccess(_db),
+        NullLogger<AtomicGradeReviewService>.Instance);
+
+    [Fact]
+    public async Task TeacherFinalizationCalculatesWeightedGradeAndPreservesAiArtifacts()
+    {
+        // Different criterion scales and relative weights; never sum raw points as a grade.
+        _version = AtomicRubricDefinitionCodec.CreateVersion(_assignmentId, _teacherId,
+            new AtomicRubricDefinition("Review work", 12,
+                [new AtomicCriterionDefinition("c1", "First", 4, 1,
+                    [new AtomicItemDefinition("i1", 1, "First item", "Cite evidence"),
+                     new AtomicItemDefinition("i2", 3, "Second item", "Cite evidence")]),
+                 new AtomicCriterionDefinition("c2", "Second", 2, 3,
+                    [new AtomicItemDefinition("i3", 2, "Third item", "Cite evidence")])]));
+        _db.AtomicRubricVersions.Add(_version);
+        await _db.SaveChangesAsync();
+        var job = await ClaimAsync();
+        var snapshot = Snapshot();
+        var response = Response(snapshot.ContextSha256);
+        AtomicItemResult Item(string id, string state, double credit) => new()
+        {
+            Judgment = new AtomicItemJudgment { ItemId = id, State = state, Explanation = "Test judgment" },
+            EffectiveState = state, EffectiveCredit = credit
+        };
+        foreach (var pass in new[] { response.Initial, response.Verified })
+        {
+            pass.MaxScore = 12;
+            pass.CandidateScore = 3;
+            pass.ConditionalUpperScore = 3;
+            pass.Criteria.Clear();
+            pass.Criteria.Add(new AtomicCriterionResult { Id = "c1", MaxScore = 4, ConfirmedPoints = 4,
+                Items = { Item("i1", "Supported", 0.75), Item("i2", "Supported", 2.25) } });
+            pass.Criteria.Add(new AtomicCriterionResult { Id = "c2", MaxScore = 2,
+                Items = { Item("i3", "Contradicted", 9) } });
+        }
+        byte[] payload = response.ToByteArray();
+        job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
+        job.Finish(AtomicEvaluationStatus.ReviewRequired, null, payload);
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var command = new FinalizeAtomicEvaluationCommand([
+            new("i1", true), new("i2", false, "Required explanation missing in the original PDF."),
+            new("i3", true, "Confirmed in the original PDF despite the AI judgment.")], "Reviewed original submission.");
+        Assert.Equal(AtomicReviewOutcome.NotFound, (await Reviews.FinalizeAsync(_studentId, job.Id, command, default)).Outcome);
+        Assert.Null(await Reviews.GetAsync(_studentId, job.Id, default));
+        var result = await Reviews.FinalizeAsync(_teacherId, job.Id, command, default);
+        Assert.Equal(AtomicReviewOutcome.Published, result.Outcome);
+        var review = Assert.IsType<AtomicGradeReviewDto>(result.Review);
+        Assert.Equal(3d, review.CandidateScore);
+        Assert.Equal(9.75d, review.ApprovedScore);
+        Assert.Equal(12d, review.MaxScore);
+        Assert.Equal(81, review.PublishedGrade);
+        Assert.Equal(_teacherId, review.ReviewedByUserId);
+        Assert.Equal(0d, review.Decisions.Single(d => d.ItemId == "i2").ApprovedWeightedCredit);
+        Assert.Equal(9d, review.Decisions.Single(d => d.ItemId == "i3").ApprovedWeightedCredit);
+        var grade = await _db.Grades.SingleAsync();
+        Assert.Equal(25, grade.GeneratedGrade);
+        Assert.Equal(81, grade.EditedGrade);
+        Assert.True(grade.IsFinalized);
+        Assert.Equal(grade.Id, review.GradeId);
+        var compatibility = await _db.AnalysisResults.SingleAsync();
+        Assert.Equal(grade.Id, compatibility.GradeId);
+        Assert.True(compatibility.IsApproved);
+        Assert.Empty(compatibility.Criterias);
+        _db.ChangeTracker.Clear();
+        var stored = await _db.AtomicEvaluationJobs.AsNoTracking().SingleAsync();
+        Assert.Equal(AtomicEvaluationStatus.Finalized, stored.Status);
+        Assert.Equal(payload, stored.ResponsePayload);
+        Assert.Equal(review.Id, (await Reviews.GetAsync(_teacherId, job.Id, default))!.Id);
+        var projection = await Results.GetAsync(_teacherId, job.Id, default);
+        Assert.Equal("Finalized", projection!.Job.Status);
+        Assert.Equal(3d, projection.Verified!.CandidateScore);
+        Assert.Equal(AtomicReviewOutcome.Conflict, (await Reviews.FinalizeAsync(_teacherId, job.Id, command, default)).Outcome);
+        Assert.Equal("Finalized", (await Service.CancelAsync(_teacherId, job.Id, default))!.Status);
+        Assert.Single(await _db.Grades.ToListAsync());
+        Assert.Single(await _db.AtomicGradeReviews.ToListAsync());
+        var guard = new LegacyGradingGuard(_db);
+        Assert.True(await guard.IsAtomicGradeAsync(grade.Id, default));
+        Assert.Null(await guard.RunAnalysisAsync<string>(job.DocumentId,
+            () => throw new InvalidOperationException("Legacy analysis must not run"), default));
+        _documents.VerifyNoOtherCalls();
+        _semantic.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task FinalizationRequiresExplicitCompleteDecisionsAndReasonForUncertainty()
+    {
+        var job = await ClaimAsync();
+        var snapshot = Snapshot();
+        var response = Response(snapshot.ContextSha256);
+        response.Verified.CandidateScore = 0;
+        response.Verified.UnresolvedCredit = 100;
+        response.Verified.ConditionalUpperScore = 100;
+        response.Verified.Criteria[0].ConfirmedPoints = 0;
+        response.Verified.Criteria[0].UnresolvedPoints = 10;
+        response.Verified.Criteria[0].Items[0].EffectiveState = "InsufficientEvidence";
+        job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
+        job.Finish(AtomicEvaluationStatus.ReviewRequired, null, response.ToByteArray());
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        foreach (var invalid in new FinalizeAtomicEvaluationCommand[]
+        {
+            new([]), new([new("unknown", true)]), new([new("i1", null)]),
+            new([new("i1", true), new("i1", false)]), new([new("i1", false)])
+        })
+        {
+            Assert.Equal(AtomicReviewOutcome.Invalid, (await Reviews.FinalizeAsync(_teacherId, job.Id, invalid, default)).Outcome);
+        }
+        Assert.Empty(await _db.Grades.ToListAsync());
+        Assert.Empty(await _db.AtomicGradeReviews.ToListAsync());
+        var published = await Reviews.FinalizeAsync(_teacherId, job.Id,
+            new([new("i1", false, "Reviewed original PDF; no supporting evidence.")]), default);
+        Assert.Equal(AtomicReviewOutcome.Published, published.Outcome);
+        Assert.Equal(0d, published.Review!.ApprovedScore);
+        Assert.Equal(0, (await _db.Grades.SingleAsync()).EditedGrade);
+    }
+
+    [Theory]
+    [InlineData(AtomicEvaluationStatus.NoScore)]
+    [InlineData(AtomicEvaluationStatus.Failed)]
+    [InlineData(AtomicEvaluationStatus.Interrupted)]
+    public async Task NonReviewableJobCannotPublishGrade(AtomicEvaluationStatus status)
+    {
+        var job = await ClaimAsync();
+        job.Finish(status, "test_failure");
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+        Assert.Equal(AtomicReviewOutcome.Conflict, (await Reviews.FinalizeAsync(_teacherId, job.Id,
+            new([new("i1", true)]), default)).Outcome);
+        Assert.Empty(await _db.Grades.ToListAsync());
+    }
+
+    [Fact]
+    public async Task FinalizationDoesNotOverwriteAnExistingLegacyGrade()
+    {
+        var job = await ClaimAsync();
+        var snapshot = Snapshot();
+        job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
+        job.Finish(AtomicEvaluationStatus.ReviewRequired, null, Response(snapshot.ContextSha256).ToByteArray());
+        _db.Grades.Add(new Grade { Id = Guid.NewGuid(), AssignmentId = job.AssignmentId,
+            DocumentId = job.DocumentId, GeneratedGrade = 77, IsFinalized = true });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+        Assert.Equal(AtomicReviewOutcome.Conflict, (await Reviews.FinalizeAsync(_teacherId, job.Id,
+            new([new("i1", true)]), default)).Outcome);
+        Assert.Equal(77, (await _db.Grades.SingleAsync()).GeneratedGrade);
+        Assert.Empty(await _db.AtomicGradeReviews.ToListAsync());
+    }
+
     private ServiceProvider BuildWorkerServices()
     {
         var services = new ServiceCollection();

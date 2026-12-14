@@ -10,7 +10,8 @@ namespace SGS.API.Controllers;
 [Authorize(Policy = "RequireTeacherRole")]
 [ApiController]
 [Route("api/atomic-evaluations")]
-public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs, AtomicEvaluationResultService results) : ControllerBase
+public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs, AtomicEvaluationResultService results,
+    AtomicGradeReviewService reviews) : ControllerBase
 {
     [HttpPost("documents/{documentId:guid}")]
     public async Task<IActionResult> Start(Guid documentId, [FromBody] StartAtomicEvaluationCommand command,
@@ -73,6 +74,38 @@ public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs, 
 
         var result = await results.GetAsync(teacherId, jobId, cancellationToken);
         return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpGet("{jobId:guid}/review")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetReview(Guid jobId, CancellationToken cancellationToken)
+    {
+        if (!TryGetTeacherId(out Guid teacherId))
+        {
+            return Unauthorized();
+        }
+
+        var review = await reviews.GetAsync(teacherId, jobId, cancellationToken);
+        return review is null ? NotFound() : Ok(review);
+    }
+
+    [HttpPost("{jobId:guid}/finalize")]
+    public async Task<IActionResult> FinalizeEvaluation(Guid jobId, [FromBody] FinalizeAtomicEvaluationCommand command,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetTeacherId(out Guid teacherId))
+        {
+            return Unauthorized();
+        }
+
+        var outcome = await reviews.FinalizeAsync(teacherId, jobId, command, cancellationToken);
+        return outcome.Outcome switch
+        {
+            AtomicReviewOutcome.Published => Ok(outcome.Review),
+            AtomicReviewOutcome.NotFound => NotFound(),
+            AtomicReviewOutcome.Invalid => BadRequest(new { error = outcome.Error }),
+            _ => Conflict(new { error = outcome.Error })
+        };
     }
 
     [HttpPost("{jobId:guid}/cancel")]

@@ -28,6 +28,8 @@ public static class ApplicationModule
         services.AddSingleton(evaluationOptions);
         services.AddScoped<AtomicEvaluationJobService>();
         services.AddScoped<AtomicEvaluationResultService>();
+        services.AddScoped<AtomicGradeReviewService>();
+        services.AddScoped<LegacyGradingGuard>();
         services.AddScoped<AtomicEvaluationProcessor>();
         if (registerDocumentProcessingClient)
         {

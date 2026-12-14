@@ -30,7 +30,7 @@ internal static partial class AtomicEvaluationResultProjection
 
         var extraction = ReadExtraction(job);
         var summary = extraction is null ? null : Summarize(extraction);
-        if (job.Status != AtomicEvaluationStatus.ReviewRequired)
+        if (job.Status is not (AtomicEvaluationStatus.ReviewRequired or AtomicEvaluationStatus.Finalized))
         {
             // Even if a cancelled/failed job retained a response, do not project any candidate.
             return Empty(status, "unavailable") with { Extraction = summary };

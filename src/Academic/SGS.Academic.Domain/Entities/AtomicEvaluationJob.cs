@@ -9,7 +9,8 @@ public enum AtomicEvaluationStatus
     NoScore = 4,
     Failed = 5,
     Cancelled = 6,
-    Interrupted = 7
+    Interrupted = 7,
+    Finalized = 8
 }
 
 /// <summary>One explicit grading attempt per submitted document. Never an approved grade.</summary>
@@ -56,6 +57,16 @@ public sealed class AtomicEvaluationJob
     // Exact protobuf wire projections, not mutable grades or a second document store.
     public byte[]? ExtractionPayload { get; private set; }
     public byte[]? ResponsePayload { get; private set; }
+
+    public void MarkFinalized()
+    {
+        if (Status != AtomicEvaluationStatus.ReviewRequired)
+        {
+            throw new InvalidOperationException("Only a reviewable evaluation may be finalized.");
+        }
+
+        Status = AtomicEvaluationStatus.Finalized;
+    }
 
     public void Start()
     {

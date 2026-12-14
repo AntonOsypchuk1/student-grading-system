@@ -210,6 +210,57 @@ namespace SGS.DbContext.Migrations
                     b.ToTable("AtomicEvaluationJobs");
                 });
 
+            modelBuilder.Entity("SGS.Domain.Entities.AtomicGradeReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("ApprovedScore")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("CandidateScore")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("DecisionsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("GradeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("MaxScore")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PublishedGrade")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ReviewedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GradeId")
+                        .IsUnique();
+
+                    b.HasIndex("JobId")
+                        .IsUnique();
+
+                    b.HasIndex("ReviewedByUserId");
+
+                    b.ToTable("AtomicGradeReviews");
+                });
+
             modelBuilder.Entity("SGS.Domain.Entities.AtomicRubricVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -582,6 +633,27 @@ namespace SGS.DbContext.Migrations
                     b.HasOne("SGS.Domain.Entities.AtomicRubricVersion", null)
                         .WithMany()
                         .HasForeignKey("RubricVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SGS.Domain.Entities.AtomicGradeReview", b =>
+                {
+                    b.HasOne("SGS.Domain.Entities.Grade", null)
+                        .WithMany()
+                        .HasForeignKey("GradeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SGS.Domain.Entities.AtomicEvaluationJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SGS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
