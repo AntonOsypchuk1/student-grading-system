@@ -1,6 +1,7 @@
 import axios from 'axios';
 import api from '../api.ts';
 import type {AtomicApprovedGrade, AtomicBatchReceipt, AtomicBatchSummary, AtomicEvaluationJob, StartAtomicBatch} from '../../types/AtomicEvaluationTypes.ts';
+import type {AtomicEvaluationResult, AtomicPublishedReview, FinalizeAtomicReviewCommand} from "../../types/AtomicReviewTypes.ts";
 
 const base = '/atomic-evaluations';
 
@@ -26,3 +27,13 @@ export const cancelAtomicBatch = async (batchId: string) =>
   (await api.post<AtomicBatchReceipt>(`${base}/batches/${batchId}/cancel`)).data;
 export const cancelAtomicJob = async (jobId: string) =>
   (await api.post<AtomicEvaluationJob>(`${base}/${jobId}/cancel`)).data;
+
+// Review uses persisted projections only; it never invokes SemanticAnalysis directly.
+export const getAtomicResult = async (jobId: string, signal?: AbortSignal) =>
+  (await api.get<AtomicEvaluationResult>(`${base}/${jobId}/result`, {signal})).data;
+export const getAtomicReview = async (jobId: string, signal?: AbortSignal) =>
+  (await api.get<AtomicPublishedReview>(`${base}/${jobId}/review`, {signal})).data;
+export const finalizeAtomicReview = async (jobId: string, command: FinalizeAtomicReviewCommand) =>
+  (await api.post<AtomicPublishedReview>(`${base}/${jobId}/finalize`, command)).data;
+export const startAtomicEvaluation = async (documentId: string, rubricVersionId: string) =>
+  (await api.post<AtomicEvaluationJob>(`${base}/documents/${documentId}`, {rubricVersionId})).data;

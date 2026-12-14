@@ -134,21 +134,6 @@ export function AssignmentEvaluationRedirect() {
   return <Navigate replace to={`/assignments/${assignmentId}/evaluation${search}`}/>;
 }
 
-export function EvaluationSubmissionPlaceholder() {
-  const {assignmentId} = useParams();
-  const {user: {data: user}} = useAuthContext();
-  if (user?.role.toLowerCase() !== 'teacher') return <AssignmentPage>Доступно лише викладачам.</AssignmentPage>;
-  return (
-    <AssignmentPage>
-      <AssignmentPageHeader>
-        <h2>Подання</h2>
-        <Action as={Link} $secondary to={`/assignments/${assignmentId}/evaluation`}>До списку подань</Action>
-      </AssignmentPageHeader>
-      <Panel><Hint>Сторінка подання ще недоступна.</Hint></Panel>
-    </AssignmentPage>
-  );
-}
-
 export default function AssignmentEvaluation() {
   const {assignmentId = ''} = useParams();
   const {user: {data: user}} = useAuthContext();
