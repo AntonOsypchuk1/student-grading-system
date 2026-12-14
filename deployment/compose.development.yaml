@@ -28,6 +28,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       DocumentOcr__Languages: !reset null
       DocumentDiagramRecognition__Enabled: !reset null
+      DocumentVisualEvidence__CachePath: ${SGS_DOCUMENT_VISUAL_EVIDENCE_CACHE_PATH:-}
     volumes:
       - type: bind
         source: ./src/DocumentProcessing/SGS.DocumentProcessing.Service/appsettings.Development.json

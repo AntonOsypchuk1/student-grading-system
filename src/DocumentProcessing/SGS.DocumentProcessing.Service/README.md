@@ -80,10 +80,15 @@ platform/architecture and `DocumentProcessing:ProfileRevision`. Bump the latter
 when extraction code, native libraries or trained data change. Restart after
 configuration changes. The host reuses the stored projection for a matching
 profile, including unreadable results; a new revision permits intentional
-re-extraction. No automatic retries or paid model calls. `DocumentDiagramRecognition`
-is off by default. OCR uses the existing local Tesseract setup; the new host does
-not enable paid visual recognition or soft-mask normalization. The host profile
-is not the frozen visual research profile.
+re-extraction. `DocumentDiagramRecognition` is off by default. OCR uses local
+Tesseract, with languages set by `DocumentOcr:Languages`.
+
+Set `DocumentVisualEvidence:CachePath` to an optional, service-readable JSON file
+containing saved interpretations. Each array entry contains a normalized image
+`sha256` and a completed visual recognition `result`. The service matches the
+normalized image bytes, appends matching evidence after OCR, and uses the cache
+fingerprint in the extraction profile. Image matching and enrichment run locally.
+Restart the service after changing the cache.
 
 The canonical text is produced only by `GradingTextInputBuilder.Build`, with
 UTF-8 SHA-256 and explicit extraction status, warnings and source spans. Invalid

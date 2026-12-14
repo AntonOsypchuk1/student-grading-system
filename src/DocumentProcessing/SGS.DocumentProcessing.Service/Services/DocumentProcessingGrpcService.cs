@@ -5,11 +5,12 @@ using SGS.DocumentProcessing.Contracts.Protos;
 using SGS.DocumentProcessing.Interfaces;
 using SGS.DocumentProcessing.Service.Extraction;
 using SGS.DocumentProcessing.Service.Storage;
+using SGS.DocumentProcessing.Services.Processing;
 
 namespace SGS.DocumentProcessing.Service.Services;
 
 public sealed class DocumentProcessingGrpcService(DiskDocumentStore store, IDocumentProcessor processor,
-    IDocumentTextExtractionManager textExtraction, ExtractionProfile profile,
+    IDocumentTextExtractionManager textExtraction, IDocumentChunker chunker, ExtractionProfile profile,
     ILogger<DocumentProcessingGrpcService> logger)
     : DocumentProcessingRpc.DocumentProcessingRpcBase
 {
@@ -67,6 +68,10 @@ public sealed class DocumentProcessingGrpcService(DiskDocumentStore store, IDocu
             var result = request.Mode == DocumentExtractionMode.Native
                 ? await processor.ProcessAsync(metadata.FileName, bytes, profile.Chunking, token)
                 : await processor.ProcessWithOcrAsync(metadata.FileName, bytes, profile.Chunking, token);
+            if (request.Mode == DocumentExtractionMode.Ocr && profile.VisualEvidence is { } visualEvidence)
+            {
+                result = await visualEvidence.EnrichAsync(bytes, result, chunker, profile.Chunking, token);
+            }
             var snapshot = ExtractionSnapshotMapper.Map(metadata, snapshotId, profile.Id, request.Mode, result);
             await store.SaveSnapshotAsync(snapshot, result, token);
             return snapshot;
