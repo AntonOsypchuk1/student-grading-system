@@ -71,6 +71,7 @@ export const useDocuments = (props: UseDocumentProps) => {
     const userId = document?.userId;
     const assignmentId = document?.assignmentId;
     return Promise.all([
+      queryClient.invalidateQueries({queryKey: userId ? ["studentSubmissions", userId] : ["studentSubmissions"]}),
       queryClient.invalidateQueries({queryKey: userId ? ["documents", userId] : ["documents"]}),
       queryClient.invalidateQueries({queryKey: assignmentId ? ["documentsByAssignment", assignmentId] : ["documentsByAssignment"]}),
       queryClient.invalidateQueries({

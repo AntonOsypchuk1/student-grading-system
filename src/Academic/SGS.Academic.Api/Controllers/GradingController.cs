@@ -8,12 +8,14 @@ using SGS.Application.Services.Grading;
 
 namespace SGS.API.Controllers;
 
-[Authorize]
+[Authorize(Policy = "RequireTeacherRole")]
 [ApiController]
 [Route("api/grading")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class GradingController(
     IGradingService gradingService,
-    IAnalysisService analysisService, LegacyGradingGuard atomicGuard, TeacherAssignmentAccess access) : BaseApiController
+    IAnalysisService analysisService, LegacyGradingGuard atomicGuard, TeacherAssignmentAccess access,
+    SubmissionAccess submissionAccess) : BaseApiController
 {
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("analyze/{docId:guid}")]
@@ -30,6 +32,8 @@ public class GradingController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await submissionAccess.CanManageDocumentAsync(actor, docId, HttpContext.RequestAborted)) return NotFound();
         var result = await atomicGuard.RunAnalysisAsync(docId,
             () => analysisService.AnalyzeDocumentAsync(docId), HttpContext.RequestAborted);
         if (result is null)
@@ -52,6 +56,8 @@ public class GradingController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await submissionAccess.CanManageAnalysisAsync(actor, id, HttpContext.RequestAborted)) return NotFound();
         var result = await analysisService.GetAnalysisResultByIdAsync(id);
         return HandleResult(result);
     }
@@ -68,6 +74,8 @@ public class GradingController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await submissionAccess.CanManageDocumentAsync(actor, docId, HttpContext.RequestAborted)) return NotFound();
         var result = await analysisService.GetAnalysisResultByDocumentIdAsync(docId);
         return HandleResult(result);
     }
@@ -82,6 +90,8 @@ public class GradingController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await submissionAccess.CanManageAssignmentAsync(actor, assignmentId, HttpContext.RequestAborted)) return NotFound();
         var result = await gradingService.GetGradingResultsByAssignmentAsync(assignmentId);
         return HandleCollectionResult(result);
     }
@@ -108,7 +118,10 @@ public class GradingController(
             return errorResult;
         }
 
-        var result = await gradingService.GetGradingResultsByCourseAndGroupAsync(courseId, groupId);
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await access.CanManageCourseAsync(actor, courseId, HttpContext.RequestAborted)) return Forbid();
+        // Use the scoped gradebook implementation, not the obsolete group read path.
+        var result = await gradingService.GetCourseGradebookAsync(courseId, groupId, HttpContext.RequestAborted);
         return HandleResult(result);
     }
     
@@ -121,6 +134,8 @@ public class GradingController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> EditGrade([FromBody] EditGradeCommand command)
     {
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await submissionAccess.CanManageGradeAsync(actor, command.GradeId, HttpContext.RequestAborted)) return NotFound();
         if (await atomicGuard.IsAtomicGradeAsync(command.GradeId, HttpContext.RequestAborted))
         {
             return Conflict(new { error = "An atomic review grade cannot be edited by the legacy endpoint." });
@@ -144,6 +159,8 @@ public class GradingController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await submissionAccess.CanManageGradeAsync(actor, gradeId, HttpContext.RequestAborted)) return NotFound();
         if (await atomicGuard.IsAtomicGradeAsync(gradeId, HttpContext.RequestAborted))
         {
             return Conflict(new { error = "An atomic review grade is already finalized." });

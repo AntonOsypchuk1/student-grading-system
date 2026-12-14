@@ -48,6 +48,8 @@ public static class ApplicationModule
     {
         services.AddScoped<IAssignmentService, AssignmentService>();
         services.AddScoped<TeacherAssignmentAccess>();
+        services.AddScoped<StudentSubmissionService>();
+        services.AddScoped<SubmissionAccess>();
         services.AddScoped<AtomicRubricVersionService>();
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IGradingCriteriaService, GradingCriteriaService>();

@@ -7,15 +7,18 @@ using SGS.API.DTOs;
 using SGS.API.Extensions;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Services.Grading;
 
 namespace SGS.API.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/documents")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class DocumentController(
     IDocumentService documentService,
-    IValidator<UploadDocumentDto> uploadValidator) : BaseApiController
+    IValidator<UploadDocumentDto> uploadValidator,
+    SubmissionAccess access) : BaseApiController
 {
     [HttpPost("upload")]
     [ProducesResponseType(StatusCodes.Status201Created)]
@@ -23,6 +26,8 @@ public class DocumentController(
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> UploadDocument([FromForm] UploadDocumentDto apiDto)
     {
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await access.IsStudentAsync(actor, HttpContext.RequestAborted) || actor != apiDto.UserId) return Forbid();
         var validation = await uploadValidator.ValidateAsync(apiDto, HttpContext.RequestAborted);
         if (!validation.IsValid)
         {
@@ -39,7 +44,7 @@ public class DocumentController(
 
         var command = new UploadDocumentCommand
         {
-            UserId = apiDto.UserId,
+            UserId = actor,
             AssignmentId = apiDto.AssignmentId,
             FileName = file.FileName,
             FileContent = fileContent
@@ -61,7 +66,11 @@ public class DocumentController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await access.CanReadDocumentAsync(actor, id, HttpContext.RequestAborted)) return NotFound();
         var result = await documentService.GetDocumentByIdAsync(id);
+        if (result.IsSuccess && result.Data is not null && await access.IsStudentAsync(actor, HttpContext.RequestAborted))
+            return Ok(SubmissionAccess.StudentMetadata(result.Data));
         return HandleResult(result);
     }
     
@@ -78,8 +87,14 @@ public class DocumentController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        bool student = await access.IsStudentAsync(actor, HttpContext.RequestAborted);
+        if (student && actor != userId) return NotFound();
+        if (!student && !User.IsInRole("Teacher")) return Forbid();
         var result = await documentService.GetDocumentsByUserIdAsync(userId);
-        return HandleCollectionResult(result);
+        if (!result.IsSuccess || result.Data is null) return HandleCollectionResult(result);
+        if (student) return Ok(result.Data.Where(d => d.UserId == actor).Select(SubmissionAccess.StudentMetadata));
+        return Ok(await access.FilterTeacherDocumentsAsync(actor, result.Data, HttpContext.RequestAborted));
     }
     
     [HttpGet("assignment/{assignmentId:guid}")]
@@ -95,6 +110,17 @@ public class DocumentController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        bool student = await access.IsStudentAsync(actor, HttpContext.RequestAborted);
+        if (student ? !await access.CanReadStudentAssignmentAsync(actor, assignmentId, HttpContext.RequestAborted)
+            : !await access.CanManageAssignmentAsync(actor, assignmentId, HttpContext.RequestAborted)) return NotFound();
+        if (student)
+        {
+            // Do not load another student's document or grade for this legacy collection.
+            var own = await documentService.GetDocumentsByUserIdAsync(actor);
+            if (!own.IsSuccess || own.Data is null) return HandleCollectionResult(own);
+            return Ok(own.Data.Where(d => d.AssignmentId == assignmentId && d.UserId == actor).Select(SubmissionAccess.StudentMetadata));
+        }
         var result = await documentService.GetDocumentsByAssignmentIdAsync(assignmentId);
         return HandleCollectionResult(result);
     }
@@ -112,7 +138,13 @@ public class DocumentController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        bool student = await access.IsStudentAsync(actor, HttpContext.RequestAborted);
+        if (student ? actor != userId || !await access.CanReadStudentAssignmentAsync(actor, assignmentId, HttpContext.RequestAborted)
+            : !await access.CanManageAssignmentAsync(actor, assignmentId, HttpContext.RequestAborted)) return NotFound();
         var result = await documentService.GetDocumentByUserIdAndAssignmentIdAsync(userId, assignmentId);
+        if (student && result.IsSuccess && result.Data is not null)
+            return result.Data.UserId == actor ? Ok(SubmissionAccess.StudentMetadata(result.Data)) : NotFound();
         return HandleResult(result);
     }
     
@@ -128,6 +160,8 @@ public class DocumentController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await access.CanReadDocumentAsync(actor, id, HttpContext.RequestAborted)) return NotFound();
         var documentResult = await documentService.GetDocumentByIdAsync(id);
         if (!documentResult.IsSuccess || documentResult.Data == null)
         {
@@ -160,6 +194,8 @@ public class DocumentController(
             return errorResult;
         }
 
+        if (!TryGetUserId(out var actor)) return Unauthorized();
+        if (!await access.CanReadDocumentAsync(actor, id, HttpContext.RequestAborted)) return NotFound();
         var result = await documentService.DeleteDocumentAsync(id);
         return HandleResult(result);
     }

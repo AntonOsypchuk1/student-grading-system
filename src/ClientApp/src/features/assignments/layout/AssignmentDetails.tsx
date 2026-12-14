@@ -1,6 +1,6 @@
 import {useAuthContext} from "../../../auth/AuthProvider.tsx";
 import AssignmentDescription from "../sub/AssignmentDescription.tsx";
-import AssignmentSubmission from "../sub/AssignmentSubmission.tsx";
+import StudentAssignmentSubmission from "../student/StudentAssignmentSubmission.tsx";
 import {useAssignments} from "../../../hooks/useAssignments.ts";
 import {ErrorMessage, LoadingSpinner} from '../../../components/shared/StyledComponents.ts';
 import {Link, useParams} from "react-router-dom";
@@ -43,7 +43,7 @@ const AssignmentDetails = () => {
       <AssignmentDescription assignment={assignment}/>
       {!isStudent && <AtomicRubricStatus assignmentId={assignment.id}/>}
       {isStudent && (
-        <AssignmentSubmission
+        <StudentAssignmentSubmission
           assignmentId={assignment.id}
           userId={user.data?.id}
         />
