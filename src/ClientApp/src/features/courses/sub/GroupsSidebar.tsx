@@ -1,30 +1,40 @@
-import {Sidebar, SidebarItem, SidebarList} from "../../../components/shared/StyledComponents.ts";
-import {StudentsGroupDto} from "../../../types/GroupTypes.ts";
+import styled from 'styled-components';
+import {Sidebar, SidebarItem, SidebarList} from '../../../components/shared/StyledComponents.ts';
+import type {StudentsGroupDto} from '../../../types/GroupTypes.ts';
+
+const GroupButton = styled(SidebarItem)`
+  width: 100%;
+  text-align: start;
+  font-size: inherit;
+`;
 
 interface GroupsSidebarProps {
   groups: StudentsGroupDto[];
   selectedGroupId: string | null;
-  onGroupSelect: (groupId: string) => void;
+  onGroupSelect: (groupId: string | null) => void;
+  includeAll?: boolean;
 }
 
-const GroupsSidebar = ({groups, selectedGroupId, onGroupSelect}: GroupsSidebarProps
-) => {
+export default function GroupsSidebar({groups, selectedGroupId, onGroupSelect, includeAll = true}: GroupsSidebarProps) {
+  const choices = groups.map(group => ({id: group.id, name: group.name}));
+  const options = includeAll ? [{id: null, name: 'Усі групи'}, ...choices] : choices;
+
   return (
     <Sidebar>
       <h3>Групи</h3>
       <SidebarList>
-        {groups.map(group => (
-          <SidebarItem
-            key={group.id}
-            isActive={selectedGroupId === group.id}
-            onClick={() => onGroupSelect(group.id)}
-          >
-            {group.name}
-          </SidebarItem>
-        ))}
+        {options.map(group => {
+          const active = selectedGroupId === group.id;
+          return (
+            <li key={group.id ?? 'all'}>
+              <GroupButton as="button" type="button" isActive={active} aria-pressed={active}
+                onClick={() => onGroupSelect(group.id)}>
+                {group.name}
+              </GroupButton>
+            </li>
+          );
+        })}
       </SidebarList>
     </Sidebar>
   );
-};
-
-export default GroupsSidebar;
+}

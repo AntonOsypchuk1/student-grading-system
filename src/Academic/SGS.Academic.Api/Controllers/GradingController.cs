@@ -13,7 +13,7 @@ namespace SGS.API.Controllers;
 [Route("api/grading")]
 public class GradingController(
     IGradingService gradingService,
-    IAnalysisService analysisService, LegacyGradingGuard atomicGuard) : BaseApiController
+    IAnalysisService analysisService, LegacyGradingGuard atomicGuard, TeacherAssignmentAccess access) : BaseApiController
 {
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("analyze/{docId:guid}")]
@@ -86,6 +86,18 @@ public class GradingController(
         return HandleCollectionResult(result);
     }
     
+    [Authorize(Policy = "RequireTeacherRole")]
+    [HttpGet("course/{courseId:guid}")]
+    public async Task<IActionResult> GetCourseGradebook(Guid courseId, [FromQuery] Guid? groupId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var teacherUserId)) return Unauthorized();
+        if (!await access.CanManageCourseAsync(teacherUserId, courseId, cancellationToken)) return Forbid();
+
+        var result = await gradingService.GetCourseGradebookAsync(courseId, groupId, cancellationToken);
+        return HandleResult(result);
+    }
+
     [HttpGet("course/{courseId:guid}&groupId={groupId:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

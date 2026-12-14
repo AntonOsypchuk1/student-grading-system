@@ -67,6 +67,7 @@ public static partial class GradingMapper
         IEnumerable<GradingResultDto> results) => new()
     {
         Id = source.Id,
+        Title = source.Title,
         Results = results.ToList()
     };
 }

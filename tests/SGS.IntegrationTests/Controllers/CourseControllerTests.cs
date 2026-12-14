@@ -76,6 +76,52 @@ public class CourseControllerTests(CustomWebApplicationFactory<Program> factory)
         var course = await response.Content.ReadFromJsonAsync<CourseDto>();
         Assert.NotNull(course);
         Assert.Equal(command.Title, course!.Title);
+        Assert.Equal(TestDataSeeder.GuidTeacher, Assert.Single(course.Teachers).UserId);
+
+        using var addGroup = await _client.PostAsync($"{BaseUrl}/{course.Id}/groups/{TestDataSeeder.GuidGroup}", null);
+        Assert.Equal(HttpStatusCode.OK, addGroup.StatusCode);
+        var groups = await _client.GetFromJsonAsync<GroupDto[]>($"/api/groups/course/{course.Id}");
+        Assert.Equal(TestDataSeeder.GuidGroup, Assert.Single(groups!).Id);
+    }
+
+    [Fact]
+    public async Task TeacherOutsideCourse_CannotChangeMembershipOrAssignments()
+    {
+        using var client = factory.CreateClient();
+        var login = Guid.NewGuid().ToString("N");
+        var email = $"{login}@example.invalid";
+        using var registration = await client.PostAsJsonAsync("/api/auth/register", new RegisterUserCommand
+        {
+            Login = login, Email = email, FullName = "Other teacher", Password = UserPassword, Role = "Teacher"
+        });
+        Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
+        using var signedIn = await client.PostAsJsonAsync("/api/auth/login", new { Email = email, Password = UserPassword });
+        var session = await signedIn.Content.ReadFromJsonAsync<AuthResponseDto>();
+        Assert.NotNull(session);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", session.Token);
+
+        var courseId = TestDataSeeder.GuidCourse1;
+        using var addTeacher = await client.PostAsync($"{BaseUrl}/{courseId}/teachers/{session.User.Id}", null);
+        Assert.Equal(HttpStatusCode.Forbidden, addTeacher.StatusCode);
+        using var addGroup = await client.PostAsync($"{BaseUrl}/{courseId}/groups/{TestDataSeeder.GuidGroup}", null);
+        Assert.Equal(HttpStatusCode.Forbidden, addGroup.StatusCode);
+
+        var create = new CreateAssignmentCommand
+        {
+            CourseId = courseId, GroupId = TestDataSeeder.GuidGroup, Title = "Another assignment",
+            Description = "A valid assignment description.", MaxAttempts = 2, DueDate = DateTime.UtcNow.AddDays(7)
+        };
+        using var createResponse = await client.PostAsJsonAsync("/api/assignments/create", create);
+        Assert.Equal(HttpStatusCode.Forbidden, createResponse.StatusCode);
+        using var updateResponse = await client.PutAsJsonAsync($"/api/assignments/update/{TestDataSeeder.GuidAssignment}",
+            new UpdateAssignmentCommand
+            {
+                Title = create.Title, Description = create.Description, MaxAttempts = create.MaxAttempts,
+                DueDate = create.DueDate
+            });
+        Assert.Equal(HttpStatusCode.Forbidden, updateResponse.StatusCode);
+        using var gradebook = await client.GetAsync($"/api/grading/course/{courseId}");
+        Assert.Equal(HttpStatusCode.Forbidden, gradebook.StatusCode);
     }
 
     [Fact]

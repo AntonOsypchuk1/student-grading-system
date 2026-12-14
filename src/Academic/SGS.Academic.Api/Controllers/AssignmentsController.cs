@@ -5,13 +5,14 @@ using SGS.API.Extensions;
 using SGS.API.Validation;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Services.Grading;
 
 namespace SGS.API.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/assignments")]
-public class AssignmentController(IAssignmentService assignmentService) : BaseApiController
+public class AssignmentController(IAssignmentService assignmentService, TeacherAssignmentAccess access) : BaseApiController
 {
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("create")]
@@ -20,9 +21,12 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> CreateAssignment([FromBody] CreateAssignmentCommand command)
+    public async Task<IActionResult> CreateAssignment([FromBody] CreateAssignmentCommand command, CancellationToken cancellationToken)
     {
-        var result = await assignmentService.CreateAssignmentAsync(command);
+        if (!TryGetUserId(out var teacherUserId)) return Unauthorized();
+        if (!await access.CanManageCourseAsync(teacherUserId, command.CourseId, cancellationToken)) return Forbid();
+
+        var result = await assignmentService.CreateAssignmentAsync(command, cancellationToken);
         return HandleCreatedResult(result, nameof(GetAssignmentById), new { id = result.Data?.Id });
     }
     
@@ -34,15 +38,19 @@ public class AssignmentController(IAssignmentService assignmentService) : BaseAp
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> UpdateAssignment([FromRoute] Guid id, [FromBody] UpdateAssignmentCommand command)
+    public async Task<IActionResult> UpdateAssignment([FromRoute] Guid id, [FromBody] UpdateAssignmentCommand command,
+        CancellationToken cancellationToken)
     {
         if (!this.IsValidGuid(id, out var errorResult))
         {
             return errorResult;
         }
 
+        if (!TryGetUserId(out var teacherUserId)) return Unauthorized();
+        if (!await access.CanManageAsync(teacherUserId, id, cancellationToken)) return Forbid();
+
         command.Id = id;
-        var result = await assignmentService.UpdateAssignmentAsync(command);
+        var result = await assignmentService.UpdateAssignmentAsync(command, cancellationToken);
         return HandleCreatedResult(result, nameof(GetAssignmentById), new { id = result.Data?.Id });
     }
 

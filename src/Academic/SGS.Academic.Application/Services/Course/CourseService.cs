@@ -14,7 +14,7 @@ public class CourseService(
     ILogger<CourseService> logger)
     : BaseService(unitOfWork, logger), ICourseService
 {
-    public async Task<Result<CourseDto>> CreateCourseAsync(CreateCourseCommand command,
+    public async Task<Result<CourseDto>> CreateCourseAsync(CreateCourseCommand command, Guid teacherUserId,
         CancellationToken cancellationToken = default)
     {
         return await ExecuteInTransactionAsync(async () =>
@@ -22,8 +22,13 @@ public class CourseService(
             Logger.LogInformation("Creating course with title: {Title}", command.Title);
             try
             {
+                var teacher = await UnitOfWork.Courses.FindTeacherAsync(teacherUserId, cancellationToken);
+                if (teacher is null || teacher.UserId != teacherUserId || teacher.User.Role != UserRole.Teacher)
+                    return Result<CourseDto>.Failure("Teacher profile not found.");
+
                 var course = command.ToEntity();
                 course.Id = Guid.NewGuid();
+                course.Teachers.Add(teacher);
 
                 await UnitOfWork.Courses.AddCourseAsync(course, cancellationToken);
                 Logger.LogInformation("Successfully created course with ID: {CourseId}", course.Id);
@@ -145,22 +150,12 @@ public class CourseService(
 
             try
             {
-                var teacher = await UnitOfWork.Users.GetByIdAsync(teacherId, cancellationToken);
-                if (teacher == null)
-                {
-                    var user = await UnitOfWork.Users.GetByIdAsync(teacherId, cancellationToken);
-                    if (user == null)
-                    {
-                        Logger.LogWarning("User not found with ID: {UserId}", teacherId);
-                        return Result<bool>.Failure("User not found");
-                    }
+                var teacher = await UnitOfWork.Courses.FindTeacherAsync(teacherId, cancellationToken);
+                if (teacher is null || teacher.User.Role != UserRole.Teacher)
+                    return Result<bool>.Failure("Teacher not found.");
 
-                    if (user.Role != UserRole.Teacher)
-                    {
-                        Logger.LogWarning("User with ID {UserId} is not a teacher", teacherId);
-                        return Result<bool>.Failure("User is not a teacher");
-                    }
-                }
+                if (await UnitOfWork.Courses.GetByIdAsync(courseId, cancellationToken) is null)
+                    return Result<bool>.Failure("Course not found.");
 
                 await UnitOfWork.Courses.AddTeacherToCourseAsync(courseId, teacher.Id, cancellationToken);
 

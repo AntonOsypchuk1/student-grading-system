@@ -12,6 +12,7 @@ import {Action, ErrorText, Hint, Panel, Row, SetupPage} from './SetupStyles.ts';
 import {AssignmentFields, AssignmentFieldsValue, isAssignmentFields, validAssignmentFields} from './AssignmentFields.tsx';
 import {MarkdownPreview} from '../../../components/shared/MarkdownPreview.tsx';
 import {buildRubric, emptyRubric, isRubricDraft, rubricDraftKey, type RubricDraft} from './rubricDraft.ts';
+import {rubricPublicationKey} from './rubricPublication.ts';
 import {assignmentExample} from './gitDemo.ts';
 import {RubricEditor, RubricReadOnly} from './RubricEditor.tsx';
 import styled from 'styled-components';
@@ -133,8 +134,22 @@ function AssignmentWizardForm({courseId, teacherId}: {courseId: string; teacherI
       saveDraft(progress);
 
       if (withRubric && definition) {
+        const publication = {id: crypto.randomUUID(), definition};
+        const key = rubricPublicationKey(rubricDraftKey(teacherId, assignment.id));
+        const snapshot = JSON.stringify(publication);
         try {
-          await publishRubric(assignment.id, definition);
+          localStorage.setItem(key, snapshot);
+        } catch {
+          // Publication can still proceed when browser storage is unavailable.
+        }
+
+        try {
+          await publishRubric(assignment.id, definition, publication.id);
+          try {
+            if (localStorage.getItem(key) === snapshot) localStorage.removeItem(key);
+          } catch {
+            // Retrying with the stored ID returns the same published version.
+          }
         } catch {
           setError('Завдання створено, але публікацію рубрики не підтверджено. Відкрийте рубрику та перевірте версії.');
           return;

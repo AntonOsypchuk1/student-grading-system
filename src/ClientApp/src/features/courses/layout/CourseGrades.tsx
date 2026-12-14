@@ -3,13 +3,10 @@ import {useParams} from "react-router-dom";
 import {useState} from "react";
 import styled from "styled-components";
 import {useGroups} from "../../../hooks/useGroups";
-import {
-  FallbackItem,
-  MainContent,
-  Sidebar,
-  SidebarItem,
-  SidebarList,
-} from "../../../components/shared/StyledComponents";
+import {FallbackItem, MainContent} from "../../../components/shared/StyledComponents";
+import {useAuthContext} from "../../../auth/AuthProvider.tsx";
+import type {CourseGradingDto} from "../../../types/AnalysisTypes.ts";
+import GroupsSidebar from "../sub/GroupsSidebar.tsx";
 import {useGrading} from "../../../hooks/useGrading.ts";
 import {Table, Td, Th, Tr} from "../../../components/shared/Table.tsx";
 
@@ -47,110 +44,95 @@ const GradeCell = styled.div<{ $isFinalized: boolean }>`
   : props.theme.colors.danger};
 `;
 
-const CourseGrades = () => {
-  const {courseId} = useParams<{ courseId: string }>();
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
-
-  const {getGroupsByCourseIdQuery} = useGroups({courseId});
-  const {getGradingResultByCourseAndGroupQuery} = useGrading({
-    groupId: selectedGroupId ?? undefined,
-    courseId
+export default function CourseGrades() {
+  const {courseId} = useParams();
+  const {user} = useAuthContext();
+  const teacher = user.data?.role.toLowerCase() === 'teacher';
+  const [selection, setSelection] = useState<{courseId?: string; groupId: string | null}>({groupId: null});
+  const {getGroupsByCourseIdQuery: groups} = useGroups({courseId});
+  const selectedGroup = selection.courseId === courseId
+    ? groups.data?.find(group => group.id === selection.groupId)
+    : undefined;
+  const {getGradingResultByCourseAndGroupQuery: grades} = useGrading({
+    groupId: selectedGroup?.id,
+    courseId,
+    teacherGradebook: teacher,
   });
 
-  const {data: groups, isLoading: isGroupsLoading} = getGroupsByCourseIdQuery;
-  const {data: gradingResults, isLoading: isGradingLoading} = getGradingResultByCourseAndGroupQuery;
-
-  if (isGroupsLoading) {
-    return <FallbackItem>Loading groups...</FallbackItem>;
-  }
-
-  if (!groups?.length) {
-    return <FallbackItem>Для цього курсу не знайдено груп</FallbackItem>;
-  }
+  if (groups.isLoading) return <FallbackItem>Завантаження груп...</FallbackItem>;
+  if (groups.isError) return <FallbackItem>Не вдалося завантажити групи</FallbackItem>;
+  if (!teacher && !groups.data?.length) return <FallbackItem>Для цього курсу не знайдено груп</FallbackItem>;
 
   return (
     <Container>
-      <Sidebar>
-        <h3>Групи</h3>
-        <SidebarList>
-          {groups.map(group => (
-            <SidebarItem
-              key={group.id}
-              isActive={selectedGroupId === group.id}
-              onClick={() => setSelectedGroupId(group.id)}
-            >
-              {group.name}
-            </SidebarItem>
-          ))}
-        </SidebarList>
-      </Sidebar>
-
+      <GroupsSidebar groups={groups.data ?? []} selectedGroupId={selectedGroup?.id ?? null} includeAll={teacher}
+        onGroupSelect={groupId => setSelection({courseId, groupId})}/>
       <MainContent>
-        {!selectedGroupId ? (
+        {!teacher && !selectedGroup ? (
           <FallbackItem>Виберіть групу для перегляду оцінок</FallbackItem>
-        ) : isGradingLoading ? (
-          <FallbackItem>Завантаження...</FallbackItem>
-        ) : !gradingResults?.assignmentResults.length ? (
-          <FallbackItem>Для цієї групи не знайдено жодного завдання</FallbackItem>
+        ) : grades.isPending ? (
+          <FallbackItem>Завантаження оцінок...</FallbackItem>
+        ) : grades.isError ? (
+          <FallbackItem>Не вдалося завантажити оцінки</FallbackItem>
         ) : (
-          <>
-            <Header>
-              <h2>{groups.find(g => g.id === selectedGroupId)?.name} - Оцінки</h2>
-              <p>Всього завдань: {gradingResults.assignmentResults.length}</p>
-            </Header>
-
-            <Table>
-              <thead>
-              <tr>
-                <Th>Студент</Th>
-                {gradingResults.assignmentResults.map((assignment, index) => (
-                  <Th key={assignment.id}>{index + 1}</Th>
-                ))}
-                <Th>Середнє</Th>
-              </tr>
-              </thead>
-              <tbody>
-              {Array.from(new Set(gradingResults.assignmentResults.flatMap(ar =>
-                ar.results.map(r => r.studentId)))).map(studentId => {
-                const studentResults = gradingResults.assignmentResults.map(assignment => {
-                  return assignment.results.find(result => result.studentId === studentId);
-                });
-
-                const studentName = studentResults.find(r => r)?.studentName || 'Unknown';
-
-                // Calculate average from valid grades
-                const validGrades = studentResults
-                  .filter(result => result?.editedGrade || result?.generatedGrade || 100)
-                  .map(result => result?.editedGrade || result?.generatedGrade || 0);
-                const average = validGrades.length
-                  ? (validGrades.reduce((a, b) => a + b, 0) / validGrades.length).toFixed(2)
-                  : 'N/A';
-
-                return (
-                  <Tr key={studentId}>
-                    <Td>{studentName}</Td>
-                    {studentResults.map((result, index) => (
-                      <Td key={`${studentId}-${index}`}>
-                        {result ? (
-                          <GradeCell $isFinalized={result.isFinalized || false}>
-                            {result.editedGrade ?? result.generatedGrade ?? 'N/A'}
-                          </GradeCell>
-                        ) : (
-                          'Не надано'
-                        )}
-                      </Td>
-                    ))}
-                    <Td>{average}</Td>
-                  </Tr>
-                );
-              })}
-              </tbody>
-            </Table>
-          </>
+          <CourseGradebook data={grades.data} groupLabel={selectedGroup?.name ?? 'Усі групи'}/>
         )}
       </MainContent>
     </Container>
   );
-};
+}
 
-export default CourseGrades;
+function CourseGradebook({data, groupLabel}: {data: CourseGradingDto; groupLabel: string}) {
+  const assignments = data.assignmentResults;
+  const students = data.students?.length ? data.students : Array.from(
+    new Map(assignments.flatMap(assignment => assignment.results.map(result =>
+      [result.studentId, {id: result.studentId, fullName: result.studentName}] as const))).values(),
+  );
+  const resultsByAssignment = assignments.map(assignment =>
+    new Map(assignment.results.map(result => [result.studentId, result] as const)));
+
+  if (!assignments.length) return <FallbackItem>Завдань не знайдено</FallbackItem>;
+  if (!students.length) return <FallbackItem>Студентів не знайдено</FallbackItem>;
+
+  return (
+    <>
+      <Header>
+        <h2>Оцінки · {groupLabel}</h2>
+        <p>Всього завдань: {assignments.length}</p>
+      </Header>
+      <Table>
+        <thead>
+          <tr>
+            <Th>Студент</Th>
+            {assignments.map((assignment, index) => <Th key={assignment.id}>{assignment.title || index + 1}</Th>)}
+            <Th>Середнє</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {students.map(student => {
+            const results = resultsByAssignment.map(assignment => assignment.get(student.id));
+            const grades = results.map(result => result?.editedGrade ?? result?.generatedGrade);
+            const graded = grades.filter(grade => grade != null);
+            const average = graded.length ? (graded.reduce((sum, grade) => sum + grade, 0) / graded.length).toFixed(2) : '—';
+
+            return (
+              <Tr key={student.id}>
+                <Td>{student.fullName}</Td>
+                {results.map((result, index) => (
+                  <Td key={assignments[index].id}>
+                    {grades[index] != null ? (
+                      <GradeCell $isFinalized={result?.isFinalized ?? false}>{grades[index]}</GradeCell>
+                    ) : (
+                      !result ? 'Не призначено' : result.submissionDate ? 'Не оцінено' : 'Не подано'
+                    )}
+                  </Td>
+                ))}
+                <Td>{average}</Td>
+              </Tr>
+            );
+          })}
+        </tbody>
+      </Table>
+    </>
+  );
+}

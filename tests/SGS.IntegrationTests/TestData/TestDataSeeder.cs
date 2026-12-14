@@ -107,7 +107,7 @@ public static class TestDataSeeder
         context.SaveChanges();
 
         // Create courses
-        Course1 = new Course { Id = GuidCourse1, Title = "Mathematics 101", Description = "Basic Mathematics" };
+        Course1 = new Course { Id = GuidCourse1, Title = "Mathematics 101", Description = "Basic Mathematics", Teachers = [teacher] };
         Course2 = new Course { Id = GuidCourse2, Title = "Physics 101", Description = "Introduction to Physics", Teachers = [teacher]};
         context.Courses.AddRange(Course1, Course2);
         context.SaveChanges();

@@ -1,6 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import * as documentApi from "../api/apiEndpoints/DocumentsApi.ts";
-import {deleteDocument} from "../api/apiEndpoints/DocumentsApi.ts";
+import type {DocumentDto} from "../types/DocumentTypes.ts";
 
 interface UseDocumentProps {
   userId?: string;
@@ -67,18 +67,38 @@ export const useDocuments = (props: UseDocumentProps) => {
     staleTime: 5 * 60 * 1000
   });
 
+  function refreshSubmissions(document?: DocumentDto, deletedId?: string) {
+    const userId = document?.userId;
+    const assignmentId = document?.assignmentId;
+    return Promise.all([
+      queryClient.invalidateQueries({queryKey: userId ? ["documents", userId] : ["documents"]}),
+      queryClient.invalidateQueries({queryKey: assignmentId ? ["documentsByAssignment", assignmentId] : ["documentsByAssignment"]}),
+      queryClient.invalidateQueries({
+        queryKey: ["documentByUser"],
+        predicate: query => !assignmentId || query.queryKey[2] === assignmentId,
+      }),
+      queryClient.invalidateQueries({queryKey: assignmentId ? ["analysisResults", assignmentId] : ["analysisResults"]}),
+      queryClient.invalidateQueries({queryKey: ["grades"]}),
+      ...(deletedId ? [
+        queryClient.invalidateQueries({queryKey: ["document", deletedId]}),
+        queryClient.invalidateQueries({queryKey: ["documentContent", deletedId]}),
+        queryClient.invalidateQueries({queryKey: ["analysisResults", deletedId]}),
+      ] : []),
+    ]);
+  }
+
   const deleteDocumentMutation = useMutation({
-    mutationFn: (documentId: string) => deleteDocument(documentId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: ["documents", props.userId, "document", props.documentId]});
+    mutationFn: documentApi.deleteDocument,
+    onSuccess: (deleted, documentId) => {
+      if (!deleted) return;
+      const document = queryClient.getQueryData<DocumentDto>(["document", documentId]);
+      return refreshSubmissions(document, documentId);
     },
   });
 
   const uploadDocumentMutation = useMutation({
-    mutationFn: (formData: FormData) => documentApi.uploadDocument(formData),
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: ["documents", props.userId]});
-    },
+    mutationFn: documentApi.uploadDocument,
+    onSuccess: document => refreshSubmissions(document),
   });
 
   return {

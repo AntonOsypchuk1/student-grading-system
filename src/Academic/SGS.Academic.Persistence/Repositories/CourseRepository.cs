@@ -53,16 +53,18 @@ public class CourseRepository(AppDbContext context)
             .ToListAsync(cancellationToken);
     }
 
+    public Task<Teacher?> FindTeacherAsync(Guid teacherId, CancellationToken cancellationToken = default) =>
+        Context.Teachers.Include(t => t.User)
+            .FirstOrDefaultAsync(t => t.Id == teacherId || t.UserId == teacherId, cancellationToken);
+
     public async Task AddTeacherToCourseAsync(Guid courseId, Guid teacherId, CancellationToken cancellationToken = default)
     {
         var course = await GetByIdAsync(courseId, cancellationToken);
-        var teacher = await Context.Teachers
-            .FirstOrDefaultAsync(t => t.Id == teacherId || t.UserId == teacherId, cancellationToken);
+        var teacher = await FindTeacherAsync(teacherId, cancellationToken);
         
-        if (course != null && teacher != null)
+        if (course != null && teacher != null && !course.Teachers.Any(t => t.Id == teacher.Id))
         {
             course.Teachers.Add(teacher);
-            Context.Courses.Update(course);
         }
     }
 
@@ -72,10 +74,9 @@ public class CourseRepository(AppDbContext context)
         var group = await Context.StudentGroups.
             FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
         
-        if (course != null && group != null)
+        if (course != null && group != null && !course.StudentsGroups.Any(g => g.Id == group.Id))
         {
             course.StudentsGroups.Add(group);
-            Context.Courses.Update(course);
         }
     }
     

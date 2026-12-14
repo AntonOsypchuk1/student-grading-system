@@ -50,12 +50,12 @@ const AssignmentStudents = () => {
   const {getGroupsByCourseIdQuery} = useGroups({courseId: assignment?.courseId});
   const groups = (getGroupsByCourseIdQuery.data ?? []).filter(g => assignment && assignmentGroupIds(assignment).includes(g.id));
   const students = groups.flatMap(g => (g.students ?? []).map(student => ({...student, groupName: g.name})));
-  const activeStudentId = students.some(s => s.id === selectedStudentId) ? selectedStudentId : null;
+  const activeStudent = students.find(student => student.id === selectedStudentId);
 
   const {
     getDocumentByUserIdAndAssignmentId,
   } = useDocuments({
-    userId: activeStudentId ?? undefined,
+    userId: activeStudent?.userId ?? activeStudent?.id,
     assignmentId: assignmentId
   });
 
@@ -83,7 +83,7 @@ const AssignmentStudents = () => {
       </Sidebar>
 
       <MainContent>
-        {!activeStudentId ? (
+        {!activeStudent ? (
           <FallbackItem>
             <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>

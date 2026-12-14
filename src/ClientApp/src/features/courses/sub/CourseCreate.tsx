@@ -4,7 +4,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import axios from 'axios';
 import {useAuthContext} from '../../../auth/AuthProvider.tsx';
 import {useNavigation} from '../../../context/NavigationContext.tsx';
-import {assignTeacherToCourse, createCourse, getCoursesByTeacher} from '../../../api/apiEndpoints/AssignmentAndCourseApi.ts';
+import {createCourse, getCoursesByTeacher} from '../../../api/apiEndpoints/AssignmentAndCourseApi.ts';
 import {DiscardDraftButton, DraftStatus, FillExampleButton} from '../../../components/form/DraftStatus.tsx';
 import {useLocalDraft} from '../../../hooks/useLocalDraft.ts';
 import type {CreateCourseCommand} from '../../../types/CourseTypes.ts';
@@ -48,30 +48,30 @@ function CreateCourseForm({teacherId}: {teacherId: string}) {
     gate.current = true;
     setBusy(true);
     setError('');
-    let progress: CourseCreateDraft = fields;
+    const progress: CourseCreateDraft = fields.createdId ? fields : {...fields, awaitingCreation: true};
 
     try {
-      if (!progress.createdId) {
-        progress = {...progress, awaitingCreation: true};
-        saveDraft(progress);
-        const created = await createCourse({title: fields.title.trim(), description: fields.description.trim()});
-        progress = {...progress, createdId: created.id, awaitingCreation: false};
-        saveDraft(progress);
+      if (progress.createdId) {
+        // Retain drafts left by the earlier two-request create flow.
+        const courses = await getCoursesByTeacher(teacherId);
+        if (!courses.some(course => course.id === progress.createdId)) {
+          setError('Курс уже створено. Попросіть адміністратора прив’язати вас до курсу.');
+          return;
+        }
+        clearDraft(progress);
+        await cache.invalidateQueries({queryKey: ['courses']});
+        navigate(`/courses/${progress.createdId}`, {replace: true});
+        return;
       }
 
-      const id = progress.createdId!;
-      if (!(await getCoursesByTeacher(teacherId)).some(course => course.id === id)) {
-        await assignTeacherToCourse(id, teacherId);
-      }
-      if (!(await getCoursesByTeacher(teacherId)).some(course => course.id === id)) {
-        throw new Error('Course membership was not confirmed.');
-      }
+      saveDraft(progress);
+      const course = await createCourse({title: fields.title.trim(), description: fields.description.trim()});
       clearDraft(progress);
       await cache.invalidateQueries({queryKey: ['courses']});
-      navigate(`/courses/${id}`, {replace: true});
+      navigate(`/courses/${course.id}`, {replace: true});
     } catch (cause) {
       if (progress.createdId) {
-        setError('Курс створено. Не вдалося підтвердити прив’язку викладача. Спробуйте підтвердити її ще раз.');
+        setError('Не вдалося перевірити прив’язку викладача до створеного курсу.');
       } else if (axios.isAxiosError(cause) && [400, 401, 403].includes(cause.response?.status ?? 0)) {
         saveDraft({...progress, awaitingCreation: false});
         setError('Не вдалося створити курс. Перевірте дані та доступ.');
@@ -107,7 +107,7 @@ function CreateCourseForm({teacherId}: {teacherId: string}) {
           }}/>}
           <DraftStatus saved={!!draft} storageError={storageError}/>
           <Action type="submit" disabled={!valid || busy || fields.awaitingCreation}>
-            {busy ? 'Збереження…' : fields.createdId ? 'Підтвердити прив’язку викладача' : 'Створити курс'}
+            {busy ? 'Збереження…' : fields.createdId ? 'Перевірити доступ до курсу' : 'Створити курс'}
           </Action>
         </Row>
       </Panel>

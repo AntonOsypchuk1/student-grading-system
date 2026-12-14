@@ -13,6 +13,7 @@ import {getRubric, listRubrics, publishRubric} from '../../../api/apiEndpoints/A
 import type {AtomicRubricVersionSummary} from '../../../types/AtomicRubricTypes.ts';
 import {Action, ErrorText, Hint, Panel, Row, SetupPage} from './SetupStyles.ts';
 import {RubricEditor, RubricReadOnly} from './RubricEditor.tsx';
+import {isRubricPublication, rubricPublicationKey} from './rubricPublication.ts';
 import {buildRubric, draftFromRubric, emptyRubric, isRubricDraft, rubricDraftKey} from './rubricDraft.ts';
 
 const EditorFields = styled.fieldset`
@@ -57,25 +58,31 @@ function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; sto
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [uncertain, setUncertain] = useState(false);
+  const {
+    draft: pendingPublication,
+    saveDraft: savePublication,
+    clearDraft: clearPublication,
+    storageError: publicationStorageError,
+  } = useLocalDraft(rubricPublicationKey(storageKey), isRubricPublication);
   const [historyOpen, setHistoryOpen] = useState(false);
   const gate = useRef(false);
 
   const draft = storedDraft ?? emptyRubric();
-  const editing = !!storedDraft || (!latestId && !uncertain);
+  const editing = !!storedDraft || !latestId;
   const definition = buildRubric(assignment.data?.description ?? '', draft);
   const editableDraft = latest.data ? draftFromRubric(latest.data.definition) : null;
   const hasChanges = !latestId || !editableDraft || JSON.stringify(draft) !== JSON.stringify(editableDraft) ||
     latest.data?.definition.question !== definition?.question;
 
   async function save(confirmed = false) {
-    if (gate.current || !definition || !hasChanges || uncertain) return;
+    if (gate.current || (!pendingPublication && (!definition || !hasChanges))) return;
     gate.current = true;
     setBusy(true);
     setError('');
 
+    let publication = pendingPublication;
     try {
-      if (latestId && !confirmed) {
+      if (!publication && latestId && !confirmed) {
         const result = await submissions.refetch();
         if (!result.isSuccess || result.data.length > 0) {
           setConfirm(result.isSuccess ? 'submissions' : 'unknown');
@@ -83,17 +90,29 @@ function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; sto
         }
       }
 
-      const published = await publishRubric(assignmentId, definition);
+      if (!publication && definition) {
+        publication = {id: crypto.randomUUID(), definition};
+        savePublication(publication);
+      }
+      if (!publication) return;
+
+      const published = await publishRubric(assignmentId, publication.definition, publication.id);
       cache.setQueryData([...versionsKey, published.id], published);
       cache.setQueryData<AtomicRubricVersionSummary[]>(versionsKey, previous =>
-        [published, ...(previous ?? []).filter(item => item.id !== published.id)]);
-      if (storedDraft) clearDraft(storedDraft);
+        [published, ...(previous ?? []).filter(item => item.id !== published.id)]
+          .sort((a, b) => Date.parse(b.publishedAtUtc) - Date.parse(a.publishedAtUtc) || b.id.localeCompare(a.id)));
+      clearPublication(publication);
+      if (storedDraft && (!definition || JSON.stringify(definition) === JSON.stringify(publication.definition))) {
+        clearDraft(storedDraft);
+      }
       setConfirm(null);
       void cache.invalidateQueries({queryKey: versionsKey});
     } catch (cause) {
       const status = axios.isAxiosError(cause) ? cause.response?.status : undefined;
       setError('Публікацію не підтверджено. Перевірте історію версій.');
-      if (status !== 400 && status !== 401 && status !== 403 && status !== 404) setUncertain(true);
+      if (publication && status !== undefined && [400, 401, 403, 404, 409].includes(status)) {
+        clearPublication(publication);
+      }
       await versions.refetch();
     } finally {
       gate.current = false;
@@ -111,10 +130,17 @@ function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; sto
       <h2>Рубрика оцінювання</h2>
       <Hint>{assignment.data.title}</Hint>
       {error && <ErrorText role="alert">{error}</ErrorText>}
-      {uncertain && (
-        <Hint>Щоб уникнути дублювання, перевірте історію версій перед повторною публікацією.</Hint>
+      {pendingPublication && (
+        <Panel>
+          <Hint>Підтвердіть результат попередньої спроби публікації.</Hint>
+          <Row>
+            <Action type="button" disabled={busy} onClick={() => void save(true)}>
+              {busy ? 'Перевірка…' : 'Повторити публікацію'}
+            </Action>
+          </Row>
+        </Panel>
       )}
-      {editing && !uncertain ? (
+      {editing && !pendingPublication ? (
         confirm && definition ? <>
           <RubricReadOnly definition={definition} showQuestion/>
           {confirm !== 'preview' && (
@@ -148,17 +174,17 @@ function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; sto
         {latest.isLoading ? <Hint>Завантаження рубрики...</Hint> :
           latest.isError ? <ErrorText>Не вдалося отримати рубрику.</ErrorText> :
             latest.data && <RubricReadOnly definition={latest.data.definition} showQuestion/>}
-        {!uncertain && latest.data && (
+        {!pendingPublication && latest.data && (
           editableDraft ? (
             <Row><Action type="button" onClick={() => saveDraft(editableDraft)}>Редагувати рубрику</Action></Row>
           ) : <Hint>Редактор не підтримує схему балів цієї версії.</Hint>
         )}
       </>}
-      {storageError && (!editing || confirm || uncertain) && <DraftStatus saved={false} storageError/>}
-      {(latestId || uncertain) && (
+      {(publicationStorageError || (storageError && (!editing || confirm || pendingPublication))) && <DraftStatus saved={false} storageError/>}
+      {(latestId || pendingPublication) && (
         <Row>
           <Action type="button" $secondary onClick={() => {
-            if (uncertain) void versions.refetch();
+            if (pendingPublication) void versions.refetch();
             setHistoryOpen(true);
           }}>Історія версій</Action>
         </Row>

@@ -33,12 +33,16 @@ public class CourseGradingDto
     public string CourseName { get; set; } = string.Empty;
     public Guid GroupId { get; set; }
     public string GroupName { get; set; } = string.Empty;
+    public List<CourseGradebookStudentDto> Students { get; set; } = [];
     public List<AssignmentResultsDto> AssignmentResults { get; set; } = [];
 }
+
+public record CourseGradebookStudentDto(Guid Id, string FullName);
 
 public class AssignmentResultsDto
 {
     public Guid Id { get; set; }
+    public string Title { get; set; } = string.Empty;
     public List<GradingResultDto> Results { get; set; } = [];
 }
 

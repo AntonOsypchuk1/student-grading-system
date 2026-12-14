@@ -33,10 +33,12 @@ export function AssignmentStatus({assignment}: {assignment: AssignmentDto}) {
 
   const groupIds = new Set(assignmentGroupIds(assignment));
   const assignedGroups = groups.data?.filter(group => groupIds.has(group.id)) ?? [];
-  const rosterLoaded = groupIds.size > 0 && groupIds.size === assignedGroups.length;
-  const studentIds = new Set(assignedGroups.flatMap(group => (group.students ?? []).map(student => student.id)));
+  const students = assignedGroups.flatMap(group => group.students ?? []);
+  const rosterLoaded = groupIds.size > 0 && groupIds.size === assignedGroups.length &&
+    students.every(student => !!student.userId);
+  const studentIds = new Set(students.map(student => student.userId).filter(Boolean));
   const submittingStudentIds = new Set(documents.data?.map(document => document.userId));
-  const submitted = [...studentIds].filter(id => submittingStudentIds.has(id)).length;
+  const submitted = [...studentIds].filter(id => id != null && submittingStudentIds.has(id)).length;
   const rubricPublished = !!rubrics.data?.length;
 
   let submissionStatus = 'Подання: завантаження…';

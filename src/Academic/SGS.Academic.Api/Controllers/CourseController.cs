@@ -1,5 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SGS.API.Controllers.Base;
@@ -7,13 +5,14 @@ using SGS.API.Extensions;
 using SGS.API.Validation;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Services.Grading;
 
 namespace SGS.API.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/courses")]
-public class CourseController(ICourseService courseService) : BaseApiController
+public class CourseController(ICourseService courseService, TeacherAssignmentAccess access) : BaseApiController
 {
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("create")]
@@ -23,9 +22,11 @@ public class CourseController(ICourseService courseService) : BaseApiController
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> CreateCourse([FromBody] CreateCourseCommand command)
+    public async Task<IActionResult> CreateCourse([FromBody] CreateCourseCommand command, CancellationToken cancellationToken)
     {
-        var result = await courseService.CreateCourseAsync(command);
+        if (!TryGetUserId(out var teacherUserId)) return Unauthorized();
+
+        var result = await courseService.CreateCourseAsync(command, teacherUserId, cancellationToken);
         return HandleCreatedResult(result, nameof(GetCourseById), new { id = result.Data?.Id });
     }
 
@@ -39,8 +40,7 @@ public class CourseController(ICourseService courseService) : BaseApiController
             return errorResult;
         }
 
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub),
-                out var teacherUserId))
+        if (!TryGetUserId(out var teacherUserId))
         {
             return Unauthorized();
         }
@@ -114,7 +114,7 @@ public class CourseController(ICourseService courseService) : BaseApiController
         return HandleCollectionResult(result);
     }
 
-    // [Authorize(Policy = "RequireAdminRole")]
+    [Authorize(Policy = "RequireAdminRole")]
     [HttpPost("{courseId:guid}/teachers/{teacherId:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -156,14 +156,15 @@ public class CourseController(ICourseService courseService) : BaseApiController
     //     return HandleResult(result);
     // }
 
-    // [Authorize(Policy = "RequireAdminRole")]
+    [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("{courseId:guid}/groups/{groupId:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> AssignGroupToCourse([FromRoute] Guid courseId, [FromRoute] Guid groupId)
+    public async Task<IActionResult> AssignGroupToCourse([FromRoute] Guid courseId, [FromRoute] Guid groupId,
+        CancellationToken cancellationToken)
     {
         if (!this.IsValidGuid(courseId, out var courseErrorResult))
         {
@@ -175,7 +176,10 @@ public class CourseController(ICourseService courseService) : BaseApiController
             return groupErrorResult;
         }
 
-        var result = await courseService.AssignGroupToCourseAsync(groupId, courseId);
+        if (!TryGetUserId(out var teacherUserId)) return Unauthorized();
+        if (!await access.CanManageCourseAsync(teacherUserId, courseId, cancellationToken)) return Forbid();
+
+        var result = await courseService.AssignGroupToCourseAsync(groupId, courseId, cancellationToken);
         return HandleResult(result);
     }
 
