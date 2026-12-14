@@ -34,6 +34,8 @@ public static class ApplicationModule
     private static void AddServices(this IServiceCollection services)
     {
         services.AddScoped<IAssignmentService, AssignmentService>();
+        services.AddScoped<TeacherAssignmentAccess>();
+        services.AddScoped<AtomicRubricVersionService>();
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IGradingCriteriaService, GradingCriteriaService>();
         services.AddScoped<IGradingService, GradingService>();

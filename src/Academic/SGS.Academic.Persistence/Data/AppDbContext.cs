@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
     public DbSet<GradingCriteria> GradingCriteria { get; set; }
     public DbSet<AnalysisResults> AnalysisResults { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
+    public DbSet<AtomicRubricVersion> AtomicRubricVersions { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -95,6 +96,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
             entity.HasOne<Assignment>(gc => gc.Assignment)
                 .WithMany(a => a.GradingCriteria)
                 .HasForeignKey(gc => gc.AssignmentId);
+        });
+
+        modelBuilder.Entity<AtomicRubricVersion>(entity =>
+        {
+            entity.HasKey(v => v.Id);
+            entity.Property(v => v.DefinitionFormat).HasMaxLength(64).IsRequired();
+            entity.Property(v => v.DefinitionSha256).HasMaxLength(64).IsRequired();
+            entity.Property(v => v.DefinitionJson).IsRequired();
+            entity.HasIndex(v => new { v.AssignmentId, v.PublishedAtUtc });
+            entity.HasOne<Assignment>().WithMany().HasForeignKey(v => v.AssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(v => v.PublishedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<AnalysisResults>(entity =>
