@@ -69,30 +69,16 @@ public class GradingService(
                 throw new Exception("Assignment not found.");
             }
 
-            var studentsInGroup = await UnitOfWork.StudentsGroups.GetByIdAsync(assignment.GroupId, cancellationToken);
-            var gradingResults = new List<GradingResultDto>();
-            if (studentsInGroup == null)
+            var students = new List<Student>();
+            foreach (var link in assignment.AssignmentGroups)
             {
-                Logger.LogWarning("No students found in group for assignment ID: {AssignmentId}", assignmentId);
-                return Result<IEnumerable<GradingResultDto>>.Success(gradingResults);
+                var group = await UnitOfWork.StudentsGroups.GetByIdAsync(link.GroupId, cancellationToken);
+                if (group is not null)
+                    students.AddRange(group.Students);
             }
 
-            foreach (var student in studentsInGroup.Students)
-            {
-                var document = await UnitOfWork.Documents
-                    .GetDocumentByUserIdAndAssignmentIdAsync(student.Id, assignmentId, cancellationToken);
-
-                Grade? grade = null;
-                if (document != null)
-                {
-                    var grades = await UnitOfWork.Grades.GetByDocumentIdAsync(document.Id, cancellationToken);
-                    grade = grades.FirstOrDefault();
-                }
-
-                var gradingResult = student.ToGradingResult(assignmentId, document, grade, grade?.Id ?? Guid.NewGuid());
-
-                gradingResults.Add(gradingResult);
-            }
+            var gradingResults = await BuildResultsAsync(assignmentId,
+                students.DistinctBy(s => s.Id), cancellationToken);
 
             Logger.LogInformation("Retrieved grading results for {Count} students in assignment ID: {AssignmentId}", 
                 gradingResults.Count, assignmentId);
@@ -134,18 +120,17 @@ public class GradingService(
 
             foreach (var assignment in assignments)
             {
-                var gradingResultsResult = await GetGradingResultsByAssignmentAsync(assignment.Id, cancellationToken);
-
-                if (!gradingResultsResult.IsSuccess)
+                // A shared assignment appears in multiple gradebooks, but this response is group-scoped.
+                try
                 {
-                    Logger.LogWarning("Failed to retrieve grading results for assignment ID: {AssignmentId}",
-                        assignment.Id);
-                    continue;
+                    var results = await BuildResultsAsync(assignment.Id, group.Students, cancellationToken);
+                    courseGradingDto.AssignmentResults.Add(assignment.ToGradingDto(results));
                 }
-
-                var assignmentResultsDto = assignment.ToGradingDto(gradingResultsResult.Data);
-
-                courseGradingDto.AssignmentResults.Add(assignmentResultsDto);
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Failed to retrieve grading results for assignment ID: {AssignmentId}",
+                        assignment.Id);
+                }
             }
 
             Logger.LogInformation(
@@ -161,6 +146,23 @@ public class GradingService(
             return Result<CourseGradingDto>.Failure(
                 $"Failed to retrieve course grading results: {ex.Message}");
         }
+    }
+
+    private async Task<List<GradingResultDto>> BuildResultsAsync(Guid assignmentId,
+        IEnumerable<Student> students, CancellationToken cancellationToken)
+    {
+        var results = new List<GradingResultDto>();
+        foreach (var student in students)
+        {
+            var document = await UnitOfWork.Documents
+                .GetDocumentByUserIdAndAssignmentIdAsync(student.Id, assignmentId, cancellationToken);
+            Grade? grade = null;
+            if (document is not null)
+                grade = (await UnitOfWork.Grades.GetByDocumentIdAsync(document.Id, cancellationToken)).FirstOrDefault();
+
+            results.Add(student.ToGradingResult(assignmentId, document, grade, grade?.Id ?? Guid.NewGuid()));
+        }
+        return results;
     }
 
     public async Task<Result<AnalysisResultDto?>> FinalizeGradeAsync(Guid gradeId,

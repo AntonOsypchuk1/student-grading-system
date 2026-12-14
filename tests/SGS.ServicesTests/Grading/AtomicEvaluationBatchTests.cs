@@ -45,7 +45,8 @@ public sealed class AtomicEvaluationBatchTests : IAsyncLifetime
         _db.Courses.Add(course);
         foreach (Guid id in new[] { _assignment, _otherAssignment })
         {
-            _db.Assignments.Add(new Assignment { Id = id, CourseId = course.Id, GroupId = group.Id,
+            _db.Assignments.Add(new Assignment { Id = id, CourseId = course.Id,
+                AssignmentGroups = [new AssignmentGroup { GroupId = group.Id }],
                 Title = "Assignment", Description = "Test", DueDate = DateTime.UtcNow.AddDays(1), MaxAttempts = 1 });
         }
         _version = AtomicRubricDefinitionCodec.CreateVersion(_assignment, _teacher,

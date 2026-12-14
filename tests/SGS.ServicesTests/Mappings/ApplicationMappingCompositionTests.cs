@@ -121,10 +121,13 @@ public class ApplicationMappingCompositionTests
         {
             Id = Guid.NewGuid(), CourseId = Guid.NewGuid(), DueDate = new DateTime(2026, 12, 12)
         };
+        assignment.AssignmentGroups.Add(new AssignmentGroup { GroupId = Guid.NewGuid() });
         var originalId = assignment.Id;
         var originalCourseId = assignment.CourseId;
         var originalDueDate = assignment.DueDate;
         var originalCriteria = assignment.GradingCriteria;
+        var originalGroups = assignment.AssignmentGroups;
+        var originalGroupId = Assert.Single(originalGroups).GroupId;
         var command = new UpdateAssignmentCommand
         {
             Id = Guid.NewGuid(), GroupId = Guid.NewGuid(), Title = "Updated", Description = "Updated description",
@@ -137,7 +140,8 @@ public class ApplicationMappingCompositionTests
         Assert.Equal(originalCourseId, assignment.CourseId);
         Assert.Equal(originalDueDate, assignment.DueDate);
         Assert.Same(originalCriteria, assignment.GradingCriteria);
-        Assert.Equal(command.GroupId, assignment.GroupId);
+        Assert.Same(originalGroups, assignment.AssignmentGroups);
+        Assert.Equal(originalGroupId, Assert.Single(assignment.AssignmentGroups).GroupId);
         Assert.Equal(command.Title, assignment.Title);
         Assert.Equal(command.Description, assignment.Description);
         Assert.Equal(command.MaxAttempts, assignment.MaxAttempts);

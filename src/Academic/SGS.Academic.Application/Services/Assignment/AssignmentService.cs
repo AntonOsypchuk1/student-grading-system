@@ -22,8 +22,18 @@ public class AssignmentService(
 
             try
             {
+                var groupIds = ResolveGroups(command.GroupIds, command.GroupId);
+                if (groupIds is null || groupIds.Count == 0)
+                    return Result<AssignmentDto>.Failure("Select at least one group; use either groupIds or groupId.");
+
+                var groups = await GetSelectedGroupsAsync(command.CourseId, groupIds, cancellationToken);
+                if (groups is null)
+                    return Result<AssignmentDto>.Failure("Group IDs must be unique, non-empty and belong to the course.");
+
                 var assignment = command.ToEntity();
                 assignment.DueDate = DateTime.SpecifyKind(command.DueDate, DateTimeKind.Utc);
+                foreach (var link in assignment.AssignmentGroups)
+                    link.Group = groups[link.GroupId];
 
                 await UnitOfWork.Assignments.AddAssignmentAsync(assignment, cancellationToken);
                 Logger.LogInformation("Successfully created assignment with ID: {AssignmentId}", assignment.Id);
@@ -53,11 +63,36 @@ public class AssignmentService(
                     return Result<AssignmentDto>.Failure($"Assignment with ID {command.Id} not found.");
                 }
 
+                var groupIds = command.GroupIds is null && command.GroupId is null
+                    ? assignment.AssignmentGroups.Select(g => g.GroupId).ToArray()
+                    : ResolveGroups(command.GroupIds, command.GroupId);
+                if (groupIds is null || groupIds.Count == 0)
+                    return Result<AssignmentDto>.Failure("Select at least one group; use either groupIds or groupId.");
+
+                var groups = await GetSelectedGroupsAsync(assignment.CourseId, groupIds, cancellationToken);
+                if (groups is null)
+                    return Result<AssignmentDto>.Failure("Group IDs must be unique, non-empty and belong to the course.");
+
+                var removed = assignment.AssignmentGroups.Where(g => !groups.ContainsKey(g.GroupId)).ToList();
+                if (removed.Count > 0 && (await UnitOfWork.Documents
+                        .GetDocumentsByAssignmentIdAsync(assignment.Id, cancellationToken)).Any())
+                    return Result<AssignmentDto>.Failure("Groups cannot be removed after submissions exist.");
+
                 command.ApplyUpdate(assignment);
                 assignment.DueDate = DateTime.SpecifyKind(command.DueDate, DateTimeKind.Utc);
-                assignment.GradingCriteria = command.GradingCriteria.Select(GradingCriteriaMapper.ToEntity).ToList();
+                if (command.GradingCriteria is not null)
+                    assignment.GradingCriteria = command.GradingCriteria.Select(GradingCriteriaMapper.ToEntity).ToList();
 
-                UnitOfWork.Assignments.Update(assignment);
+                // GetByIdAsync returns a tracked aggregate. New/deleted join rows are detected on SaveChanges.
+                foreach (var link in removed)
+                    assignment.AssignmentGroups.Remove(link);
+                var existing = assignment.AssignmentGroups.Select(g => g.GroupId).ToHashSet();
+                foreach (var group in groups.Values.Where(g => !existing.Contains(g.Id)))
+                    assignment.AssignmentGroups.Add(new AssignmentGroup
+                    {
+                        AssignmentId = assignment.Id, GroupId = group.Id, Group = group
+                    });
+
                 Logger.LogInformation("Successfully updated assignment with ID: {AssignmentId}", command.Id);
 
                 return Result<AssignmentDto>.Success(assignment.ToDto());
@@ -68,6 +103,27 @@ public class AssignmentService(
                 return Result<AssignmentDto>.Failure($"Failed to update assignment: {ex.Message}");
             }
         }, cancellationToken);
+    }
+
+    private static IReadOnlyList<Guid>? ResolveGroups(IReadOnlyList<Guid>? groupIds, Guid? legacyGroupId)
+    {
+        if (groupIds is not null && legacyGroupId is not null)
+            return null;
+        return groupIds ?? (legacyGroupId.HasValue ? [legacyGroupId.Value] : []);
+    }
+
+    private async Task<Dictionary<Guid, StudentsGroup>?> GetSelectedGroupsAsync(Guid courseId,
+        IReadOnlyList<Guid> groupIds, CancellationToken cancellationToken)
+    {
+        if (groupIds.Any(id => id == Guid.Empty) || groupIds.Distinct().Count() != groupIds.Count)
+            return null;
+
+        var course = await UnitOfWork.Courses.GetByIdAsync(courseId, cancellationToken);
+        if (course is null)
+            return null;
+
+        var selected = course.StudentsGroups.Where(g => groupIds.Contains(g.Id)).ToDictionary(g => g.Id);
+        return selected.Count == groupIds.Count ? selected : null;
     }
 
     public async Task<Result<AssignmentDto?>> GetAssignmentByIdAsync(Guid assignmentId,

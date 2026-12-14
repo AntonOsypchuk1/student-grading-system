@@ -59,6 +59,8 @@ public sealed class DeploymentSmokeTests(ITestOutputHelper output)
         }, teacher.Token, HttpStatusCode.Created);
         Assert.NotEqual(Guid.Empty, course.Id);
         Assert.NotEqual(Guid.Empty, group.Id);
+        await SendAsync(client, HttpMethod.Post, $"/api/courses/{course.Id}/groups/{group.Id}",
+            HttpStatusCode.OK, teacher.Token);
         await SendAsync(client, HttpMethod.Post, $"/api/groups/{group.Id}/student/{student.User.Id}",
             HttpStatusCode.OK, teacher.Token);
         var assigned = await GetJsonAsync<UserDto>(client, "/api/users/me", student.Token);

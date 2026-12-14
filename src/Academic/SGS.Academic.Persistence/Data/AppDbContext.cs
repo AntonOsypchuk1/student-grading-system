@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
     public DbSet<StudentsGroup> StudentGroups { get; set; }
     public DbSet<Course> Courses { get; set; }
     public DbSet<Assignment> Assignments { get; set; }
+    public DbSet<AssignmentGroup> AssignmentGroups { get; set; }
     public DbSet<Document> Documents { get; set; }
     public DbSet<Grade> Grades { get; set; }
     public DbSet<GradingCriteria> GradingCriteria { get; set; }
@@ -75,6 +76,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
             entity.HasOne<Course>(a => a.Course)
                 .WithMany(c => c.Assignments)
                 .HasForeignKey(a => a.CourseId);
+        });
+
+        modelBuilder.Entity<AssignmentGroup>(entity =>
+        {
+            entity.HasKey(g => new { g.AssignmentId, g.GroupId });
+            entity.HasOne(g => g.Assignment)
+                .WithMany(a => a.AssignmentGroups)
+                .HasForeignKey(g => g.AssignmentId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(g => g.Group)
+                .WithMany()
+                .HasForeignKey(g => g.GroupId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Document>(entity =>
