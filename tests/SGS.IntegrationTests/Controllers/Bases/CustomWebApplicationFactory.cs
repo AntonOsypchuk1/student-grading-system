@@ -21,6 +21,7 @@ public class CustomWebApplicationFactory<TStartup>
         {
             var testConfig = new Dictionary<string, string?>
             {
+                ["SemanticAnalysisService:Url"] = "https://localhost:5000",
                 ["JwtSettings:Secret"] = "test-secret-key-for-development-environment-only-12345",
                 ["JwtSettings:Issuer"] = "test-issuer",
                 ["JwtSettings:Audience"] = "test-audience",
