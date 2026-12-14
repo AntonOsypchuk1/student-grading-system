@@ -6,8 +6,8 @@ import {useGroups} from '../../../hooks/useGroups.ts';
 import {useAssignmentsMutation} from '../../../hooks/useAssignments.ts';
 import {useQueryClient} from '@tanstack/react-query';
 import {publishRubric} from '../../../api/apiEndpoints/AtomicRubricApi.ts';
-import {Action, ErrorText, Field, Hint, Panel, Row, SetupPage} from './SetupStyles.ts';
-import {GroupSelection} from './GroupSelection.tsx';
+import {Action, ErrorText, Hint, Panel, Row, SetupPage} from './SetupStyles.ts';
+import {AssignmentFields, AssignmentFieldsValue, validAssignmentFields} from './AssignmentFields.tsx';
 import {MarkdownPreview} from './MarkdownPreview.tsx';
 import {buildRubric, emptyRubric} from './rubricDraft.ts';
 import {RubricEditor, RubricReadOnly} from './RubricEditor.tsx';
@@ -37,11 +37,17 @@ export default function AssignmentWizard() {
   const groups=groupQuery.data??[];
   const [selection,setSelection]=useState<string[]|null>(null);
   const groupIds=selection===null?groups.map(g=>g.id):selection.filter(id=>groups.some(g=>g.id===id));
-  const [title,setTitle]=useState(''), [description,setDescription]=useState(''), [dueDate,setDueDate]=useState(''), [attempts,setAttempts]=useState('3');
-  const [step,setStep]=useState(0), [preview,setPreview]=useState(false), [withRubric,setWithRubric]=useState(true), [draft,setDraft]=useState(emptyRubric);
+  const [details, setDetails] = useState({title: '', description: '', dueDate: '', attempts: '3'});
+  const {title, description, dueDate, attempts} = details;
+  const fields = {...details, groupIds};
+  function updateFields({groupIds, ...change}: Partial<AssignmentFieldsValue>) {
+    if (groupIds) setSelection(groupIds);
+    setDetails(current => ({...current, ...change}));
+  }
+  const [step,setStep]=useState(0), [withRubric,setWithRubric]=useState(true), [draft,setDraft]=useState(emptyRubric);
   const [busy,setBusy]=useState(false), [error,setError]=useState(''), [createdId,setCreatedId]=useState<string|null>(null), [uncertain,setUncertain]=useState(false);
   const gate=useRef(false); const {createAssignmentMutation}=useAssignmentsMutation(); const cache=useQueryClient();
-  const valid=title.trim().length>=3&&title.trim().length<=100&&description.trim().length>=10&&description.length<=1000&&!description.includes('\0')&&!!dueDate&&Number.isInteger(Number(attempts))&&Number(attempts)>=1&&Number(attempts)<=10&&groupIds.length>0;
+  const valid = validAssignmentFields(fields);
   const definition=buildRubric(description,draft);
   async function save() {
     if(gate.current||!valid||uncertain||createdId|| (withRubric&&!definition))return;
@@ -83,24 +89,7 @@ export default function AssignmentWizard() {
       })}
     </Steps>
     {step===0&&<Panel>
-      <div>
-        <Field>Назва завдання<input aria-describedby="assignment-title-hint" maxLength={100} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
-        <Hint id="assignment-title-hint">3–100 символів.</Hint>
-      </div>
-      <Row><strong style={{flex:1}}>Опис завдання</strong><Action type="button" $secondary onClick={()=>setPreview(!preview)}>{preview?'Редагувати':'Перегляд Markdown'}</Action></Row>
-      {preview?<MarkdownPreview text={description}/>:<Field><span className="sr-only">Текст завдання (Markdown)</span><textarea aria-label="Опис завдання" aria-describedby="assignment-description-hint" maxLength={1000} rows={10} value={description} onChange={e=>setDescription(e.target.value)}/></Field>}
-      <Hint id="assignment-description-hint">10–1000 символів. Markdown: заголовки, списки, виділення, код. {description.length}/1000 символів.</Hint>
-      <Row style={{alignItems: 'flex-start'}}>
-        <Field>Строк подання<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></Field>
-        <div style={{flex: 1}}>
-          <Field>Макс. спроб<input aria-describedby="assignment-attempts-hint" type="number" min={1} max={10} step={1} value={attempts} onChange={e=>setAttempts(e.target.value)}/></Field>
-          <Hint id="assignment-attempts-hint">1–10 спроб.</Hint>
-        </div>
-      </Row>
-      <div>
-        <GroupSelection groups={groups} value={groupIds} onChange={setSelection}/>
-        <Hint>Виберіть щонайменше одну групу.</Hint>
-      </div>
+      <AssignmentFields value={fields} onChange={updateFields} groups={groups}/>
       <Row><Action type="button" disabled={!valid} onClick={()=>{setWithRubric(true);setStep(1);}}>Далі: рубрика</Action><Action type="button" $secondary disabled={!valid} onClick={()=>{setWithRubric(false);setStep(2);}}>Без рубрики</Action></Row>
     </Panel>}
     {step===1&&<><RubricEditor draft={draft} onChange={setDraft}/><Row><Action type="button" $secondary onClick={()=>setStep(0)}>Назад</Action><Action type="button" $secondary onClick={()=>{setWithRubric(false);setStep(2);}}>Пропустити рубрику</Action><Action type="button" disabled={!definition} onClick={()=>{setWithRubric(true);setStep(2);}}>Переглянути</Action></Row></>}

@@ -40,9 +40,6 @@ export default function TeacherDashboard() {
     return Array.from(map.values());
   }, [courses]);
 
-  console.log(courses)
-  console.log(allGroups)
-
   const assignmentQueries = useAssignmentsByGroups(allGroups, courses ?? []);
   const allAssignments = useMemo(() =>
       Array.from(new Map(assignmentQueries
@@ -156,6 +153,7 @@ export default function TeacherDashboard() {
         <MainPanel>
           <WidgetTitle>Нещодавні завдання</WidgetTitle>
           <AssignmentsList
+            showTeacherStatus
             assignments={allAssignments
               .filter(assignment =>
                 assignment?.dueDate && !isNaN(new Date(assignment.dueDate).getTime())

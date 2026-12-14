@@ -2,6 +2,7 @@ import {Link, useParams} from "react-router-dom";
 import {useAuthContext} from "../../../auth/AuthProvider.tsx";
 import {useCoursesByTeacher} from "../../../hooks/useCourses.ts";
 import {CourseGroupPicker} from "../sub/CourseGroupPicker.tsx";
+import {AssignmentsList as AssignmentCards} from "../../assignments/sub/AssignmentsList.tsx";
 import {assignmentGroupIds} from "../../../types/AssignmentTypes.ts";
 import {useCourses} from "../../../hooks/useCourses";
 import {useGroups} from "../../../hooks/useGroups";
@@ -128,6 +129,8 @@ export default function CourseDetail() {
 
           {assignmentsLoading ? (
             <LoadingWrapper>Завантаження завдань...</LoadingWrapper>
+          ) : canManage ? (
+            <AssignmentCards assignments={assignments ?? []} groups={groups} showTeacherStatus/>
           ) : (
             <AssignmentsList>
               {assignments?.map(assignment => (

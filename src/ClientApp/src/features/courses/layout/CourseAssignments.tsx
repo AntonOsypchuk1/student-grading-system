@@ -1,5 +1,6 @@
 import {useNavigate, useParams} from "react-router-dom";
 import {useGroups} from "../../../hooks/useGroups.ts";
+import {useCoursesByTeacher} from "../../../hooks/useCourses.ts";
 import {ErrorMessage, LoadingWrapper} from "../styles.ts";
 import styled from 'styled-components';
 import {GroupAssignments} from "../../assignments/sub/GroupAssignments.tsx";
@@ -44,6 +45,8 @@ export default function CourseAssignments() {
   const {courseId} = useParams<{ courseId: string }>();
   const {user} = useAuthContext();
   const userRole = user.data?.role.toLowerCase();
+  const {data: ownedCourses} = useCoursesByTeacher(userRole === 'teacher' ? user.data?.id : undefined);
+  const showTeacherStatus = userRole === 'teacher' && !!ownedCourses?.some(course => course.id === courseId);
   const navigate = useNavigate();
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const {getGroupsByCourseIdQuery, getGroupByCurrentStudentQuery} = useGroups({courseId});
@@ -82,6 +85,7 @@ export default function CourseAssignments() {
             groupId={selectedGroupId}
             groupName={groups.find(g => g.id === selectedGroupId)?.name || ''}
             courseId={courseId!}
+            showTeacherStatus={showTeacherStatus}
           />
         ) : (
           <FallbackItem>

@@ -17,9 +17,10 @@ interface GroupAssignmentsProps {
   groupId: string;
   groupName: string;
   courseId: string;
+  showTeacherStatus?: boolean;
 }
 
-export function GroupAssignments({groupId, groupName, courseId}: GroupAssignmentsProps) {
+export function GroupAssignments({groupId, groupName, courseId, showTeacherStatus}: GroupAssignmentsProps) {
   const {getAssignmentsByGroupAndCourseQuery} = useAssignments({courseId, groupId});
   const {data: assignments, isLoading} = getAssignmentsByGroupAndCourseQuery;
 
@@ -29,9 +30,7 @@ export function GroupAssignments({groupId, groupName, courseId}: GroupAssignment
   return (
     <GroupContainer>
       <GroupHeader>{groupName}</GroupHeader>
-      {!isLoading && (
-        <AssignmentsList assignments={assignments}/>
-      )}
+      <AssignmentsList assignments={assignments} showTeacherStatus={showTeacherStatus}/>
     </GroupContainer>
   );
 }
