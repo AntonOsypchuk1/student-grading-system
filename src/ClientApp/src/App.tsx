@@ -20,6 +20,7 @@ import CourseGrades from "./features/courses/layout/CourseGrades.tsx";
 import CourseAssignments from "./features/courses/layout/CourseAssignments.tsx";
 import AssignmentForm from "./features/assignments/setup/AssignmentWizard.tsx";
 import CourseCreate from "./features/courses/sub/CourseCreate.tsx";
+import GroupCreate from "./features/groups/GroupCreate.tsx";
 import AtomicRubricPage from "./features/assignments/setup/AtomicRubricPage.tsx";
 import AssignmentLayout from "./features/assignments/layout/AssignmentLayout.tsx";
 import AssignmentStudents from "./features/assignments/layout/AssignmentStudents.tsx";
@@ -43,6 +44,7 @@ function App() {
               <Route element={<ProtectedRoute/>}>
                 <Route element={<MainLayout/>}>
                   <Route path="/" element={<Dashboard/>}/>
+                  <Route path="groups/new" element={<GroupCreate/>}/>
 
                   <Route path="courses/new" element={<CourseCreate/>}/>
                   <Route path="courses" element={<CourseLayout/>}>

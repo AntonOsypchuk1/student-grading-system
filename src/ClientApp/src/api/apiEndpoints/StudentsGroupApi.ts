@@ -27,7 +27,7 @@ export const getGroupByName = async (name: string): Promise<StudentsGroupDto> =>
 }
 
 export const createGroup = async (data: CreateGroupCommand): Promise<StudentsGroupDto> => {
-  const response = await api.post<StudentsGroupDto>("/groups/create", data);
+  const response = await api.post<StudentsGroupDto>("/groups", data);
   return response.data;
 }
 

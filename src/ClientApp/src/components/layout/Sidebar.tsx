@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import {Link} from 'react-router-dom';
 import {useCoursesByStudent, useCoursesByTeacher} from "../../hooks/useCourses";
 import {useAuthContext} from "../../auth/AuthProvider.tsx";
 
@@ -51,6 +52,10 @@ export const Sidebar = () => {
     <SidebarContainer>
       <Nav>
         <NavLink href="/dashboard">Інформаційна панель</NavLink>
+
+        {user.role.toLowerCase() === 'admin' && (
+          <NavLink as={Link} to="/groups/new">Створити групу</NavLink>
+        )}
 
         {user?.role === 'Teacher' ? (
           <div>

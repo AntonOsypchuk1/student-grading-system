@@ -18,20 +18,16 @@ export function RegisterPage() {
 
   const {
     register,
+    getValues,
     handleSubmit,
     formState: {errors, isSubmitting},
   } = useForm<RegisterForm>();
 
 
-  const onSubmit = async (data: RegisterForm) => {
+  const onSubmit = async ({fullName, email, password, role}: RegisterForm) => {
+    setError(null);
     try {
-      setError(error);
-      const {confirmPassword, ...payload} = data;
-      if (payload.password !== confirmPassword) {
-        setError("Паролі не співпадають");
-        return;
-      }
-      await registerUser(payload);
+      await registerUser({fullName, email, password, role});
       window.location.replace("/login");
     } catch {
       setError("Реєстрація не вдалася. Будь ласка, спробуйте ще раз.");
@@ -87,6 +83,19 @@ export function RegisterPage() {
             placeholder="••••••••"
           />
 
+          <FormInput
+            label="Підтвердження пароля"
+            name="confirmPassword"
+            type="password"
+            register={register}
+            rules={{
+              required: 'Підтвердьте пароль',
+              validate: value => value === getValues('password') || 'Паролі не збігаються',
+            }}
+            errors={errors}
+            placeholder="••••••••"
+          />
+
           <FormSelect
             label="Роль"
             name="role"
@@ -95,6 +104,8 @@ export function RegisterPage() {
             rules={{required: 'Роль обов\'язкова'}}
             errors={errors}
           />
+
+          {error && <p role="alert">{error}</p>}
 
           <FormSubmitButton
             isSubmitting={isSubmitting}

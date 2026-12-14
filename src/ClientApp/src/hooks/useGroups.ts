@@ -70,9 +70,10 @@ export const useGroups = (props: UseGroupsProps) => {
 
   const createGroupMutation = useMutation({
     mutationFn: (data: CreateGroupCommand) => studentsGroupApi.createGroup(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: ["groups"]});
-    },
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({queryKey: ["groups"]}),
+      queryClient.invalidateQueries({queryKey: ["availableCourseGroups"]}),
+    ]),
   });
 
   return {

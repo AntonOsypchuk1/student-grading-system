@@ -17,6 +17,16 @@ const Steps = styled.ol`
   display: flex; gap: .75rem; padding: 0; list-style: none;
   li { flex: 1; border-bottom: 3px solid ${p=>p.theme.colors.gray[300]}; padding: .5rem 0; color: ${p=>p.theme.colors.gray[500]}; }
   li[aria-current], li[data-complete='true'] { color: ${p=>p.theme.colors.primary}; border-color: ${p=>p.theme.colors.primary}; font-weight: 500; }
+  li[data-skipped='true'] { border-bottom-style: dashed; }
+`;
+const SkippedStepLabel = styled.span`
+  display: inline-block;
+  margin-inline-start: .5rem;
+  padding: .125rem .375rem;
+  border-radius: .25rem;
+  background: ${p => p.theme.colors.gray[100]};
+  color: ${p => p.theme.colors.gray[700]};
+  font-size: ${p => p.theme.typography.fontSize.xs};
 `;
 export default function AssignmentWizard() {
   const {courseId=''}=useParams(); const {user}=useAuthContext(); const navigate=useNavigate();
@@ -56,15 +66,41 @@ export default function AssignmentWizard() {
   if(courses.isError||!course||groupQuery.isError)return <SetupPage>Не вдалося завантажити доступний курс або групи.</SetupPage>;
   if(!groups.length)return <SetupPage><Hint>Спочатку додайте навчальні групи до курсу.</Hint><Link to={`/courses/${courseId}`}>До курсу</Link></SetupPage>;
   return <SetupPage><Link to={`/courses/${courseId}`}>{course.title}</Link><h2>Створення завдання</h2>
-    <Steps>{['Завдання','Рубрика','Перегляд'].map((s,i)=><li key={s} aria-current={i===step?'step':undefined} data-complete={i<step}>{i+1}. {s}</li>)}</Steps>
+    <Steps>
+      {['Завдання', 'Рубрика', 'Перегляд'].map((label, index) => {
+        const skipped = index === 1 && step === 2 && !withRubric;
+        return (
+          <li
+            key={label}
+            aria-current={index === step ? 'step' : undefined}
+            data-complete={index < step && !skipped}
+            data-skipped={skipped}
+          >
+            {index + 1}. {label}
+            {skipped && <SkippedStepLabel>Пропущено</SkippedStepLabel>}
+          </li>
+        );
+      })}
+    </Steps>
     {step===0&&<Panel>
-      <Field>Назва завдання<input maxLength={100} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
+      <div>
+        <Field>Назва завдання<input aria-describedby="assignment-title-hint" maxLength={100} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
+        <Hint id="assignment-title-hint">3–100 символів.</Hint>
+      </div>
       <Row><strong style={{flex:1}}>Опис завдання</strong><Action type="button" $secondary onClick={()=>setPreview(!preview)}>{preview?'Редагувати':'Перегляд Markdown'}</Action></Row>
-      {preview?<MarkdownPreview text={description}/>:<Field><span className="sr-only">Текст завдання (Markdown)</span><textarea aria-label="Опис завдання" maxLength={1000} rows={10} value={description} onChange={e=>setDescription(e.target.value)}/></Field>}
-      <Hint>Markdown: заголовки, списки, виділення, код. {description.length}/1000 символів.</Hint>
-      <Row><Field>Строк подання<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></Field><Field>Макс. спроб<input type="number" min={1} max={10} step={1} value={attempts} onChange={e=>setAttempts(e.target.value)}/></Field></Row>
-      <GroupSelection groups={groups} value={groupIds} onChange={setSelection}/>
-      <Hint>Назва: 3–100 символів; опис: 10–1000; 1–10 спроб; щонайменше одна група.</Hint>
+      {preview?<MarkdownPreview text={description}/>:<Field><span className="sr-only">Текст завдання (Markdown)</span><textarea aria-label="Опис завдання" aria-describedby="assignment-description-hint" maxLength={1000} rows={10} value={description} onChange={e=>setDescription(e.target.value)}/></Field>}
+      <Hint id="assignment-description-hint">10–1000 символів. Markdown: заголовки, списки, виділення, код. {description.length}/1000 символів.</Hint>
+      <Row style={{alignItems: 'flex-start'}}>
+        <Field>Строк подання<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></Field>
+        <div style={{flex: 1}}>
+          <Field>Макс. спроб<input aria-describedby="assignment-attempts-hint" type="number" min={1} max={10} step={1} value={attempts} onChange={e=>setAttempts(e.target.value)}/></Field>
+          <Hint id="assignment-attempts-hint">1–10 спроб.</Hint>
+        </div>
+      </Row>
+      <div>
+        <GroupSelection groups={groups} value={groupIds} onChange={setSelection}/>
+        <Hint>Виберіть щонайменше одну групу.</Hint>
+      </div>
       <Row><Action type="button" disabled={!valid} onClick={()=>{setWithRubric(true);setStep(1);}}>Далі: рубрика</Action><Action type="button" $secondary disabled={!valid} onClick={()=>{setWithRubric(false);setStep(2);}}>Без рубрики</Action></Row>
     </Panel>}
     {step===1&&<><RubricEditor draft={draft} onChange={setDraft}/><Row><Action type="button" $secondary onClick={()=>setStep(0)}>Назад</Action><Action type="button" $secondary onClick={()=>{setWithRubric(false);setStep(2);}}>Пропустити рубрику</Action><Action type="button" disabled={!definition} onClick={()=>{setWithRubric(true);setStep(2);}}>Переглянути</Action></Row></>}
