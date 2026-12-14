@@ -109,9 +109,6 @@ namespace SGS.DbContext.Migrations
                     b.Property<DateTime>("DueDate")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("GroupId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("MaxAttempts")
                         .HasColumnType("integer");
 
@@ -123,9 +120,22 @@ namespace SGS.DbContext.Migrations
 
                     b.HasIndex("CourseId");
 
+                    b.ToTable("Assignments");
+                });
+
+            modelBuilder.Entity("SGS.Domain.Entities.AssignmentGroup", b =>
+                {
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AssignmentId", "GroupId");
+
                     b.HasIndex("GroupId");
 
-                    b.ToTable("Assignments");
+                    b.ToTable("AssignmentGroups");
                 });
 
             modelBuilder.Entity("SGS.Domain.Entities.AtomicEvaluationBatch", b =>
@@ -631,13 +641,24 @@ namespace SGS.DbContext.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("SGS.Domain.Entities.StudentsGroup", "Group")
-                        .WithMany()
-                        .HasForeignKey("GroupId")
+                    b.Navigation("Course");
+                });
+
+            modelBuilder.Entity("SGS.Domain.Entities.AssignmentGroup", b =>
+                {
+                    b.HasOne("SGS.Domain.Entities.Assignment", "Assignment")
+                        .WithMany("AssignmentGroups")
+                        .HasForeignKey("AssignmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Course");
+                    b.HasOne("SGS.Domain.Entities.StudentsGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assignment");
 
                     b.Navigation("Group");
                 });
@@ -814,6 +835,8 @@ namespace SGS.DbContext.Migrations
 
             modelBuilder.Entity("SGS.Domain.Entities.Assignment", b =>
                 {
+                    b.Navigation("AssignmentGroups");
+
                     b.Navigation("Documents");
 
                     b.Navigation("GradingCriteria");
