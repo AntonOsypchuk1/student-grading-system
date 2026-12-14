@@ -2,19 +2,25 @@ import {useRef, useState} from 'react';
 import {useParams} from 'react-router-dom';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import axios from 'axios';
+import styled from 'styled-components';
 import {useAuthContext} from '../../../auth/AuthProvider.tsx';
 import {useAssignments} from '../../../hooks/useAssignments.ts';
+import {DiscardDraftButton, DraftStatus} from '../../../components/form/DraftStatus.tsx';
+import {Modal} from '../../../components/shared/Modal.tsx';
+import {useDocuments} from '../../../hooks/useDocuments.ts';
 import {useLocalDraft} from '../../../hooks/useLocalDraft.ts';
 import {getRubric, listRubrics, publishRubric} from '../../../api/apiEndpoints/AtomicRubricApi.ts';
+import type {AtomicRubricVersionSummary} from '../../../types/AtomicRubricTypes.ts';
 import {Action, ErrorText, Hint, Panel, Row, SetupPage} from './SetupStyles.ts';
 import {RubricEditor, RubricReadOnly} from './RubricEditor.tsx';
-import {buildRubric, emptyRubric, validCriterion, type RubricDraft} from './rubricDraft.ts';
+import {buildRubric, draftFromRubric, emptyRubric, isRubricDraft, rubricDraftKey} from './rubricDraft.ts';
 
-function isRubricDraft(value: unknown): value is RubricDraft {
-  return typeof value === 'object' && value !== null &&
-    'maxScore' in value && typeof value.maxScore === 'string' &&
-    'criteria' in value && Array.isArray(value.criteria) && value.criteria.every(validCriterion);
-}
+const EditorFields = styled.fieldset`
+  display: grid;
+  gap: 1rem;
+  border: 0;
+  min-width: 0;
+`;
 
 export default function AtomicRubricPage() {
   const {assignmentId = ''} = useParams();
@@ -24,57 +30,69 @@ export default function AtomicRubricPage() {
     return <SetupPage>Доступно лише викладачам.</SetupPage>;
   }
 
-  const storageKey = `sgs:rubric-draft:v1:${user.id}:${assignmentId}`;
+  const storageKey = rubricDraftKey(user.id, assignmentId);
   return <AssignmentRubric key={storageKey} assignmentId={assignmentId} storageKey={storageKey}/>;
 }
+
+type Confirmation = 'preview' | 'submissions' | 'unknown';
 
 function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; storageKey: string}) {
   const {getAssignmentByIdQuery: assignment} = useAssignments({assignmentId});
   const cache = useQueryClient();
+  const versionsKey = ['atomicRubrics', assignmentId];
   const versions = useQuery({
-    queryKey: ['atomicRubrics', assignmentId],
+    queryKey: versionsKey,
     queryFn: () => listRubrics(assignmentId),
     enabled: !!assignmentId,
   });
+  const publishedVersions = versions.data ?? [];
+  const latestId = publishedVersions[0]?.id;
+  const latest = useQuery({
+    queryKey: [...versionsKey, latestId],
+    queryFn: () => getRubric(assignmentId, latestId!),
+    enabled: !!latestId,
+  });
+  const {getDocumentsByAssignmentIdQuery: submissions} = useDocuments({assignmentId: latestId ? assignmentId : undefined});
   const {draft: storedDraft, saveDraft, clearDraft, storageError} = useLocalDraft(storageKey, isRubricDraft);
-  const [selected, setSelected] = useState('');
-  const [editingOverride, setEditing] = useState<boolean | null>(null);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const gate = useRef(false);
 
-  const version = useQuery({
-    queryKey: ['atomicRubrics', assignmentId, selected],
-    queryFn: () => getRubric(assignmentId, selected),
-    enabled: !!selected,
-  });
   const draft = storedDraft ?? emptyRubric();
-  const hasPublishedVersions = !!versions.data?.length;
-  const editing = editingOverride ?? (versions.isSuccess && (!!storedDraft || !hasPublishedVersions));
+  const editing = !!storedDraft || (!latestId && !uncertain);
   const definition = buildRubric(assignment.data?.description ?? '', draft);
+  const editableDraft = latest.data ? draftFromRubric(latest.data.definition) : null;
+  const hasChanges = !latestId || !editableDraft || JSON.stringify(draft) !== JSON.stringify(editableDraft) ||
+    latest.data?.definition.question !== definition?.question;
 
-  function closeEditor() {
-    setEditing(false);
-    setConfirm(false);
-  }
-
-  async function save() {
-    if (gate.current || !definition || uncertain) return;
+  async function save(confirmed = false) {
+    if (gate.current || !definition || !hasChanges || uncertain) return;
     gate.current = true;
     setBusy(true);
     setError('');
 
     try {
+      if (latestId && !confirmed) {
+        const result = await submissions.refetch();
+        if (!result.isSuccess || result.data.length > 0) {
+          setConfirm(result.isSuccess ? 'submissions' : 'unknown');
+          return;
+        }
+      }
+
       const published = await publishRubric(assignmentId, definition);
+      cache.setQueryData([...versionsKey, published.id], published);
+      cache.setQueryData<AtomicRubricVersionSummary[]>(versionsKey, previous =>
+        [published, ...(previous ?? []).filter(item => item.id !== published.id)]);
       if (storedDraft) clearDraft(storedDraft);
-      setSelected(published.id);
-      closeEditor();
-      await cache.invalidateQueries({queryKey: ['atomicRubrics', assignmentId]});
-    } catch (error) {
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-      setError('Публікацію не підтверджено. Перевірте список версій.');
+      setConfirm(null);
+      void cache.invalidateQueries({queryKey: versionsKey});
+    } catch (cause) {
+      const status = axios.isAxiosError(cause) ? cause.response?.status : undefined;
+      setError('Публікацію не підтверджено. Перевірте історію версій.');
       if (status !== 400 && status !== 401 && status !== 403 && status !== 404) setUncertain(true);
       await versions.refetch();
     } finally {
@@ -92,58 +110,95 @@ function AssignmentRubric({assignmentId, storageKey}: {assignmentId: string; sto
     <SetupPage>
       <h2>Рубрика оцінювання</h2>
       <Hint>{assignment.data.title}</Hint>
-      {(hasPublishedVersions || !editing || uncertain) && (
-        <Panel>
-          <h3>Опубліковані версії</h3>
-          {!hasPublishedVersions && <Hint>Рубрику ще не опубліковано.</Hint>}
-          {versions.data?.map(item => (
-            <Row key={item.id}>
-              <Action type="button" $secondary disabled={busy} onClick={() => {
-                setSelected(item.id);
-                closeEditor();
-              }}>
-                {new Date(item.publishedAtUtc).toLocaleString('uk-UA')} · {item.id.slice(0, 8)}
-              </Action>
-            </Row>
-          ))}
-          {!editing && !uncertain && (
-            <Action type="button" onClick={() => setEditing(true)}>
-              {storedDraft ? 'Продовжити чернетку' : '+ Створити рубрику'}
-            </Action>
-          )}
-        </Panel>
-      )}
       {error && <ErrorText role="alert">{error}</ErrorText>}
-      {storageError && <ErrorText role="alert">Не вдалося оновити чернетку в цьому браузері.</ErrorText>}
-      {uncertain && <>
-        <Hint>Щоб уникнути дублювання, повторна публікація заблокована до перевірки результату.</Hint>
-        <Action type="button" $secondary onClick={() => void versions.refetch()}>Оновити список версій</Action>
-      </>}
+      {uncertain && (
+        <Hint>Щоб уникнути дублювання, перевірте історію версій перед повторною публікацією.</Hint>
+      )}
       {editing && !uncertain ? (
         confirm && definition ? <>
           <RubricReadOnly definition={definition} showQuestion/>
-          <Hint>Опублікована версія є незмінною. Підтвердіть публікацію.</Hint>
+          {confirm !== 'preview' && (
+            <Panel role="alert">
+              <strong>{confirm === 'submissions' ? 'До завдання вже є подання' : 'Не вдалося перевірити, чи є подання'}</strong>
+              <p>Зміни створять нову версію рубрики. Результати попередніх оцінювань залишаться прив’язаними до своїх версій. Нову версію можна використати для наступного оцінювання.</p>
+            </Panel>
+          )}
           <Row>
-            <Action type="button" $secondary disabled={busy} onClick={() => setConfirm(false)}>Назад</Action>
-            <Action type="button" disabled={busy} onClick={() => void save()}>Опублікувати</Action>
+            <Action type="button" $secondary disabled={busy} onClick={() => setConfirm(null)}>Назад</Action>
+            <Action type="button" disabled={busy} onClick={() => void save(true)}>
+              {busy ? 'Збереження…' : 'Опублікувати'}
+            </Action>
           </Row>
         </> : <>
-          <RubricEditor draft={draft} onChange={saveDraft}/>
+          <EditorFields disabled={busy}>
+            <RubricEditor draft={draft} onChange={saveDraft}/>
+          </EditorFields>
           <Row>
-            {storedDraft && (
-              <Action type="button" $secondary onClick={() => {
-                if (window.confirm('Видалити чернетку рубрики?')) clearDraft(storedDraft);
-              }}>Видалити чернетку</Action>
-            )}
-            {storedDraft && !storageError && <Hint role="status" style={{flex: 1}}>Чернетку збережено</Hint>}
-            <Action type="button" disabled={!definition} onClick={() => setConfirm(true)}>Переглянути</Action>
+            {storedDraft && !busy && <DiscardDraftButton onDiscard={() => clearDraft(storedDraft)}/>}
+            <DraftStatus saved={!!storedDraft} storageError={storageError}/>
+            <Action type="button" disabled={!definition || !hasChanges || busy} onClick={() => {
+              if (latestId) void save();
+              else setConfirm('preview');
+            }}>
+              {busy ? 'Збереження…' : latestId ? 'Зберегти зміни' : 'Переглянути'}
+            </Action>
           </Row>
         </>
-      ) : selected && (
-        version.isLoading ? <Hint>Завантаження версії...</Hint> :
-          version.isError ? <ErrorText>Не вдалося отримати версію.</ErrorText> :
-            version.data ? <RubricReadOnly definition={version.data.definition} showQuestion/> : null
+      ) : latestId && <>
+        {latest.isLoading ? <Hint>Завантаження рубрики...</Hint> :
+          latest.isError ? <ErrorText>Не вдалося отримати рубрику.</ErrorText> :
+            latest.data && <RubricReadOnly definition={latest.data.definition} showQuestion/>}
+        {!uncertain && latest.data && (
+          editableDraft ? (
+            <Row><Action type="button" onClick={() => saveDraft(editableDraft)}>Редагувати рубрику</Action></Row>
+          ) : <Hint>Редактор не підтримує схему балів цієї версії.</Hint>
+        )}
+      </>}
+      {storageError && (!editing || confirm || uncertain) && <DraftStatus saved={false} storageError/>}
+      {(latestId || uncertain) && (
+        <Row>
+          <Action type="button" $secondary onClick={() => {
+            if (uncertain) void versions.refetch();
+            setHistoryOpen(true);
+          }}>Історія версій</Action>
+        </Row>
+      )}
+      {historyOpen && (
+        <RubricHistory assignmentId={assignmentId} versions={publishedVersions} onClose={() => setHistoryOpen(false)}/>
       )}
     </SetupPage>
+  );
+}
+
+function RubricHistory({assignmentId, versions, onClose}: {
+  assignmentId: string;
+  versions: AtomicRubricVersionSummary[];
+  onClose: () => void;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const version = useQuery({
+    queryKey: ['atomicRubrics', assignmentId, selectedId],
+    queryFn: () => getRubric(assignmentId, selectedId!),
+    enabled: !!selectedId,
+  });
+
+  return (
+    <Modal title="Історія версій рубрики" onCancel={onClose}>
+      <Panel>
+        {!versions.length && <Hint>Рубрику ще не опубліковано.</Hint>}
+        {versions.map((item, index) => (
+          <Row key={item.id}>
+            <Action type="button" $secondary aria-pressed={item.id === selectedId} onClick={() => setSelectedId(item.id)}>
+              {new Date(item.publishedAtUtc).toLocaleString('uk-UA')} · {item.id.slice(0, 8)}
+            </Action>
+            {index === 0 && <Hint>Поточна версія</Hint>}
+          </Row>
+        ))}
+        {selectedId && (version.isPending ? <Hint>Завантаження версії...</Hint> :
+          version.isError ? <ErrorText>Не вдалося отримати версію.</ErrorText> :
+            <RubricReadOnly definition={version.data.definition} showQuestion/>)}
+        <Row><Action type="button" $secondary onClick={onClose}>Закрити</Action></Row>
+      </Panel>
+    </Modal>
   );
 }

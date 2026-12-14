@@ -50,3 +50,12 @@ export function AssignmentFields({value, onChange, groups}: {
     </>
   );
 }
+
+export function isAssignmentFields(value: unknown): value is AssignmentFieldsValue {
+  return typeof value === 'object' && value !== null &&
+    'title' in value && typeof value.title === 'string' &&
+    'description' in value && typeof value.description === 'string' &&
+    'dueDate' in value && typeof value.dueDate === 'string' &&
+    'attempts' in value && typeof value.attempts === 'string' &&
+    'groupIds' in value && Array.isArray(value.groupIds) && value.groupIds.every(id => typeof id === 'string');
+}

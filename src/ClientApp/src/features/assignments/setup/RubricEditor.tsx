@@ -6,6 +6,7 @@ import {cents, criterionTotal, DraftCriterion, newCriterion, newItem, RubricDraf
 import {AtomicRubricDefinition} from '../../../types/AtomicRubricTypes.ts';
 import {MarkdownPreview} from '../../../components/shared/MarkdownPreview.tsx';
 import {Modal} from '../../../components/shared/Modal.tsx';
+import {FillExampleButton} from '../../../components/form/DraftStatus.tsx';
 import {FormInput} from '../../../components/form/FormInput.tsx';
 import {FormCheckboxOption} from '../../../components/form/FormCheckboxGroup.tsx';
 import {createExampleRubric} from './exampleRubric.ts';
@@ -23,9 +24,9 @@ export function RubricEditor({draft, onChange}: {draft: RubricDraft; onChange:(d
     </Panel>
     <Row>
       <h3 style={{flex: 1}}>Критерії</h3>
-      <ExampleLink type="button" disabled={draft.criteria.length > 0} onClick={() => onChange(createExampleRubric())}>
+      <FillExampleButton disabled={draft.criteria.length > 0} onClick={() => onChange(createExampleRubric())}>
         Заповнити приклад
-      </ExampleLink>
+      </FillExampleButton>
       <Action type="button" disabled={draft.criteria.length >= 50 || count >= 100} onClick={() => setEditing(newCriterion())}>
         + Додати критерій
       </Action>
@@ -38,22 +39,6 @@ export function RubricEditor({draft, onChange}: {draft: RubricDraft; onChange:(d
     {editing && <CriterionDialog initial={editing} maxItems={100-count+originalCount} onCancel={()=>setEditing(null)} onSave={c=>{onChange({...draft,criteria:draft.criteria.some(x=>x.id===c.id)?draft.criteria.map(x=>x.id===c.id?c:x):[...draft.criteria,c]});setEditing(null);}}/>}
   </>;
 }
-const ExampleLink = styled.button`
-  color: ${p => p.theme.colors.primary};
-  font-size: .875rem;
-  text-decoration: underline;
-  text-underline-offset: .15em;
-
-  &:hover:not(:disabled) {
-    color: ${p => p.theme.colors.primaryHover};
-  }
-
-  &:disabled {
-    color: ${p => p.theme.colors.gray[500]};
-    cursor: not-allowed;
-  }
-`;
-
 const AdvancedSettings = styled.details`
   summary {
     cursor: pointer;
