@@ -128,6 +128,38 @@ namespace SGS.DbContext.Migrations
                     b.ToTable("Assignments");
                 });
 
+            modelBuilder.Entity("SGS.Domain.Entities.AtomicEvaluationBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EntriesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RubricVersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.HasIndex("RubricVersionId");
+
+                    b.HasIndex("AssignmentId", "CreatedAtUtc");
+
+                    b.ToTable("AtomicEvaluationBatches");
+                });
+
             modelBuilder.Entity("SGS.Domain.Entities.AtomicEvaluationJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -608,6 +640,27 @@ namespace SGS.DbContext.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("SGS.Domain.Entities.AtomicEvaluationBatch", b =>
+                {
+                    b.HasOne("SGS.Domain.Entities.Assignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SGS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SGS.Domain.Entities.AtomicRubricVersion", null)
+                        .WithMany()
+                        .HasForeignKey("RubricVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SGS.Domain.Entities.AtomicEvaluationJob", b =>

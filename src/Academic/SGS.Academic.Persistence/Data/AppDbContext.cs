@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
     public DbSet<AtomicRubricVersion> AtomicRubricVersions { get; set; }
     public DbSet<AtomicEvaluationJob> AtomicEvaluationJobs { get; set; }
     public DbSet<AtomicGradeReview> AtomicGradeReviews { get; set; }
+    public DbSet<AtomicEvaluationBatch> AtomicEvaluationBatches { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -118,6 +119,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
             entity.HasOne<AtomicRubricVersion>().WithMany().HasForeignKey(j => j.RubricVersionId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<User>().WithMany().HasForeignKey(j => j.RequestedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AtomicEvaluationBatch>(entity =>
+        {
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.Id).ValueGeneratedNever();
+            entity.Property(b => b.EntriesJson).IsRequired();
+            entity.HasIndex(b => new { b.AssignmentId, b.CreatedAtUtc });
+            entity.HasOne<Assignment>().WithMany().HasForeignKey(b => b.AssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<AtomicRubricVersion>().WithMany().HasForeignKey(b => b.RubricVersionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(b => b.RequestedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

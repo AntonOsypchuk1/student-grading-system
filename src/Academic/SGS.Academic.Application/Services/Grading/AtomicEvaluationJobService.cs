@@ -11,74 +11,28 @@ public enum AtomicEvaluationAdmissionResult { Accepted, Existing, NotFound, Disa
 public sealed record AtomicEvaluationStartResult(AtomicEvaluationAdmissionResult Result,
     AtomicEvaluationJobDto? Job = null);
 
-public sealed class AtomicEvaluationJobService(AppDbContext db, TeacherAssignmentAccess access,
+public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherAssignmentAccess access,
     AtomicEvaluationOptions options)
 {
+    private readonly AppDbContext _db = db;
+    private readonly TeacherAssignmentAccess _access = access;
+    private readonly AtomicEvaluationOptions _options = options;
+
     public async Task<AtomicEvaluationStartResult> EnqueueAsync(Guid teacherId, Guid documentId,
         Guid rubricVersionId, CancellationToken token)
     {
         await AtomicEvaluationAdmission.Gate.WaitAsync(token);
         try
         {
-            var document = await db.Documents.AsNoTracking().SingleOrDefaultAsync(d => d.Id == documentId, token);
-            if (document is null || !await access.CanManageAsync(teacherId, document.AssignmentId, token))
+            int pending = await CountPendingAsync(token);
+            var result = await AdmitAsync(teacherId, documentId, rubricVersionId, null,
+                pending < AtomicEvaluationOptions.MaximumPendingJobs, token);
+            if (result.Result == AtomicEvaluationAdmissionResult.Accepted)
             {
-                return new(AtomicEvaluationAdmissionResult.NotFound);
+                await _db.SaveChangesAsync(token);
             }
 
-            var existing = await db.AtomicEvaluationJobs.AsNoTracking()
-                .SingleOrDefaultAsync(j => j.DocumentId == documentId, token);
-            if (existing is not null)
-            {
-                return existing.RubricVersionId == rubricVersionId
-                    ? new(AtomicEvaluationAdmissionResult.Existing, ToDto(existing))
-                    : new(AtomicEvaluationAdmissionResult.Conflict);
-            }
-
-            if (!options.Enabled)
-            {
-                return new(AtomicEvaluationAdmissionResult.Disabled);
-            }
-
-            if (!await db.AtomicRubricVersions.AnyAsync(v => v.Id == rubricVersionId &&
-                    v.AssignmentId == document.AssignmentId, token))
-            {
-                return new(AtomicEvaluationAdmissionResult.NotFound);
-            }
-
-            // Existing grades are not silently superseded. Explicit regrading is a later workflow.
-            if (await db.Grades.AnyAsync(g => g.DocumentId == documentId, token))
-            {
-                return new(AtomicEvaluationAdmissionResult.Conflict);
-            }
-
-            if (await db.AtomicEvaluationJobs.CountAsync(j => j.Status == AtomicEvaluationStatus.Queued ||
-                    j.Status == AtomicEvaluationStatus.Running || j.Status == AtomicEvaluationStatus.CancellationRequested,
-                    token) >= AtomicEvaluationOptions.MaximumPendingJobs)
-            {
-                return new(AtomicEvaluationAdmissionResult.Full);
-            }
-
-            string storageId;
-            try
-            {
-                storageId = RemoteStorageReference.GetId(document.FilePath);
-            }
-            catch (InvalidDataException)
-            {
-                return new(AtomicEvaluationAdmissionResult.Conflict);
-            }
-
-            if (!string.Equals(Path.GetExtension(document.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
-            {
-                return new(AtomicEvaluationAdmissionResult.Conflict);
-            }
-
-            var job = new AtomicEvaluationJob(documentId, document.AssignmentId, rubricVersionId, teacherId,
-                storageId, options.Model, options.Provider, options.MaxTokens, options.ReviewBudget);
-            db.AtomicEvaluationJobs.Add(job);
-            await db.SaveChangesAsync(token);
-            return new(AtomicEvaluationAdmissionResult.Accepted, ToDto(job));
+            return result;
         }
         finally
         {
@@ -86,20 +40,88 @@ public sealed class AtomicEvaluationJobService(AppDbContext db, TeacherAssignmen
         }
     }
 
+    // The caller holds the single-host admission gate and commits accepted rows.
+    private async Task<AtomicEvaluationStartResult> AdmitAsync(Guid teacherId, Guid documentId,
+        Guid rubricVersionId, Guid? expectedAssignmentId, bool hasCapacity, CancellationToken token)
+    {
+        var document = await _db.Documents.AsNoTracking().SingleOrDefaultAsync(d => d.Id == documentId, token);
+        if (document is null || (expectedAssignmentId.HasValue && document.AssignmentId != expectedAssignmentId.Value) ||
+            !await _access.CanManageAsync(teacherId, document.AssignmentId, token))
+        {
+            return new(AtomicEvaluationAdmissionResult.NotFound);
+        }
+
+        var existing = await ProjectStatus(_db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.DocumentId == documentId))
+            .SingleOrDefaultAsync(token);
+        if (existing is not null)
+        {
+            return existing.RubricVersionId == rubricVersionId
+                ? new(AtomicEvaluationAdmissionResult.Existing, existing)
+                : new(AtomicEvaluationAdmissionResult.Conflict);
+        }
+
+        if (!_options.Enabled)
+        {
+            return new(AtomicEvaluationAdmissionResult.Disabled);
+        }
+
+        if (!await _db.AtomicRubricVersions.AnyAsync(v => v.Id == rubricVersionId &&
+                v.AssignmentId == document.AssignmentId, token))
+        {
+            return new(AtomicEvaluationAdmissionResult.NotFound);
+        }
+
+        if (await _db.Grades.AnyAsync(g => g.DocumentId == documentId, token))
+        {
+            return new(AtomicEvaluationAdmissionResult.Conflict);
+        }
+
+        if (!hasCapacity)
+        {
+            return new(AtomicEvaluationAdmissionResult.Full);
+        }
+
+        string storageId;
+        try
+        {
+            storageId = RemoteStorageReference.GetId(document.FilePath);
+        }
+        catch (InvalidDataException)
+        {
+            return new(AtomicEvaluationAdmissionResult.Conflict);
+        }
+
+        if (!string.Equals(Path.GetExtension(document.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(AtomicEvaluationAdmissionResult.Conflict);
+        }
+
+        var job = new AtomicEvaluationJob(documentId, document.AssignmentId, rubricVersionId, teacherId,
+            storageId, _options.Model, _options.Provider, _options.MaxTokens, _options.ReviewBudget);
+        _db.AtomicEvaluationJobs.Add(job);
+        return new(AtomicEvaluationAdmissionResult.Accepted, ToDto(job));
+    }
+
+    private Task<int> CountPendingAsync(CancellationToken token) => _db.AtomicEvaluationJobs.CountAsync(j =>
+        j.Status == AtomicEvaluationStatus.Queued || j.Status == AtomicEvaluationStatus.Running ||
+        j.Status == AtomicEvaluationStatus.CancellationRequested, token);
+
+    private static IQueryable<AtomicEvaluationJobDto> ProjectStatus(IQueryable<AtomicEvaluationJob> jobs) => jobs
+        .Select(j => new AtomicEvaluationJobDto(j.Id, j.DocumentId, j.AssignmentId, j.RubricVersionId,
+            j.Status.ToString(), j.Model, j.Provider, j.MaxTokens, j.ReviewBudget, j.CreatedAtUtc,
+            j.StartedAtUtc, j.FinishedAtUtc, j.ExtractionSnapshotId, j.FailureCode));
+
     public async Task<AtomicEvaluationJobDto?> GetAsync(Guid teacherId, Guid jobId, CancellationToken token)
     {
         // Project only small status fields; never load the binary payloads for polling.
-        var job = await db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.Id == jobId)
-            .Select(j => new AtomicEvaluationJobDto(j.Id, j.DocumentId, j.AssignmentId, j.RubricVersionId,
-                j.Status.ToString(), j.Model, j.Provider, j.MaxTokens, j.ReviewBudget, j.CreatedAtUtc,
-                j.StartedAtUtc, j.FinishedAtUtc, j.ExtractionSnapshotId, j.FailureCode))
+        var job = await ProjectStatus(_db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.Id == jobId))
             .SingleOrDefaultAsync(token);
-        return job is not null && await access.CanManageAsync(teacherId, job.AssignmentId, token) ? job : null;
+        return job is not null && await _access.CanManageAsync(teacherId, job.AssignmentId, token) ? job : null;
     }
 
     public async Task<AtomicEvaluationJobDto?> GetByDocumentAsync(Guid teacherId, Guid documentId, CancellationToken token)
     {
-        var jobId = await db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.DocumentId == documentId)
+        var jobId = await _db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.DocumentId == documentId)
             .Select(j => (Guid?)j.Id).SingleOrDefaultAsync(token);
         return jobId.HasValue ? await GetAsync(teacherId, jobId.Value, token) : null;
     }
@@ -108,8 +130,8 @@ public sealed class AtomicEvaluationJobService(AppDbContext db, TeacherAssignmen
     {
         for (int attempt = 0; ; attempt++)
         {
-            var job = await db.AtomicEvaluationJobs.SingleOrDefaultAsync(j => j.Id == jobId, token);
-            if (job is null || !await access.CanManageAsync(teacherId, job.AssignmentId, token))
+            var job = await _db.AtomicEvaluationJobs.SingleOrDefaultAsync(j => j.Id == jobId, token);
+            if (job is null || !await _access.CanManageAsync(teacherId, job.AssignmentId, token))
             {
                 return null;
             }
@@ -117,12 +139,12 @@ public sealed class AtomicEvaluationJobService(AppDbContext db, TeacherAssignmen
             job.RequestCancellation();
             try
             {
-                await db.SaveChangesAsync(token);
+                await _db.SaveChangesAsync(token);
                 return ToDto(job);
             }
             catch (DbUpdateConcurrencyException) when (attempt < 2)
             {
-                db.ChangeTracker.Clear();
+                _db.ChangeTracker.Clear();
             }
         }
     }

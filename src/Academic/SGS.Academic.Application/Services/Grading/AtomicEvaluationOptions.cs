@@ -8,7 +8,7 @@ public sealed class AtomicEvaluationOptions
     public string Provider { get; init; } = "";
     public int MaxTokens { get; init; } = 8192;
     public int ReviewBudget { get; init; } = 3;
-    public const int MaximumPendingJobs = 20;
+    public const int MaximumPendingJobs = 50;
 
     public void Validate()
     {
