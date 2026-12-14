@@ -127,7 +127,7 @@ public sealed class AtomicEvaluationJobService(AppDbContext db, TeacherAssignmen
         }
     }
 
-    private static AtomicEvaluationJobDto ToDto(AtomicEvaluationJob j) => new(j.Id, j.DocumentId,
+    internal static AtomicEvaluationJobDto ToDto(AtomicEvaluationJob j) => new(j.Id, j.DocumentId,
         j.AssignmentId, j.RubricVersionId, j.Status.ToString(), j.Model, j.Provider, j.MaxTokens,
         j.ReviewBudget, j.CreatedAtUtc, j.StartedAtUtc, j.FinishedAtUtc, j.ExtractionSnapshotId, j.FailureCode);
 }
