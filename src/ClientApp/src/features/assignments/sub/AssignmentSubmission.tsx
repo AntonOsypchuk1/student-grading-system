@@ -2,7 +2,7 @@
 import {useForm} from 'react-hook-form';
 import styled from 'styled-components';
 import {compactButton} from '../../../styles/compactButton.ts';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {useDocuments} from "../../../hooks/useDocuments.ts";
 import {useNavigate} from "react-router-dom";
 
@@ -132,23 +132,31 @@ const formatFileSize = (bytes: number) => {
 
 const AssignmentSubmission = ({assignmentId, userId}: AssignmentSubmissionProps) => {
   const [dragActive, setDragActive] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uncertainUpload, setUncertainUpload] = useState(false);
+  const uploadGate = useRef(false);
   const {register, handleSubmit, formState: {errors, isSubmitting}, watch, setValue} = useForm<SubmissionForm>();
   const selectedFile = watch('file')?.[0];
   const {uploadDocumentMutation} = useDocuments({});
   const navigate = useNavigate();
 
   const onSubmit = async (data: SubmissionForm) => {
+    if (!userId || uploadGate.current || uncertainUpload) return;
+    uploadGate.current = true;
+    setUploadError('');
     try {
       const formData = new FormData();
       formData.append('File', data.file[0]);
-      formData.append('UserId', userId ?? '');
+      formData.append('UserId', userId);
       formData.append('AssignmentId', assignmentId);
-      console.log(assignmentId, userId, data.file[0]);
-
-      await uploadDocumentMutation.mutateAsync(formData);
-      navigate(`/assignments/${assignmentId}`);
-    } catch (error) {
-      console.error('Error uploading file:', error);
+      const created = await uploadDocumentMutation.mutateAsync(formData);
+      navigate(`/assignments/${assignmentId}/submission?document=${encodeURIComponent(created.id)}`);
+    } catch {
+      // Upload does not yet have an idempotency key. Never automatically replay an ambiguous write.
+      setUncertainUpload(true);
+      setUploadError('Не вдалося підтвердити завантаження. Перевірте список подань перед повторною спробою.');
+    } finally {
+      uploadGate.current = false;
     }
   };
 
@@ -200,7 +208,7 @@ const AssignmentSubmission = ({assignmentId, userId}: AssignmentSubmissionProps)
                   <FileName>{selectedFile.name}</FileName>
                   <FileSize>{formatFileSize(selectedFile.size)}</FileSize>
                 </FileDetails>
-                <RemoveButton type="button" onClick={removeFile}>
+                <RemoveButton type="button" onClick={event => {event.stopPropagation(); removeFile();}}>
                   Видалити
                 </RemoveButton>
               </FileInfo>
@@ -229,7 +237,9 @@ const AssignmentSubmission = ({assignmentId, userId}: AssignmentSubmissionProps)
             <ErrorText>{errors.file.message}</ErrorText>
           )}
         </FileUploadContainer>
-        <SubmitButton type="submit" disabled={isSubmitting || !selectedFile}>
+        {uploadError && <ErrorText role="alert">{uploadError}</ErrorText>}
+        {uncertainUpload && <SubmitButton type="button" onClick={()=>navigate(`/assignments/${assignmentId}/submission`)}>Перевірити подання</SubmitButton>}
+        <SubmitButton type="submit" disabled={isSubmitting || !selectedFile || !userId || uncertainUpload}>
           {isSubmitting ? 'Завантаження...' : 'Здати роботу'}
         </SubmitButton>
       </form>

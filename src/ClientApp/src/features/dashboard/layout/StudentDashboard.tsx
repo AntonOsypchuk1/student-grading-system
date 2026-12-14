@@ -4,7 +4,8 @@ import {useState} from "react";
 import {useAssignments} from "../../../hooks/useAssignments.ts";
 import {useGroups} from "../../../hooks/useGroups.ts";
 import {Calendar} from "../sub/Calendar.tsx";
-import {useDocuments} from "../../../hooks/useDocuments.ts";
+import {useStudentSubmissions} from "../../../hooks/useStudentSubmissions.ts";
+import {latestByAssignment,publishedGrade} from "../../assignments/student/studentSubmissionState.ts";
 import {AssignmentsTable} from "../../assignments/sub/AssignmentsTable.tsx";
 import {AssignmentsList} from "../../assignments/sub/AssignmentsList.tsx";
 import {
@@ -29,24 +30,22 @@ export default function StudentDashboard() {
   const {getAssignmentsByGroupQuery} = useAssignments({groupId: getGroupByCurrentStudentQuery.data?.id});
   const {data: assignments, isLoading: assignmentsLoading} = getAssignmentsByGroupQuery;
 
-  const {getDocumentsByUserId} = useDocuments({userId: user?.id})
-  const {data: userDocuments, isLoading: documentsLoading} = getDocumentsByUserId;
-
+  const submissions = useStudentSubmissions(user?.id);
   const [selectedDate, setSelectedDate] = useState(new Date());
 
-  if (coursesLoading || assignmentsLoading || documentsLoading)
+  if (coursesLoading || assignmentsLoading || getGroupByCurrentStudentQuery.isLoading || submissions.isPending)
     return <div>Завантаження...</div>;
+  if (submissions.isError || getGroupByCurrentStudentQuery.isError || getAssignmentsByGroupQuery.isError)
+    return <div role="alert">Не вдалося завантажити стан завдань. <button onClick={()=>{void submissions.refetch();void getGroupByCurrentStudentQuery.refetch();void getAssignmentsByGroupQuery.refetch();}}>Оновити</button></div>;
 
-  const submittedAssignmentsMap = new Map(
-    userDocuments?.map(doc => [doc.assignmentId, doc]) || []
-  );
+  const submittedAssignmentsMap = latestByAssignment(submissions.data ?? []);
 
   const pendingAssignments = assignments?.filter(
     assignment => !submittedAssignmentsMap.has(assignment.id)
   ) || [];
 
-  const submittedAssignments = assignments?.filter(
-    assignment => submittedAssignmentsMap.has(assignment.id)
+  const gradedAssignments = assignments?.filter(
+    assignment => publishedGrade(submittedAssignmentsMap.get(assignment.id)) !== null
   ) || [];
 
   const upcomingDeadlines = pendingAssignments
@@ -66,11 +65,11 @@ export default function StudentDashboard() {
           </StatItem>
           <StatItem>
             <StatNumber>{pendingAssignments.length}</StatNumber>
-            <StatLabel>В очікуванні</StatLabel>
+            <StatLabel>Не подано</StatLabel>
           </StatItem>
           <StatItem>
-            <StatNumber>{submittedAssignments.length}</StatNumber>
-            <StatLabel>Завершено</StatLabel>
+            <StatNumber>{gradedAssignments.length}</StatNumber>
+            <StatLabel>Оцінено</StatLabel>
           </StatItem>
         </Stats>
       </DashboardHeader>
@@ -92,7 +91,7 @@ export default function StudentDashboard() {
             <WidgetTitle>Всі завдання</WidgetTitle>
             <AssignmentsTable
               assignments={assignments || []}
-              documents={userDocuments}
+              submissions={submissions.data}
               showGrade={true}
             />
           </Widget>

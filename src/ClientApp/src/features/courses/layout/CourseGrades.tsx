@@ -9,6 +9,7 @@ import type {CourseGradingDto} from "../../../types/AnalysisTypes.ts";
 import GroupsSidebar from "../sub/GroupsSidebar.tsx";
 import {useGrading} from "../../../hooks/useGrading.ts";
 import {Table, Td, Th, Tr} from "../../../components/shared/Table.tsx";
+import StudentCourseGrades from "./StudentCourseGrades.tsx";
 
 const Container = styled.div`
     display: grid;
@@ -45,6 +46,14 @@ const GradeCell = styled.div<{ $isFinalized: boolean }>`
 `;
 
 export default function CourseGrades() {
+  const {user} = useAuthContext();
+  const role = user.data?.role.toLowerCase();
+  if (role === 'student') return <StudentCourseGrades/>;
+  if (role === 'teacher') return <TeacherCourseGrades/>;
+  return <FallbackItem>Оцінки недоступні</FallbackItem>;
+}
+
+function TeacherCourseGrades() {
   const {courseId} = useParams();
   const {user} = useAuthContext();
   const teacher = user.data?.role.toLowerCase() === 'teacher';
