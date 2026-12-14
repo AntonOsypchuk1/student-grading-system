@@ -128,5 +128,31 @@ public sealed class ExperimentConfigurationTests : IDisposable
         Assert.Contains("Retrieval experiments are retired", error.Message);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("ex01")]
+    public void Atomic_case_selection_is_explicit_per_invocation(string? caseId)
+    {
+        string[] args = caseId is null ? ["compare-atomic"] : ["compare-atomic", caseId];
+        var settings = ExperimentConfiguration.Load(args, _applicationDirectory, new Dictionary<string, string?>
+        {
+            ["Experiment__ApiKey"] = "test",
+            ["Experiment__AtomicRubricPath"] = "data/atomic.json",
+            ["Experiment__MaxModelRequests"] = "3",
+            ["Experiment__Repetitions"] = "1",
+            ["Experiment__AtomicCaseId"] = "ignored-config-value"
+        });
+
+        Assert.Equal(caseId, settings.AtomicCaseId);
+        Assert.Equal(3, settings.MaxModelRequests);
+    }
+
+    [Fact]
+    public void Atomic_case_selection_rejects_blank_id()
+    {
+        Assert.Throws<ArgumentException>(() => ExperimentConfiguration.Load(["compare-atomic", " "],
+            _applicationDirectory, new Dictionary<string, string?>()));
+    }
+
     public void Dispose() => _project.Delete(recursive: true);
 }

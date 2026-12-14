@@ -8,6 +8,7 @@ public sealed class ExperimentSettings
     public string DatasetPath { get; set; } = "";
     public string PreparedPath { get; set; } = "";
     public string AtomicRubricPath { get; set; } = "";
+    public string? AtomicCaseId { get; set; }
     public int MaxModelRequests { get; set; }
     public bool CompactVerificationContext { get; set; }
     public string OutputDirectory { get; set; } = "";
