@@ -6,6 +6,7 @@ import AssignmentSubmission from "../sub/AssignmentSubmission.tsx";
 import {useAssignments} from "../../../hooks/useAssignments.ts";
 import {ErrorMessage, LoadingSpinner} from '../../../components/shared/StyledComponents.ts';
 import {useParams} from "react-router-dom";
+import {AtomicRubricStatus} from "../setup/AtomicRubricStatus.tsx";
 
 const PageContainer = styled.div`
     max-width: 1200px;
@@ -41,7 +42,8 @@ const AssignmentDetails = () => {
   return (
     <PageContainer>
       <AssignmentDescription assignment={assignment} isStudent={isStudent}/>
-      <AssignmentCriteria assignmentId={assignment.id}/>
+      {!!assignment.gradingCriteria?.length && <AssignmentCriteria assignmentId={assignment.id}/>}
+      {!isStudent && <AtomicRubricStatus assignmentId={assignment.id}/>}
       {isStudent && (
         <AssignmentSubmission
           assignmentId={assignment.id}

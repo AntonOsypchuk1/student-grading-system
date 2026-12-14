@@ -109,9 +109,10 @@ interface DocumentItemProps {
   documentDto: DocumentDto;
   maxGrade?: number;
   onView?: () => void;
+  allowLegacyActions: boolean;
 }
 
-const DocumentItem = ({documentDto, maxGrade, onView}: DocumentItemProps) => {
+const DocumentItem = ({documentDto, maxGrade, onView, allowLegacyActions}: DocumentItemProps) => {
   const {
     getAnalysisResultsQuery,
     analyzeDocumentMutation,
@@ -138,7 +139,7 @@ const DocumentItem = ({documentDto, maxGrade, onView}: DocumentItemProps) => {
     }
   };
 
-  console.log(analysisResult);
+  // Legacy actions are opt-in for assignments with legacy criteria and no atomic rubric.
 
   return (
     <>
@@ -158,7 +159,9 @@ const DocumentItem = ({documentDto, maxGrade, onView}: DocumentItemProps) => {
       <AnalysisSection>
         <AnalysisHeader>
           <h3>Результати аналізу</h3>
-          {analysisResult ? (
+          {!allowLegacyActions ? (
+            <span>Керування оцінюванням недоступне в цьому режимі.</span>
+          ) : analysisResult ? (
             <GradeEditor
               documentId={documentDto.id}
               maxGrade={maxGrade}

@@ -1,4 +1,8 @@
-import {useParams} from "react-router-dom";
+import {Link, useParams} from "react-router-dom";
+import {useAuthContext} from "../../../auth/AuthProvider.tsx";
+import {useCoursesByTeacher} from "../../../hooks/useCourses.ts";
+import {CourseGroupPicker} from "../sub/CourseGroupPicker.tsx";
+import {assignmentGroupIds} from "../../../types/AssignmentTypes.ts";
 import {useCourses} from "../../../hooks/useCourses";
 import {useGroups} from "../../../hooks/useGroups";
 import {useAssignments} from "../../../hooks/useAssignments";
@@ -37,6 +41,10 @@ import {MainContent} from "../../../components/shared/StyledComponents.ts";
 
 export default function CourseDetail() {
   const {courseId} = useParams<{ courseId: string }>();
+  const {user} = useAuthContext();
+  const teacher = user.data?.role.toLowerCase() === 'teacher';
+  const ownedCourses = useCoursesByTeacher(teacher ? user.data?.id : undefined);
+  const canManage = teacher && !!ownedCourses.data?.some(c => c.id === courseId);
   const {getCourseByIdQuery} = useCourses(courseId!);
   const {getGroupsByCourseIdQuery} = useGroups({courseId: courseId!});
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -78,6 +86,8 @@ export default function CourseDetail() {
       <ContentGrid>
         <LeftSection>
           <SectionTitle>Групи</SectionTitle>
+          {canManage && <CourseGroupPicker courseId={course.id} linkedIds={(groups ?? []).map(g => g.id)}/>}
+          <button type="button" onClick={() => setSelectedGroupId(null)}>Усі групи</button>
           <GroupsContainer>
             {groups?.map(group => (
               <GroupCard
@@ -108,6 +118,7 @@ export default function CourseDetail() {
         <MainContent>
           <SectionHeader>
             <SectionTitle>Завдання</SectionTitle>
+            {canManage && !!groups?.length && <Link to={`/courses/${course.id}/assignments/new`}>+ Створити завдання</Link>}
             <FilterInfo>
               {selectedGroupId
                 ? `Показано для ${groups?.find(g => g.id === selectedGroupId)?.name}`
@@ -122,12 +133,11 @@ export default function CourseDetail() {
               {assignments?.map(assignment => (
                 <AssignmentCard key={assignment.id}>
                   <AssignmentHeader>
-                    <AssignmentTitle>{assignment.title}</AssignmentTitle>
+                    <AssignmentTitle><Link to={`/assignments/${assignment.id}`}>{assignment.title}</Link></AssignmentTitle>
                     <DueDate>Строк: {new Date(assignment.dueDate).toLocaleDateString()}</DueDate>
                   </AssignmentHeader>
-                  <AssignmentDescription>
-                    {assignment.description}
-                  </AssignmentDescription>
+                  <AssignmentDescription>{assignment.description}</AssignmentDescription>
+                  {teacher && <small>{(groups ?? []).filter(g => assignmentGroupIds(assignment).includes(g.id)).map(g => g.name).join(', ')}</small>}
                 </AssignmentCard>
               ))}
             </AssignmentsList>

@@ -18,7 +18,9 @@ import Dashboard from "./features/dashboard/layout/Dashboard.tsx";
 import CourseLayout from "./features/courses/layout/CourseLayout.tsx";
 import CourseGrades from "./features/courses/layout/CourseGrades.tsx";
 import CourseAssignments from "./features/courses/layout/CourseAssignments.tsx";
-import AssignmentForm from "./features/assignments/sub/AssignmentForm.tsx";
+import AssignmentForm from "./features/assignments/setup/AssignmentWizard.tsx";
+import CourseCreate from "./features/courses/sub/CourseCreate.tsx";
+import AtomicRubricPage from "./features/assignments/setup/AtomicRubricPage.tsx";
 import AssignmentLayout from "./features/assignments/layout/AssignmentLayout.tsx";
 import AssignmentStudents from "./features/assignments/layout/AssignmentStudents.tsx";
 import AssignmentGrades from "./features/assignments/layout/AssignmentGrades.tsx";
@@ -42,6 +44,7 @@ function App() {
                 <Route element={<MainLayout/>}>
                   <Route path="/" element={<Dashboard/>}/>
 
+                  <Route path="courses/new" element={<CourseCreate/>}/>
                   <Route path="courses" element={<CourseLayout/>}>
                     <Route path=":courseId" element={<CourseDetail/>}/>
                     <Route path=":courseId/grades" element={<CourseGrades/>}/>
@@ -53,6 +56,7 @@ function App() {
                   <Route path="assignments" element={<AssignmentLayout/>}>
                     <Route path=":assignmentId" element={<AssignmentDetails/>}/>
                     <Route path=":assignmentId/update" element={<UpdateAssignmentForm/>}/>
+                    <Route path=":assignmentId/rubric" element={<AtomicRubricPage/>}/>
                     <Route path=":assignmentId/submission" element={<AssignmentAnalysis/>}/>
                     <Route path=":assignmentId/students" element={<AssignmentStudents/>}/>
                     <Route path=":assignmentId/grades" element={<AssignmentGrades/>}/>

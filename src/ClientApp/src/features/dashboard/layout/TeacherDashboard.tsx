@@ -45,10 +45,10 @@ export default function TeacherDashboard() {
 
   const assignmentQueries = useAssignmentsByGroups(allGroups, courses ?? []);
   const allAssignments = useMemo(() =>
-      assignmentQueries
+      Array.from(new Map(assignmentQueries
         .filter(query => query.data && !query.isError)
-        .flatMap(query => query.data)
-        .filter(Boolean),
+        .flatMap(query => query.data ?? [])
+        .map(assignment => [assignment.id, assignment] as const)).values()),
     [assignmentQueries]
   );
 
@@ -99,6 +99,7 @@ export default function TeacherDashboard() {
     <DashboardContainer>
       <DashboardHeader>
         <Title>Інформаційна панель вчителя</Title>
+        <Link to="/courses/new">+ Створити курс</Link>
         <Stats>
           <StatItem>
             <StatNumber>{stats.totalCourses}</StatNumber>

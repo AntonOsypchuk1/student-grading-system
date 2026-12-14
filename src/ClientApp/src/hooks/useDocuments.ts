@@ -45,7 +45,7 @@ export const useDocuments = (props: UseDocumentProps) => {
   });
 
   const getDocumentByUserIdAndAssignmentId = useQuery({
-    queryKey: ["documentByUser"],
+    queryKey: ["documentByUser", props.userId, props.assignmentId],
     queryFn: async () => {
       if (!props?.userId || !props?.assignmentId) {
         throw new Error("User ID and Assignment ID are required");

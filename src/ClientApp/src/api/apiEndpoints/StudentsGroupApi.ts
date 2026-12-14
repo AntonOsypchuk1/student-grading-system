@@ -6,10 +6,10 @@ export const assignStudentToGroup = async (groupId: string, studentId: string): 
   return response.data;
 };
 
-// export const getAllGroups = async (): Promise<StudentsGroupDto> => {
-//   const response = await api.get<StudentsGroupDto>("/groups");
-//   return response.data;
-// }
+export const getAllGroups = async (): Promise<StudentsGroupDto[]> => {
+  const response = await api.get<StudentsGroupDto[]>("/groups/all");
+  return response.data;
+}
 
 export const getGroupsByCourseId = async (courseId: string): Promise<StudentsGroupDto[]> => {
   const response = await api.get<StudentsGroupDto[]>(`/groups/course/${courseId}`);

@@ -1,6 +1,7 @@
 import styled from 'styled-components';
 import {AssignmentDto} from "../../../types/AssignmentTypes.ts";
 import {Link} from "react-router-dom";
+import {MarkdownPreview} from "../setup/MarkdownPreview.tsx";
 
 interface AssignmentDescriptionProps {
   assignment: AssignmentDto;
@@ -47,7 +48,7 @@ const AssignmentDescription = ({assignment, isStudent}: AssignmentDescriptionPro
           </UpdateButton>
         )}
       </Title>
-      <div>{assignment.description}</div>
+      <MarkdownPreview text={assignment.description}/>
       <div style={{marginTop: '16px'}}>
         <p><strong>Крайня дата:</strong> {new Date(assignment.dueDate).toLocaleDateString()}</p>
         {assignment.maxAttempts && <p><strong>Макс. спроб:</strong> {assignment.maxAttempts}</p>}

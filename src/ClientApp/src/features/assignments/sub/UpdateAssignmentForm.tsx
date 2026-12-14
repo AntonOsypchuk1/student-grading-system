@@ -1,8 +1,8 @@
-import {useFieldArray, useForm} from 'react-hook-form';
+import {useFieldArray, useForm, Controller} from 'react-hook-form';
 import {FormInput} from "../../../components/form/FormInput.tsx";
-import {UpdateAssignmentCommand} from "../../../types/AssignmentTypes.ts";
+import {assignmentGroupIds, UpdateAssignmentCommand} from "../../../types/AssignmentTypes.ts";
 import {useGroups} from "../../../hooks/useGroups.ts";
-import {FormSelect} from "../../../components/form/FormSelect.tsx";
+import {GroupSelection} from "../setup/GroupSelection.tsx";
 import {useParams} from "react-router-dom";
 import {useAssignments, useAssignmentsMutation} from "../../../hooks/useAssignments.ts";
 import {Button, CriteriaGroup, Error, Field, FieldGroup, Form} from '../styles.ts';
@@ -21,7 +21,7 @@ const UpdateAssignmentForm = () => {
     formState: {errors, isSubmitting}
   } = useForm<UpdateAssignmentCommand>({
     defaultValues: {
-      gradingCriteria: [{title: '', description: '', maxGrade: 0, weight: 0}]
+      groupIds: [], gradingCriteria: []
     }
   });
 
@@ -29,11 +29,11 @@ const UpdateAssignmentForm = () => {
     if (assignment) {
       reset({
         id: assignment.id,
-        groupId: assignment.groupId,
+        groupIds: assignmentGroupIds(assignment),
         title: assignment.title,
         description: assignment.description,
         maxAttempts: assignment.maxAttempts,
-        dueDate: assignment.dueDate,
+        dueDate: assignment.dueDate.slice(0, 10),
         gradingCriteria: assignment.gradingCriteria?.map(criteria => ({
           id: criteria.id,
           title: criteria.title,
@@ -50,24 +50,14 @@ const UpdateAssignmentForm = () => {
     control
   });
 
-  if (fields.length != assignment?.gradingCriteria?.length) {
-    fields.splice(0, fields.length, ...(assignment?.gradingCriteria || []).map(criteria => ({
-      id: criteria.id,
-      title: criteria.title,
-      description: criteria.description,
-      maxGrade: criteria.maxGrade,
-      weight: criteria.weight
-    })));
-  }
+
 
   const {getGroupsByCourseIdQuery} = useGroups({courseId: assignment?.courseId});
   const {data: groups} = getGroupsByCourseIdQuery;
-  const groupNames = groups?.map(group =>
-    ({value: group.id, label: group.name})) || [];
+  const availableGroups = groups ?? [];
   const {updateAssignmentMutation} = useAssignmentsMutation();
 
   const onSubmit = async (data: UpdateAssignmentCommand) => {
-    console.log(data)
     try {
       await updateAssignmentMutation.mutateAsync(data);
       window.location.replace(`/assignments/${assignment?.id}`);
@@ -134,14 +124,10 @@ const UpdateAssignmentForm = () => {
           />
         </Field>
         <Field>
-          <FormSelect
-            label="Група"
-            options={groupNames}
-            register={register}
-            {...register('groupId', {required: 'Виберіть групу'})}
-            errors={errors}
-            defaultValue={assignment?.groupId}
-          />
+          <Controller name="groupIds" control={control}
+            rules={{validate: ids => !!ids?.length || 'Виберіть групи'}}
+            render={({field}) => <GroupSelection groups={availableGroups} value={field.value ?? []} onChange={field.onChange}/>}/>
+          {errors.groupIds && <Error>{errors.groupIds.message}</Error>}
         </Field>
       </FieldGroup>
 
