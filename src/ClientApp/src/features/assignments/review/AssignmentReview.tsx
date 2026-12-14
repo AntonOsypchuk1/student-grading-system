@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useRef,useState,type ReactNode} from 'react';
 import {Link,useParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import axios from 'axios';
@@ -37,6 +37,31 @@ const CriterionButton = styled(Action)<{$active:boolean}>`
 const Progress = styled.progress`width:100%;height:.5rem;accent-color:${p=>p.theme.colors.primary};`;
 const date = (value:string) => new Date(value).toLocaleString('uk-UA');
 const isJobFor = (job:AtomicEvaluationJob,assignmentId:string,documentId:string) => job.assignmentId===assignmentId&&job.documentId===documentId;
+
+function SubmissionPanels({documentId,result,children}: {
+  documentId: string; result?: AtomicEvaluationResult; children: (onPage: (page: number)=>void)=>ReactNode;
+}) {
+  const [location,setLocation]=useState({page:1,navigationToken:0});
+  const documentPane=useRef<HTMLDivElement>(null);
+  const pageCount=result?.extraction?.pageCount??0;
+  function goToPage(page: number) {
+    if (!Number.isInteger(page)||page<1||page>pageCount) return;
+    setLocation(previous=>({page,navigationToken:previous.navigationToken+1}));
+    documentPane.current?.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }
+
+  return <>
+    {result&&<ExtractionWarnings result={result} onPage={goToPage}/>}
+    <Split>
+      <DocumentPane ref={documentPane}>
+        {pageCount>0&&<PdfPageControls page={location.page} pageCount={pageCount} onPage={goToPage}/>}
+        <PdfPreview documentId={documentId} page={pageCount>0?location.page:undefined} navigationToken={location.navigationToken}/>
+        {pageCount>0&&<Hint>Посилання ведуть на сторінку оригіналу, а не на точні координати фрагмента. Якщо PDF-переглядач не перейшов до сторінки, скористайтеся його навігацією.</Hint>}
+      </DocumentPane>
+      <ReviewPane>{children(goToPage)}</ReviewPane>
+    </Split>
+  </>;
+}
 
 export default function AssignmentReview(){
   const {assignmentId='',documentId=''}=useParams();
@@ -149,7 +174,7 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
     {!job.isError&&!result.isError&&validEnvelope&&model&&(!isFinalized||storedValid)?
       <ReviewWorkspace key={currentJob!.id} teacherId={teacherId} assignmentId={assignment.id} documentId={document.id}
         result={envelope} model={model} published={storedValid?stored:undefined} editable={editable} onRefresh={refresh}/>
-      : <Split><DocumentPane><PdfPreview key={document.id} documentId={document.id}/></DocumentPane><ReviewPane>
+      : <><SubmissionPanels documentId={document.id} result={validEnvelope?envelope:undefined}>{()=> <>
         {status==='None'&&<Panel><strong>Роботу ще не оцінено</strong>
           <Hint>{latest?`Поточна рубрика · ${date(latest.publishedAtUtc)}`:versions.isPending?'Завантаження рубрики…':versions.isError?'Рубрика недоступна':'Опублікуйте рубрику перед оцінюванням.'}</Hint>
           <Action as={Link} $secondary to={`/assignments/${assignment.id}/rubric`}>Переглянути рубрику</Action>
@@ -160,8 +185,9 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
         {validEnvelope&&!model&&<Panel><strong>Результат недоступний для перевірки</strong><Hint>{envelope.availability==='integrity_error'?'Не вдалося перевірити цілісність збереженого результату.':envelope.availability==='available'?'Результат не відповідає збереженій рубриці.':'Не отримано придатного результату оцінювання.'} Оцінка не виставляється.</Hint>
           {currentJob?.failureCode&&<Hint>Код: {currentJob.failureCode}</Hint>}</Panel>}
         {isFinalized&&model&&!storedValid&&<Panel><strong>Затверджена перевірка недоступна</strong><Hint>Не можна відобразити або змінити оцінку без збереженого запису перевірки.</Hint></Panel>}
-        {validEnvelope&&<><ExtractionWarnings result={envelope}/><ReviewDiagnostics result={envelope}/></>}
-      </ReviewPane></Split>}
+      </>}</SubmissionPanels>
+        {validEnvelope&&<ReviewDiagnostics result={envelope}/>}
+      </>}
     {confirmation&&<Modal title={confirmation.kind==='start'?'Запустити оцінювання ШІ?':'Скасувати оцінювання?'} onCancel={()=>setConfirmation(null)}>
       <Panel>
         <Hint>{confirmation.kind==='start'
@@ -180,15 +206,12 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
   const [decisions,setDecisions]=useState<Decisions>(()=>Object.create(null));
   const [note,setNote]=useState('');
   const [criterionId,setCriterionId]=useState(()=>model.criteria.find(c=>c.mandatory)?.definition.id??model.criteria.find(c=>c.recommended)?.definition.id??model.criteria[0].definition.id);
-  const [page,setPage]=useState(1);
-  const [navigationToken,setNavigationToken]=useState(0);
   const [confirm,setConfirm]=useState(false);
   const [busy,setBusy]=useState(false);
   const [blocked,setBlocked]=useState(false);
   const [error,setError]=useState('');
   const [localPublished,setLocalPublished]=useState<AtomicPublishedReview>();
   const gate=useRef(false);
-  const docPane=useRef<HTMLDivElement>(null);
   const cache=useQueryClient();
   const actual=published??localPublished;
   const recorded=actual?publishedDecisions(model,actual,result.job.id):null;
@@ -199,10 +222,6 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
   const criterion=model.criteria.find(c=>c.definition.id===criterionId)??model.criteria[0];
   const pageCount=result.extraction?.pageCount??0;
   const disabled=!editable||busy||blocked||readOnly;
-  function goToPage(next:number){
-    if(!Number.isInteger(next)||next<1||next>pageCount)return;
-    setPage(next);setNavigationToken(n=>n+1);docPane.current?.scrollIntoView({block:'nearest',behavior:'smooth'});
-  }
   async function publish(){
     if(gate.current||disabled||!command||!confirm)return;
     gate.current=true;setBusy(true);setConfirm(false);setError('');
@@ -237,13 +256,7 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
       <Panel><Hint>{actual?'Затверджена оцінка':'Бали викладача'}</Hint><Score>{actual?`${formatPoints(actual.approvedScore)} / ${formatPoints(actual.maxScore)}`:progress.selected?`${formatPoints(progress.score)} / ${formatPoints(model.maxScore)}`:'—'}</Score></Panel>
     </ScoreGrid>
     <Hint>Рубрика оцінювання · {date(result.rubric!.publishedAtUtc)} · {result.rubric!.id.slice(0,8)}. E1 та E2 — результати ШІ, не затверджені оцінки.</Hint>
-    <ExtractionWarnings result={result} onPage={goToPage}/>
-    <Split>
-      <DocumentPane ref={docPane}><PdfPageControls page={page} pageCount={pageCount} onPage={goToPage}/>
-        <PdfPreview key={documentId} documentId={documentId} page={page} navigationToken={navigationToken}/>
-        <Hint>Посилання ведуть на сторінку оригіналу, а не на точні координати фрагмента. Якщо PDF-переглядач не перейшов до сторінки, скористайтеся його навігацією.</Hint>
-      </DocumentPane>
-      <ReviewPane>
+    <SubmissionPanels documentId={documentId} result={result}>{goToPage=><>
         <Panel><h3>Критерії оцінювання</h3><CriterionNav>{model.criteria.map(c=>{
           const complete=c.items.filter(i=>decisionComplete(i,activeDecisions[i.definition.id])).length;
           return <CriterionButton type="button" key={c.definition.id} $secondary $active={criterion.definition.id===c.definition.id} aria-pressed={criterion.definition.id===c.definition.id} onClick={()=>setCriterionId(c.definition.id)}>
@@ -255,8 +268,7 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
           decision={activeDecisions[item.definition.id]??emptyDecision} readOnly={readOnly} disabled={disabled}
           onPage={goToPage} onChange={value=>setDecisions(previous=>({...previous,[item.definition.id]:value}))}/>)}
         {readOnly&&<Panel><strong>Оцінку затверджено</strong>{actual&&<><Hint>Оцінка у відомості: {actual.publishedGrade} / 100 · {date(actual.publishedAtUtc)}</Hint>{actual.note&&<p style={{whiteSpace:'pre-wrap'}}>{actual.note}</p>}</>}</Panel>}
-      </ReviewPane>
-    </Split>
+    </>}</SubmissionPanels>
     {error&&<ErrorText role="alert">{error}</ErrorText>}
     {!readOnly&&<Panel as="footer"><Row style={{justifyContent:'space-between'}}><div><strong>{progress.complete} / {progress.total} вимог перевірено</strong><Hint>Попередні бали викладача: {formatPoints(progress.score)} / {formatPoints(model.maxScore)}</Hint></div>
       {blocked?<Action $secondary disabled={busy} onClick={async()=>{await onRefresh();const current=cache.getQueryState<AtomicEvaluationJob|null>(['atomicEvaluationJobs',teacherId,assignmentId,documentId]);if(current?.status==='success'&&current.data?.id===result.job.id&&current.data.status==='ReviewRequired'){setBlocked(false);setError('Перевірку ще не затверджено.');}}}>Оновити стан</Action>:<Action disabled={disabled||!command} onClick={()=>setConfirm(true)}>Затвердити оцінку</Action>}</Row>
