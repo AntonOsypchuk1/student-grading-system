@@ -23,7 +23,8 @@ import CourseCreate from "./features/courses/sub/CourseCreate.tsx";
 import GroupCreate from "./features/groups/GroupCreate.tsx";
 import AtomicRubricPage from "./features/assignments/setup/AtomicRubricPage.tsx";
 import AssignmentLayout from "./features/assignments/layout/AssignmentLayout.tsx";
-import AssignmentEvaluation, {AssignmentEvaluationRedirect, EvaluationSubmissionPlaceholder} from "./features/assignments/evaluation/AssignmentEvaluation.tsx";
+import AssignmentEvaluation, {AssignmentEvaluationRedirect} from "./features/assignments/evaluation/AssignmentEvaluation.tsx";
+import AssignmentReview from "./features/assignments/review/AssignmentReview.tsx";
 import AssignmentAnalysis from "./features/assignments/layout/AssignmentAnalysis.tsx";
 import UpdateAssignmentForm from "./features/assignments/sub/UpdateAssignmentForm.tsx";
 
@@ -60,7 +61,7 @@ function App() {
                     <Route path=":assignmentId/rubric" element={<AtomicRubricPage/>}/>
                     <Route path=":assignmentId/submission" element={<AssignmentAnalysis/>}/>
                     <Route path=":assignmentId/evaluation" element={<AssignmentEvaluation/>}/>
-                    <Route path=":assignmentId/evaluation/submissions/:documentId" element={<EvaluationSubmissionPlaceholder/>}/>
+                    <Route path=":assignmentId/evaluation/submissions/:documentId" element={<AssignmentReview/>}/>
                     <Route path=":assignmentId/students" element={<AssignmentEvaluationRedirect/>}/>
                     <Route path=":assignmentId/grades" element={<AssignmentEvaluationRedirect/>}/>
                   </Route>

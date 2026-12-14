@@ -467,22 +467,36 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
 
         var command = new FinalizeAtomicEvaluationCommand([
             new("i1", true), new("i2", false, "Required explanation missing in the original PDF."),
-            new("i3", true, "Confirmed in the original PDF despite the AI judgment.")], "Reviewed original submission.");
+            new("i3", Points: 4.5, Note: "Partially confirmed in the original PDF despite the AI judgment.")],
+            "Reviewed original submission.");
         Assert.Equal(AtomicReviewOutcome.NotFound, (await Reviews.FinalizeAsync(_studentId, job.Id, command, default)).Outcome);
         Assert.Null(await Reviews.GetAsync(_studentId, job.Id, default));
+        foreach (var invalid in new AtomicReviewItemCommand[]
+        {
+            new("i3", Points: -1, Note: "Outside the scale."),
+            new("i3", Points: 9.1, Note: "Outside the scale."),
+            new("i3", Points: 4.5),
+            new("i3", AwardCredit: true, Points: 4.5, Note: "Conflicting input.")
+        })
+        {
+            var invalidCommand = command with { Decisions = [command.Decisions[0], command.Decisions[1], invalid] };
+            Assert.Equal(AtomicReviewOutcome.Invalid, (await Reviews.FinalizeAsync(_teacherId, job.Id, invalidCommand, default)).Outcome);
+        }
+
+        Assert.Empty(await _db.Grades.ToListAsync());
         var result = await Reviews.FinalizeAsync(_teacherId, job.Id, command, default);
         Assert.Equal(AtomicReviewOutcome.Published, result.Outcome);
         var review = Assert.IsType<AtomicGradeReviewDto>(result.Review);
         Assert.Equal(3d, review.CandidateScore);
-        Assert.Equal(9.75d, review.ApprovedScore);
+        Assert.Equal(5.25d, review.ApprovedScore);
         Assert.Equal(12d, review.MaxScore);
-        Assert.Equal(81, review.PublishedGrade);
+        Assert.Equal(44, review.PublishedGrade);
         Assert.Equal(_teacherId, review.ReviewedByUserId);
         Assert.Equal(0d, review.Decisions.Single(d => d.ItemId == "i2").ApprovedWeightedCredit);
-        Assert.Equal(9d, review.Decisions.Single(d => d.ItemId == "i3").ApprovedWeightedCredit);
+        Assert.Equal(4.5d, review.Decisions.Single(d => d.ItemId == "i3").ApprovedWeightedCredit);
         var grade = await _db.Grades.SingleAsync();
         Assert.Equal(25, grade.GeneratedGrade);
-        Assert.Equal(81, grade.EditedGrade);
+        Assert.Equal(44, grade.EditedGrade);
         Assert.True(grade.IsFinalized);
         Assert.Equal(grade.Id, review.GradeId);
         var compatibility = await _db.AnalysisResults.SingleAsync();
@@ -493,7 +507,9 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         var stored = await _db.AtomicEvaluationJobs.AsNoTracking().SingleAsync();
         Assert.Equal(AtomicEvaluationStatus.Finalized, stored.Status);
         Assert.Equal(payload, stored.ResponsePayload);
-        Assert.Equal(review.Id, (await Reviews.GetAsync(_teacherId, job.Id, default))!.Id);
+        var persistedReview = (await Reviews.GetAsync(_teacherId, job.Id, default))!;
+        Assert.Equal(review.Id, persistedReview.Id);
+        Assert.Equal(4.5d, persistedReview.Decisions.Single(d => d.ItemId == "i3").ApprovedWeightedCredit);
         var projection = await Results.GetAsync(_teacherId, job.Id, default);
         Assert.Equal("Finalized", projection!.Job.Status);
         Assert.Equal(3d, projection.Verified!.CandidateScore);

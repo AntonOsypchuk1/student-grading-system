@@ -134,7 +134,8 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
         foreach (var decision in command.Decisions)
         {
             if (decision is null || string.IsNullOrWhiteSpace(decision.ItemId) || decision.ItemId.Length > 128 ||
-                !decision.AwardCredit.HasValue || !ValidNote(decision.Note, 1000) || !byId.TryAdd(decision.ItemId, decision))
+                decision.AwardCredit.HasValue == decision.Points.HasValue ||
+                !ValidNote(decision.Note, 1000) || !byId.TryAdd(decision.ItemId, decision))
             {
                 throw new ArgumentException("Each decision requires a unique rubric item ID and an explicit credit decision.");
             }
@@ -156,12 +157,19 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
             {
                 var ai = aiCriterion.Items.Single(i => i.Judgment.ItemId == item.Id);
                 var decision = byId[item.Id];
-                bool award = decision.AwardCredit!.Value;
+                double maximum = criterionCredit * (item.Points / criterion.MaxScore);
+                double credit = decision.Points ?? (decision.AwardCredit == true ? maximum : 0);
+                if (!double.IsFinite(credit) || credit < 0 || (credit > maximum && !SameCredit(credit, maximum)))
+                {
+                    throw new ArgumentException("Reviewed points must be between zero and the weighted item maximum.");
+                }
+
+                credit = Math.Min(credit, maximum);
                 bool supported = string.Equals(ai.EffectiveState, "Supported", StringComparison.OrdinalIgnoreCase);
                 bool contradicted = string.Equals(ai.EffectiveState, "Contradicted", StringComparison.OrdinalIgnoreCase);
                 // The reviewer may use the original PDF, not only machine-extracted fragments.
                 // Require an explanation for changed or uncertain decisions and unresolved citations.
-                if ((!supported && !contradicted || award != supported || !string.IsNullOrEmpty(ai.Issue) ||
+                if ((!supported && !contradicted || !SameCredit(credit, supported ? maximum : 0) || !string.IsNullOrEmpty(ai.Issue) ||
                     ai.Judgment.UnresolvedEvidenceIds.Count > 0 || ai.Judgment.DistinctProof is { ReferenceResolved: false } ||
                     verification?.DisputedItemIds.Contains(item.Id, StringComparer.Ordinal) == true) &&
                     string.IsNullOrWhiteSpace(decision.Note))
@@ -169,9 +177,8 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
                     throw new ArgumentException("Explain every changed or uncertain atomic decision, including unresolved evidence.");
                 }
 
-                double credit = award ? criterionCredit * (item.Points / criterion.MaxScore) : 0;
                 approved += credit;
-                decisions.Add(new(criterion.Id, item.Id, ai.EffectiveState, award, item.Points, credit, decision.Note));
+                decisions.Add(new(criterion.Id, item.Id, ai.EffectiveState, credit > 0, item.Points, credit, decision.Note));
             }
         }
 
@@ -182,6 +189,9 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
 
         return (decisions, Math.Min(approved, rubric.MaxScore));
     }
+
+    private static bool SameCredit(double left, double right) =>
+        Math.Abs(left - right) <= 1e-8 * Math.Max(Math.Abs(left), Math.Abs(right));
 
     private static bool ValidNote(string? note, int limit) => note is null || (note.Length <= limit && !note.Contains('\0'));
 

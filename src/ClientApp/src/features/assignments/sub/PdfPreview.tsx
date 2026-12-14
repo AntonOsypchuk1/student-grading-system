@@ -21,9 +21,12 @@ const IframeContainer = styled.div`
 
 interface PdfPreviewProps {
   documentId: string;
+  /** Optional physical PDF page; support depends on the browser PDF viewer. */
+  page?: number;
+  navigationToken?: number;
 }
 
-export const PdfPreview = ({documentId}: PdfPreviewProps) => {
+export const PdfPreview = ({documentId, page, navigationToken}: PdfPreviewProps) => {
   const [isLoading, setIsLoading] = useState(true);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
 
@@ -64,7 +67,8 @@ export const PdfPreview = ({documentId}: PdfPreviewProps) => {
       <IframeContainer>
         {isLoading && <LoadingSpinner/>}
         <iframe
-          src={`${pdfUrl}#toolbar=0`}
+          key={`${page ?? 0}:${navigationToken ?? 0}`}
+          src={`${pdfUrl}#${page === undefined ? 'toolbar=0' : `page=${page}&toolbar=1`}`}
           width="100%"
           height="100%"
           onLoad={() => setIsLoading(false)}

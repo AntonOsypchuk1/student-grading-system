@@ -6,9 +6,10 @@ namespace SGS.Application.DTOs;
 public sealed record FinalizeAtomicEvaluationCommand(IReadOnlyList<AtomicReviewItemCommand> Decisions,
     string? Note = null);
 
-// Nullable bool is intentional: omitting a decision must not be interpreted as withholding credit.
+// AwardCredit supports older clients. New clients send document-scale points, including explicit zero.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record AtomicReviewItemCommand(string ItemId, bool? AwardCredit, string? Note = null);
+public sealed record AtomicReviewItemCommand(string ItemId, bool? AwardCredit = null, string? Note = null,
+    double? Points = null);
 
 public sealed record AtomicReviewedItemDto(string CriterionId, string ItemId, string AiEffectiveState,
     bool AwardCredit, double ItemPoints, double ApprovedWeightedCredit, string? Note);

@@ -23,7 +23,7 @@ public sealed class ExtractionProfile
         // Bump the revision when the extraction implementation, trained data or
         // native dependencies change. Include settings so a configuration change
         // cannot silently reuse a previous extraction.
-        Id = "sgs-pdf-local-v1:" + DiskDocumentStore.HashText(JsonSerializer.Serialize(new
+        string definition = JsonSerializer.Serialize(new
         {
             Revision = revision,
             Chunking,
@@ -31,9 +31,17 @@ public sealed class ExtractionProfile
             DiagramRecognition = configuration.GetValue<bool>("DocumentDiagramRecognition:Enabled"),
             Platform = RuntimeInformation.OSDescription,
             Architecture = RuntimeInformation.ProcessArchitecture.ToString()
-        }));
+        });
+        string? cachePath = configuration["DocumentVisualEvidence:CachePath"];
+        if (!string.IsNullOrWhiteSpace(cachePath))
+        {
+            VisualEvidence = new CachedVisualEvidence(cachePath);
+            definition += ":" + VisualEvidence.Fingerprint;
+        }
+        Id = "sgs-pdf-local-v1:" + DiskDocumentStore.HashText(definition);
     }
 
     public ChunkingOptions Chunking { get; }
     public string Id { get; }
+    internal CachedVisualEvidence? VisualEvidence { get; }
 }
