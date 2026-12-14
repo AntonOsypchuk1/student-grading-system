@@ -60,7 +60,7 @@ export interface AtomicEvaluationResult {
   initial: AtomicEvaluationPass | null; verified: AtomicEvaluationPass | null;
   verification: AtomicVerification | null; evidence: AtomicEvidenceFragment[]; modelCalls: AtomicModelCall[];
 }
-export interface AtomicReviewItemCommand {itemId: string; awardCredit: boolean; note?: string}
+export interface AtomicReviewItemCommand {itemId: string; points: number; note?: string}
 export interface FinalizeAtomicReviewCommand {decisions: AtomicReviewItemCommand[]; note?: string}
 export interface AtomicReviewedItem {
   criterionId: string; itemId: string; aiEffectiveState: string; awardCredit: boolean;

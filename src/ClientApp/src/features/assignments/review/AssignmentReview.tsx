@@ -34,7 +34,6 @@ const CriterionButton = styled(Action)<{$active:boolean}>`
   color:${p=>p.$active?p.theme.colors.primary:p.theme.colors.gray[800]};
   text-align:start; max-width:100%; overflow-wrap:anywhere;
 `;
-const Footer = styled(Panel)`position:sticky;bottom:0;z-index:1;box-shadow:0 -2px 8px #11182712;`;
 const Progress = styled.progress`width:100%;height:.5rem;accent-color:${p=>p.theme.colors.primary};`;
 const date = (value:string) => new Date(value).toLocaleString('uk-UA');
 const isJobFor = (job:AtomicEvaluationJob,assignmentId:string,documentId:string) => job.assignmentId===assignmentId&&job.documentId===documentId;
@@ -57,7 +56,7 @@ function SubmissionData({teacherId,assignment,documentId}:{teacherId:string;assi
   const {getGroupsByCourseIdQuery:groups}=useGroups({courseId:assignment.courseId});
   const {getDocumentsByAssignmentIdQuery:documents}=useDocuments({assignmentId:assignment.id});
   if(groups.isPending||documents.isPending)return <AssignmentPage>Завантаження подання…</AssignmentPage>;
-  if(groups.isError||documents.isError)return <AssignmentPage><ErrorText>Не вдалося завантажити подання.</ErrorText><Action $secondary onClick={()=>{void groups.refetch();void documents.refetch();}}>Оновити</Action></AssignmentPage>;
+  if(groups.isError||documents.isError)return <AssignmentPage><ErrorText>Не вдалося завантажити подання.</ErrorText><Action $secondary onClick={()=>{void groups.refetch();void documents.refetch();}}>Оновити стан</Action></AssignmentPage>;
   const assigned=assignmentGroupIds(assignment);
   const assignedGroups=(groups.data??[]).filter(g=>assigned.includes(g.id));
   if(!assigned.length||assignedGroups.length!==assigned.length)return <AssignmentPage>Не вдалося підтвердити групи завдання.</AssignmentPage>;
@@ -139,12 +138,12 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
     </AssignmentPageHeader>
     {error&&<ErrorText role="alert">{error}</ErrorText>}
     {currentJob&&latest&&currentJob.rubricVersionId!==latest.id&&<Panel><strong>Рубрику оновлено після запуску</strong><Hint>Результат та рішення використовують збережену версію рубрики. Повторне оцінювання або повторне відкриття затвердженої перевірки наразі не підтримується.</Hint></Panel>}
-    {job.isError||job.isPending||status==='Unknown'||result.isError||isFinalized&&review.isError||uncertainWrite ? <Panel>
-      <Hint>{job.isPending?'Завантаження стану…':'Не вдалося підтвердити поточний стан або результат.'}</Hint>
+    {job.isPending ? <Panel><Hint>Завантаження стану…</Hint></Panel> :
+      job.isError||status==='Unknown'||result.isError||isFinalized&&review.isError||uncertainWrite ? <Panel>
+      <Hint>Не вдалося підтвердити поточний стан або результат.</Hint>
       <Action $secondary disabled={busy||job.isFetching} onClick={()=>void refresh()}>Оновити стан</Action>
     </Panel>:null}
     {!job.isError&&currentJob&&<Row><strong>{jobStatuses[currentJob.status]??currentJob.status}</strong><Hint as="span">Версія рубрики: {currentJob.rubricVersionId.slice(0,8)}</Hint>
-      <Action $secondary disabled={busy||job.isFetching} onClick={()=>void refresh()}>Оновити</Action>
       {canCancelJob(currentJob.status)&&<Action $secondary disabled={busy||uncertainWrite} onClick={()=>setConfirmation({kind:'cancel',jobId:currentJob.id})}>Скасувати</Action>}
     </Row>}
     {!job.isError&&!result.isError&&validEnvelope&&model&&(!isFinalized||storedValid)?
@@ -154,7 +153,7 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
         {status==='None'&&<Panel><strong>Роботу ще не оцінено</strong>
           <Hint>{latest?`Поточна рубрика · ${date(latest.publishedAtUtc)}`:versions.isPending?'Завантаження рубрики…':versions.isError?'Рубрика недоступна':'Опублікуйте рубрику перед оцінюванням.'}</Hint>
           <Action as={Link} $secondary to={`/assignments/${assignment.id}/rubric`}>Переглянути рубрику</Action>
-          <Action disabled={!canStart} onClick={()=>latest&&setConfirmation({kind:'start',rubricId:latest.id})}>Оцінити роботу</Action></Panel>}
+          <Action disabled={!canStart} onClick={()=>latest&&setConfirmation({kind:'start',rubricId:latest.id})}>Запустити оцінювання ШІ</Action></Panel>}
         {status==='Legacy'&&<Panel><strong>Попереднє оцінювання</strong><Hint>{legacy!==null?`Затверджено: ${formatPoints(legacy)} / 100`:'Затверджена оцінка недоступна.'} Атомарні докази відсутні.</Hint></Panel>}
         {currentJob&&isActiveJob(currentJob.status)&&<Panel><strong>{jobStatuses[currentJob.status]}</strong><Hint>Оцінку буде доступно після завершення обробки. Сторінка оновлює стан автоматично.</Hint></Panel>}
         {currentJob&&!isActiveJob(currentJob.status)&&!validEnvelope&&!result.isError&&<Panel><Hint>Завантаження або перевірка результату…</Hint></Panel>}
@@ -163,8 +162,16 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
         {isFinalized&&model&&!storedValid&&<Panel><strong>Затверджена перевірка недоступна</strong><Hint>Не можна відобразити або змінити оцінку без збереженого запису перевірки.</Hint></Panel>}
         {validEnvelope&&<><ExtractionWarnings result={envelope}/><ReviewDiagnostics result={envelope}/></>}
       </ReviewPane></Split>}
-    {confirmation&&<Modal title={confirmation.kind==='start'?'Запустити оцінювання?':'Скасувати оцінювання?'} onCancel={()=>setConfirmation(null)}>
-      <Panel><Hint>{confirmation.kind==='start'?'Система використає поточну опубліковану версію рубрики. Оцінювання може виконати до двох модельних запитів; оцінка не публікується автоматично.':'Скасування не повертає витрати вже виконаних модельних запитів.'}</Hint><Row><Action $secondary onClick={()=>setConfirmation(null)}>Назад</Action><Action disabled={busy} onClick={()=>void confirmAction()}>Підтвердити</Action></Row></Panel>
+    {confirmation&&<Modal title={confirmation.kind==='start'?'Запустити оцінювання ШІ?':'Скасувати оцінювання?'} onCancel={()=>setConfirmation(null)}>
+      <Panel>
+        <Hint>{confirmation.kind==='start'
+          ?'ШІ оцінить роботу за поточною опублікованою рубрикою. Для цього може знадобитися до двох запитів до моделі. Підсумкові бали затверджує викладач.'
+          :'Скасування не повертає витрати вже виконаних модельних запитів.'}</Hint>
+        <Row>
+          <Action $secondary onClick={()=>setConfirmation(null)}>Назад</Action>
+          <Action disabled={busy} onClick={()=>void confirmAction()}>{confirmation.kind==='start'?'Запустити':'Підтвердити'}</Action>
+        </Row>
+      </Panel>
     </Modal>}
   </AssignmentPage>;
 }
@@ -188,7 +195,7 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
   const readOnly=!!actual||result.job.status==='Finalized';
   const activeDecisions=recorded??decisions;
   const progress=reviewProgress(model,activeDecisions);
-  const command=buildReviewCommand(model,decisions,note);
+  const command=buildReviewCommand(model,decisions,confirm?note:'');
   const criterion=model.criteria.find(c=>c.definition.id===criterionId)??model.criteria[0];
   const pageCount=result.extraction?.pageCount??0;
   const disabled=!editable||busy||blocked||readOnly;
@@ -230,7 +237,7 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
       <Panel><Hint>{actual?'Затверджена оцінка':'Бали викладача'}</Hint><Score>{actual?`${formatPoints(actual.approvedScore)} / ${formatPoints(actual.maxScore)}`:progress.selected?`${formatPoints(progress.score)} / ${formatPoints(model.maxScore)}`:'—'}</Score></Panel>
     </ScoreGrid>
     <Hint>Рубрика оцінювання · {date(result.rubric!.publishedAtUtc)} · {result.rubric!.id.slice(0,8)}. E1 та E2 — результати ШІ, не затверджені оцінки.</Hint>
-    <ExtractionWarnings result={result}/>
+    <ExtractionWarnings result={result} onPage={goToPage}/>
     <Split>
       <DocumentPane ref={docPane}><PdfPageControls page={page} pageCount={pageCount} onPage={goToPage}/>
         <PdfPreview key={documentId} documentId={documentId} page={page} navigationToken={navigationToken}/>
@@ -247,17 +254,28 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
         {criterion.items.map(item=><RequirementReview key={item.definition.id} item={item} model={model} pageCount={pageCount}
           decision={activeDecisions[item.definition.id]??emptyDecision} readOnly={readOnly} disabled={disabled}
           onPage={goToPage} onChange={value=>setDecisions(previous=>({...previous,[item.definition.id]:value}))}/>)}
-        {readOnly?<Panel><strong>Оцінку затверджено</strong>{actual&&<><Hint>Оцінка у відомості: {actual.publishedGrade} / 100 · {date(actual.publishedAtUtc)}</Hint>{actual.note&&<p style={{whiteSpace:'pre-wrap'}}>{actual.note}</p>}</>}</Panel>:
-          <Panel><Field>Загальний коментар викладача (необов’язково)<textarea rows={3} maxLength={2000} disabled={disabled} value={note} onChange={e=>setNote(e.target.value)}/></Field></Panel>}
+        {readOnly&&<Panel><strong>Оцінку затверджено</strong>{actual&&<><Hint>Оцінка у відомості: {actual.publishedGrade} / 100 · {date(actual.publishedAtUtc)}</Hint>{actual.note&&<p style={{whiteSpace:'pre-wrap'}}>{actual.note}</p>}</>}</Panel>}
       </ReviewPane>
     </Split>
-    <ReviewDiagnostics result={result}/>
     {error&&<ErrorText role="alert">{error}</ErrorText>}
-    {!readOnly&&<Footer><Row style={{justifyContent:'space-between'}}><div><strong>{progress.complete} / {progress.total} вимог перевірено</strong><Hint>Попередні бали викладача: {formatPoints(progress.score)} / {formatPoints(model.maxScore)}</Hint></div>
-      {blocked?<Action $secondary disabled={busy} onClick={async()=>{await onRefresh();const current=cache.getQueryState<AtomicEvaluationJob|null>(['atomicEvaluationJobs',teacherId,assignmentId,documentId]);if(current?.status==='success'&&current.data?.id===result.job.id&&current.data.status==='ReviewRequired'){setBlocked(false);setError('Перевірку ще не затверджено.');}}}>Перевірити стан</Action>:<Action disabled={disabled||!command} onClick={()=>setConfirm(true)}>Затвердити оцінку</Action>}</Row>
+    {!readOnly&&<Panel as="footer"><Row style={{justifyContent:'space-between'}}><div><strong>{progress.complete} / {progress.total} вимог перевірено</strong><Hint>Попередні бали викладача: {formatPoints(progress.score)} / {formatPoints(model.maxScore)}</Hint></div>
+      {blocked?<Action $secondary disabled={busy} onClick={async()=>{await onRefresh();const current=cache.getQueryState<AtomicEvaluationJob|null>(['atomicEvaluationJobs',teacherId,assignmentId,documentId]);if(current?.status==='success'&&current.data?.id===result.job.id&&current.data.status==='ReviewRequired'){setBlocked(false);setError('Перевірку ще не затверджено.');}}}>Оновити стан</Action>:<Action disabled={disabled||!command} onClick={()=>setConfirm(true)}>Затвердити оцінку</Action>}</Row>
       <Progress value={progress.complete} max={progress.total} aria-label="Перевірено вимог"/>
-      <Hint>Усі вимоги потребують явного рішення. Затвердження незворотне; остаточний бал обчислює сервер.</Hint>
-    </Footer>}
-    {confirm&&<Modal title="Затвердити оцінку?" onCancel={()=>setConfirm(false)}><Panel><Score>{formatPoints(progress.score)} / {formatPoints(model.maxScore)}</Score><Hint>Після публікації оцінку не можна змінити в поточній версії системи. Рішення та пояснення буде збережено.</Hint><Row><Action $secondary onClick={()=>setConfirm(false)}>Назад</Action><Action disabled={disabled||!command} onClick={()=>void publish()}>Затвердити</Action></Row></Panel></Modal>}
+      <Hint>Виставте бали за кожну вимогу. Підсумкова оцінка — сума ваших балів. Затвердження незворотне.</Hint>
+    </Panel>}
+    <ReviewDiagnostics result={result}/>
+    {confirm&&<Modal title="Затвердити оцінку?" onCancel={()=>setConfirm(false)}>
+      <Panel>
+        <Score>{formatPoints(progress.score)} / {formatPoints(model.maxScore)}</Score>
+        <Hint>Сервер збереже поточну оцінку та коментар.</Hint>
+        <Field>Загальний коментар викладача (необов’язково)
+          <textarea rows={3} maxLength={2000} disabled={disabled} value={note} onChange={e=>setNote(e.target.value)}/>
+        </Field>
+        <Row>
+          <Action $secondary onClick={()=>setConfirm(false)}>Назад</Action>
+          <Action disabled={disabled||!command} onClick={()=>void publish()}>Затвердити</Action>
+        </Row>
+      </Panel>
+    </Modal>}
   </>;
 }

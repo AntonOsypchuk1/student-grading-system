@@ -18,9 +18,9 @@ export interface ReviewCriterion {
   mandatory: boolean;
 }
 export interface ReviewModel {criteria: ReviewCriterion[]; maxScore: number; evidence: Map<string, AtomicEvidenceFragment>}
-export interface Decision {awardCredit: boolean | null; note: string}
+export interface Decision {points: string; note: string}
 export type Decisions = Record<string, Decision | undefined>;
-export const emptyDecision: Decision = {awardCredit: null, note: ''};
+export const emptyDecision: Decision = {points: '', note: ''};
 const positive = (n: number) => Number.isFinite(n) && n > 0;
 const same = (a: number,b: number) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b) <= 1e-8*Math.max(Math.abs(a),Math.abs(b),Number.MIN_VALUE);
 export const supported = (state: string) => state.toLowerCase() === 'supported';
@@ -31,8 +31,15 @@ export const validNote = (value: string, limit: number) => value.length <= limit
 
 // Same condition as AtomicGradeReviewService.Resolve. A changed decision or
 // uncertain/invalid evidence must have an explicit explanation, including 0 points.
-export function needsNote(item: ReviewItem, award: boolean | null): boolean {
-  return item.requiresNote || (award !== null && award !== supported(item.verified.effectiveState));
+export function needsNote(item: ReviewItem, points: number | null): boolean {
+  const suggested = supported(item.verified.effectiveState) ? item.credit : 0;
+  return item.requiresNote || (points !== null && !same(points,suggested));
+}
+export function enteredPoints(value: string, maximum: number): number | null {
+  const text = value.trim().replace(',', '.');
+  if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return null;
+  const points = Number(text);
+  return Number.isFinite(points) && (points <= maximum || same(points,maximum)) ? Math.min(points,maximum) : null;
 }
 function passItems(pass: AtomicEvaluationPass, definitions: AtomicCriterionDefinition[]): Map<string, AtomicItemEvaluation> | null {
   const result = new Map<string, AtomicItemEvaluation>();
@@ -94,19 +101,21 @@ export function evidenceReferences(judgment: AtomicJudgment, evidence: ReadonlyM
 export const physicalPages = (fragment: AtomicEvidenceFragment, pageCount: number) =>
   [...new Set(fragment.pageNumbers.filter(p=>Number.isInteger(p) && p>0 && p<=pageCount))].sort((a,b)=>a-b);
 export function decisionComplete(item: ReviewItem, decision?: Decision): boolean {
-  return !!decision && typeof decision.awardCredit === 'boolean' && validNote(decision.note,1000) &&
-    (!needsNote(item,decision.awardCredit) || !!decision.note.trim());
+  if (!decision) return false;
+  const points = enteredPoints(decision.points,item.credit);
+  return points !== null && validNote(decision.note,1000) && (!needsNote(item,points) || !!decision.note.trim());
 }
 export function reviewProgress(model: ReviewModel, decisions: Decisions) {
   const items = model.criteria.flatMap(c=>c.items);
-  const score = items.reduce((sum,item)=>sum+(decisions[item.definition.id]?.awardCredit === true?item.credit:0),0);
-  return {total:items.length,selected:items.filter(item=>typeof decisions[item.definition.id]?.awardCredit==='boolean').length,complete:items.filter(item=>decisionComplete(item,decisions[item.definition.id])).length,
+  const points = items.map(item=>enteredPoints(decisions[item.definition.id]?.points ?? '',item.credit));
+  const score = points.reduce<number>((sum,value)=>sum+(value??0),0);
+  return {total:items.length,selected:points.filter(value=>value!==null).length,complete:items.filter(item=>decisionComplete(item,decisions[item.definition.id])).length,
     score:Math.min(score,model.maxScore)};
 }
 export function buildReviewCommand(model: ReviewModel, decisions: Decisions, note: string): FinalizeAtomicReviewCommand | null {
   const items = model.criteria.flatMap(c=>c.items);
   if (!validNote(note,2000) || !items.every(item=>decisionComplete(item,decisions[item.definition.id]))) return null;
-  return {decisions:items.map(item=>{const d=decisions[item.definition.id]!;return {itemId:item.definition.id,awardCredit:d.awardCredit!,...(d.note.trim()?{note:d.note.trim()}:{})};}),...(note.trim()?{note:note.trim()}:{})};
+  return {decisions:items.map(item=>{const d=decisions[item.definition.id]!;return {itemId:item.definition.id,points:enteredPoints(d.points,item.credit)!,...(d.note.trim()?{note:d.note.trim()}:{})};}),...(note.trim()?{note:note.trim()}:{})};
 }
 export function publishedDecisions(model: ReviewModel, review: AtomicPublishedReview, jobId: string): Decisions | null {
   if (review.jobId !== jobId || !same(review.maxScore,model.maxScore) || !Number.isFinite(review.approvedScore) ||
@@ -117,9 +126,10 @@ export function publishedDecisions(model: ReviewModel, review: AtomicPublishedRe
   const decisions: Decisions = Object.create(null);
   for (const criterion of model.criteria) for (const item of criterion.items) {
     const d=review.decisions.find(d=>d.itemId===item.definition.id && d.criterionId===criterion.definition.id);
-    if (!d || typeof d.awardCredit!=='boolean' || d.approvedWeightedCredit<0 ||
-        !same(d.approvedWeightedCredit,d.awardCredit?item.credit:0)) return null;
-    decisions[item.definition.id]={awardCredit:d.awardCredit,note:d.note??''};
+    if (!d || !Number.isFinite(d.approvedWeightedCredit) || d.approvedWeightedCredit<0 ||
+        (d.approvedWeightedCredit>item.credit && !same(d.approvedWeightedCredit,item.credit)) ||
+        d.awardCredit!==(d.approvedWeightedCredit>0)) return null;
+    decisions[item.definition.id]={points:String(d.approvedWeightedCredit),note:d.note??''};
   }
   return same(reviewProgress(model,decisions).score,review.approvedScore) ? decisions : null;
 }

@@ -24,7 +24,7 @@ function fixture(rubricDefinition=definition) {
     evidence:[{id:'E0001',text:'Synthetic fragment',startOffset:0,pageNumbers:[1,2]}],modelCalls:[]};
 }
 const allItems=m=>m.criteria.flatMap(c=>c.items);
-const decide=(m,awardCredit=true,note='')=>Object.fromEntries(allItems(m).map(i=>[i.definition.id,{awardCredit,note}]));
+const decide=(m,awardCredit=true,note='')=>Object.fromEntries(allItems(m).map(i=>[i.definition.id,{points:String(awardCredit?i.credit:0),note}]));
 for (const entry of dataset) test(`${entry.assignmentId}: render every experimental criterion and requirement by ID`,()=>{
   const d={question:'Synthetic review test',maxScore:entry.maxScore,criteria:entry.criteria.map(c=>({...c,title:c.id}))};
   const r=fixture(d);
@@ -41,7 +41,24 @@ test('non-equal rubric weights, explicit zero and incomplete selection',()=>{
   assert.equal(buildReviewCommand(m,{},''),null);
   const decisions=decide(m,false,'Teacher checked the original.');
   assert.equal(reviewProgress(m,decisions).score,0);assert.equal(reviewProgress(m,decisions).complete,3);
-  assert.ok(buildReviewCommand(m,decisions,'').decisions.every(d=>d.awardCredit===false));
+  assert.ok(buildReviewCommand(m,decisions,'').decisions.every(d=>d.points===0));
+});
+test('typed partial points accept decimal commas and round-trip through the published review',()=>{
+  const m=buildReviewModel(fixture());
+  const decisions=decide(m);
+  decisions.a1={points:'4,25',note:''};
+  assert.equal(buildReviewCommand(m,decisions,''),null);
+  decisions.a1.note='Partial evidence in the PDF.';
+  assert.equal(buildReviewCommand(m,decisions,'').decisions[0].points,4.25);
+  assert.equal(reviewProgress(m,decisions).score,94.25);
+  const review={jobId:'job',maxScore:100,approvedScore:94.25,publishedGrade:94,
+    decisions:m.criteria.flatMap(c=>c.items.map(i=>({criterionId:c.definition.id,itemId:i.definition.id,
+      awardCredit:true,approvedWeightedCredit:Number(decisions[i.definition.id].points.replace(',','.'))})))};
+  assert.equal(publishedDecisions(m,review,'job').a1.points,'4.25');
+  for (const input of ['','-1','10.01','Infinity','0x4']) {
+    decisions.a1.points=input;
+    assert.equal(buildReviewCommand(m,decisions,''),null);
+  }
 });
 test('uncertainty, changed decisions, disputes, issues, unresolved references and distinct proof require notes',()=>{
   const edits=[
@@ -52,9 +69,9 @@ test('uncertainty, changed decisions, disputes, issues, unresolved references an
     r=>{r.verified.criteria[0].items[0].judgment.distinctProof={evidenceId:'missing',text:'proof',referenceResolved:false};},
     r=>{r.verification={disputedItemIds:['a1'],verifierJudgments:[]};},
   ];
-  for(const edit of edits){const r=fixture();edit(r);const m=buildReviewModel(r),i=allItems(m)[0];assert.ok(needsNote(i,true));assert.equal(decisionComplete(i,{awardCredit:true,note:'  '}),false);assert.equal(decisionComplete(i,{awardCredit:true,note:'Reason'}),true);}
-  const m=buildReviewModel(fixture());assert.ok(needsNote(allItems(m)[0],false));assert.equal(needsNote(allItems(m)[0],true),false);
-  const r=fixture();r.verified.criteria[0].items[0].effectiveState='Contradicted';assert.equal(needsNote(allItems(buildReviewModel(r))[0],false),false);
+  for(const edit of edits){const r=fixture();edit(r);const m=buildReviewModel(r),i=allItems(m)[0];assert.ok(needsNote(i,i.credit));assert.equal(decisionComplete(i,{points:String(i.credit),note:'  '}),false);assert.equal(decisionComplete(i,{points:String(i.credit),note:'Reason'}),true);}
+  const m=buildReviewModel(fixture());assert.ok(needsNote(allItems(m)[0],0));assert.equal(needsNote(allItems(m)[0],10),false);
+  const r=fixture();r.verified.criteria[0].items[0].effectiveState='Contradicted';assert.equal(needsNote(allItems(buildReviewModel(r))[0],0),false);
 });
 test('evidence resolves once; unknown and cross-page references stay explicit',()=>{
   const r=fixture();const j=r.verified.criteria[0].items[0].judgment;j.evidenceIds=['E0001','missing','E0001'];j.unresolvedEvidenceIds=['missing'];

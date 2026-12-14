@@ -54,7 +54,8 @@ const EvaluationTable = styled(Table)`
   th:nth-child(2) { width: 23%; }
   th:nth-child(3) { width: 25%; }
   th:nth-child(5) { width: 15%; }
-  th:nth-child(6) { width: 13%; }
+  th:nth-child(6) { width: 5rem; }
+  th:nth-child(6), td:nth-child(6) { text-align: center; }
 
   th, td { overflow-wrap: anywhere; }
 `;
@@ -77,6 +78,18 @@ const TextButton = styled.button`
 
   &:enabled:hover { text-decoration: underline; }
   &:disabled { opacity: .5; cursor: not-allowed; }
+`;
+const OpenSubmissionButton = styled.button`
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid ${p=>p.theme.colors.gray[300]};
+  border-radius: 4px;
+  color: ${p=>p.theme.colors.primary};
+
+  &:hover { background: ${p=>p.theme.colors.gray[50]}; border-color: currentColor; }
+  &:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 `;
 const CellText = styled.span`
   display: block;
@@ -277,6 +290,7 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
     dialog?.kind === 'document' ? dialog.document.id : undefined;
   const details = detailDocumentId ? rows.find(r => r.row.document?.id === detailDocumentId) : undefined;
   const detailDocument = details?.row.document;
+  const detailJob = details?.job;
   const approvedDetails = details?.status === 'Finalized' && details.review?.isSuccess &&
     details.review.data?.jobId === details.job?.id ? details.review.data : undefined;
   const legacyDetails = details?.status === 'Legacy' ? publishedLegacyGrade(details.row, details.job) : null;
@@ -343,17 +357,16 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
           ) : '—'}</Cell>
           <Cell><Status $status={status}>{statusLabels[status]}</Status>{status==='Unknown'&&job&&<Hint>Останній відомий стан: {statusLabels[job.status]}</Hint>}{outdated&&<Warning>Рубрику оновлено. Потрібна повторна перевірка; повторний запуск поки недоступний.</Warning>}{admission&&admission!=='Accepted'&&<Hint>{admissionLabels[admission]}</Hint>}</Cell>
           <Cell>{approved?<><strong>{approved.approvedScore} / {approved.maxScore}</strong><Hint>Відомість: {approved.publishedGrade} / 100</Hint></>:status==='Legacy'&&legacy!==null?<strong>{legacy} / 100</strong>:status==='Finalized'?<Hint>{review?.isError?'Оцінка недоступна':'Завантаження…'}</Hint>:'—'}</Cell>
-          <Cell>
-            {eligible ? (
-              <TextButton type="button" disabled={locked} onClick={() => openLaunch([row.key])}>Оцінити</TextButton>
-            ) : job && canCancelJob(job.status) && status !== 'Unknown' ? (
-              <TextButton type="button" disabled={busy} onClick={() => setDialog({kind:'cancelJob',job})}>Скасувати</TextButton>
-            ) : document ? (
-              <TextButton type="button" onClick={() => setDialog({kind:'job',documentId:row.key})}>
-                {status === 'ReviewRequired' ? 'Перевірка' : status === 'Finalized' ? 'Результат' : 'Деталі'}
-              </TextButton>
-            ) : '—'}
-          </Cell>
+          <Cell>{document ? (
+            <OpenSubmissionButton type="button" aria-label={`Деталі подання · ${row.name} · ${fileName}`}
+              title="Деталі подання" onClick={()=>setDialog({kind:'job',documentId:document.id})}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M13 5h6v6m0-6-9 9"/>
+                <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>
+              </svg>
+            </OpenSubmissionButton>
+          ) : '—'}</Cell>
         </Tr>;
       }):<Tr><Cell colSpan={6}>Нічого не знайдено</Cell></Tr>}</tbody></EvaluationTable></TableScroll>
       <Hint>Оцінка — лише затверджений результат для цього документа. Обробка не публікує оцінку. Вибір стосується документів, максимум {maxBatchSize} за запуск.</Hint>
@@ -412,6 +425,10 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
         onClose={closeDialog}
         actions={<>
           <Action type="button" $secondary onClick={closeDialog}>Закрити</Action>
+          {detailJob && details?.status!=='Unknown' && canCancelJob(detailJob.status) && (
+            <Action type="button" $secondary disabled={busy}
+              onClick={()=>setDialog({kind:'cancelJob',job:detailJob})}>Скасувати оцінювання</Action>
+          )}
           {detailDocument && (
             <Action as={Link} to={`/assignments/${assignment.id}/evaluation/submissions/${detailDocument.id}`}>
               Відкрити подання
