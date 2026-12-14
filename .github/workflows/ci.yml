@@ -1,0 +1,86 @@
+name: SGS CI and release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sgs-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+      - name: Restore
+        run: dotnet restore SGS.sln
+      - name: Build
+        run: dotnet build SGS.sln --configuration Release --no-restore
+      - name: Test (offline providers)
+        run: dotnet test SGS.sln --configuration Release --no-build --no-restore --logger 'trx;LogFilePrefix=sgs'
+      - name: Publish test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: tests/**/TestResults/*.trx
+          if-no-files-found: ignore
+          retention-days: 7
+
+  frontend:
+    name: Frontend production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src/ClientApp
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/ClientApp/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  compose-smoke:
+    # No package write token or deployment secrets on pull requests.
+    if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+    needs: [backend, frontend]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/container-check.yml
+    with:
+      publish: false
+
+  release:
+    # Publish exactly the images that passed the Compose smoke test on this runner.
+    # No automatic deployment to an external host.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [backend, frontend]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container-check.yml
+    with:
+      publish: true

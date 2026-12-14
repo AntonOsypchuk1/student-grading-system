@@ -90,6 +90,21 @@ public static class AtomicGradingComparison
 
             inputs.Add(new(c, sub, text, rubric));
         }
+
+        // Validate the complete frozen dataset above, then restrict only the executed cases.
+        // Preserve the original baseline/atomic ordering for a single-case replay.
+        int firstCaseIndex = 0;
+        if (settings.AtomicCaseId is not null)
+        {
+            firstCaseIndex = inputs.FindIndex(i => string.Equals(i.Case.Id, settings.AtomicCaseId, StringComparison.Ordinal));
+            if (firstCaseIndex < 0)
+            {
+                throw new ArgumentException($"Unknown atomic case ID: {settings.AtomicCaseId}.");
+            }
+
+            inputs = [inputs[firstCaseIndex]];
+        }
+
         int planned = checked(3 * inputs.Count);
         if (settings.MaxModelRequests < planned)
         {
@@ -145,7 +160,7 @@ public static class AtomicGradingComparison
                 token.ThrowIfCancellationRequested();
                 EvaluationAttempt baseline;
                 (AtomicDocumentResponse? Response, double LatencyMs, string? Failure) atomic;
-                if (index % 2 == 0)
+                if ((firstCaseIndex + index) % 2 == 0)
                 {
                     baseline = await BaselineAsync(input);
                     atomic = await AtomicAsync(input);

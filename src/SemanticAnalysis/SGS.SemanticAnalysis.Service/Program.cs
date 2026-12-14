@@ -17,6 +17,9 @@ builder.Services.AddSemanticValidation();
 var app = builder.Build();
 app.MapGrpcService<SemanticAnalysisService>();
 app.MapGet("/", () => "SGS semantic evaluation service. Use a gRPC client.");
+// These probes are internal and never invoke extraction or a model.
+app.MapGet("/health/live", () => Results.Ok());
+app.MapGet("/health/ready", () => Results.Ok());
 app.Run();
 
 public partial class Program;

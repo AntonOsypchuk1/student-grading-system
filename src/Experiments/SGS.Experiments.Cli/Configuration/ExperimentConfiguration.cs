@@ -18,7 +18,8 @@ public static class ExperimentConfiguration
 
     public static bool IsSupportedCommand(string[] args) =>
         args is ["prepare"] or ["prepare", _, _, _]
-            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"] or ["compare-input"] or ["compare-atomic"];
+            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"] or ["compare-input"]
+            or ["compare-atomic"] or ["compare-atomic", _];
 
     public static ExperimentSettings Load(
         string[] args,
@@ -50,6 +51,13 @@ public static class ExperimentConfiguration
 
         var settings = config.GetRequiredSection(Section).Get<ExperimentSettings>()
             ?? throw new InvalidOperationException("Experiment configuration is missing.");
+
+        // Case selection is explicit per invocation; it cannot persist in a local .env file.
+        settings.AtomicCaseId = args is ["compare-atomic", var caseId] ? caseId : null;
+        if (settings.AtomicCaseId is not null && string.IsNullOrWhiteSpace(settings.AtomicCaseId))
+        {
+            throw new ArgumentException("Specify a nonempty atomic case ID.");
+        }
 
         settings.DatasetPath = ResolvePath(settings.DatasetPath, directory);
         settings.PreparedPath = ResolvePath(settings.PreparedPath, directory);

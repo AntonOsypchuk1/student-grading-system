@@ -8,7 +8,9 @@ using SGS.DbContext.Data;
 using SGS.SemanticAnalysis;
 using SGS.SemanticAnalysis.Client;
 
-var builder = WebApplication.CreateBuilder(args);
+// Schema changes are an explicit, one-shot operation, not an API startup side effect.
+bool migrate = args is ["--migrate"];
+var builder = WebApplication.CreateBuilder(migrate ? Array.Empty<string>() : args);
 
 // builder.WebHost.UseUrls("http://0.0.0.0:5296");
 
@@ -17,13 +19,29 @@ builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 // Optionally: builder.Logging.AddEventSourceLogger(); // for ETW logging
 
-if (!builder.Environment.IsEnvironment("Testing"))
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
+if (migrate)
+{
+    if (builder.Environment.IsEnvironment("Testing") ||
+        string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("DefaultConnection")))
+    {
+        throw new InvalidOperationException("Configure a PostgreSQL connection before running migrations.");
+    }
+
+    await using var migrationApp = builder.Build();
+    await using var scope = migrationApp.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+    return;
+}
+
+bool isTesting = builder.Environment.IsEnvironment("Testing");
+if (!isTesting)
 {
     builder.Services.AddAuthServices(builder.Configuration);
 }
 
-builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
-builder.Services.AddApplication(builder.Configuration);
+builder.Services.AddApplication(builder.Configuration, registerDocumentProcessingClient: !isTesting);
 builder.Services.AddSemanticAnalysisClient(builder.Configuration);
 builder.Services.AddApiValidation();
 builder.Services.AddControllers();
@@ -60,6 +78,9 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapGet("/health/live", () => Results.Ok());
+app.MapGet("/health/ready", async (AppDbContext db, CancellationToken cancellationToken) =>
+    await db.Database.CanConnectAsync(cancellationToken) ? Results.Ok() : Results.StatusCode(503));
 
 app.Run();
 

@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using SGS.API.Extensions.Configurations;
 using SGS.DbContext.Data;
@@ -22,8 +21,6 @@ public class CustomWebApplicationFactory<TStartup>
         {
             var testConfig = new Dictionary<string, string?>
             {
-                ["DocumentProcessingService:Url"] = "https://localhost:7096",
-                ["DocumentProcessingService:ApiKey"] = "test-only",
                 ["JwtSettings:Secret"] = "test-secret-key-for-development-environment-only-12345",
                 ["JwtSettings:Issuer"] = "test-issuer",
                 ["JwtSettings:Audience"] = "test-audience",
@@ -38,7 +35,6 @@ public class CustomWebApplicationFactory<TStartup>
         builder.ConfigureServices((context, services) =>
         {
             services.AddAuthServices(context.Configuration);
-            services.RemoveAll<IDocumentProcessingClient>();
             services.AddSingleton<IDocumentProcessingClient, InMemoryDocumentProcessingClient>();
             var sp = services.BuildServiceProvider();
 

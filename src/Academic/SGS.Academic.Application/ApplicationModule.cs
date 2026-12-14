@@ -16,12 +16,16 @@ namespace SGS.Application;
 
 public static class ApplicationModule
 {
-    public static void AddApplication(this IServiceCollection services, IConfiguration configuration)
+    public static void AddApplication(this IServiceCollection services, IConfiguration configuration,
+        bool registerDocumentProcessingClient = true)
     {
         services.AddLogging();
         services.AddServices();
         services.AddApplicationValidation();
-        services.AddDocumentProcessingClient(configuration);
+        if (registerDocumentProcessingClient)
+        {
+            services.AddDocumentProcessingClient(configuration);
+        }
         services.AddScoped<IFileStorageService, RemoteFileStorageService>();
         services.AddScoped<IDocumentService, DocumentService>();
         services.AddLocalization();

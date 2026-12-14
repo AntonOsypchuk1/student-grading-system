@@ -28,3 +28,15 @@ FileStorage/
 **/experiments/prepared/
 **/experiments/runs/
 **/experiments/private/
+
+# Private deployment artifacts and local configuration
+deployment/local/
+deployment/.local-*
+**/.env.*
+**/appsettings.*.json
+**/*.pfx
+**/*.key
+**/dist/
+**/node_modules/
+**/FileStorage/
+**/secrets.json

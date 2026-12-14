@@ -129,13 +129,8 @@ public class UserService(
             {
                 var group = await UnitOfWork.StudentsGroups.GetByStudentIdAsync(user.Id, cancellationToken);
                 
-                if (group is null)
-                {
-                    Logger.LogWarning("Group for user not found with Id: {UserId}", user.Id);
-                    return Result<UserDto?>.Success(null);
-                }
-
-                result.GroupId = group.Id;
+                // A newly registered student may not have a group yet. The user still exists.
+                result.GroupId = group?.Id;
             }
 
             Logger.LogInformation("Successfully retrieved user with email: {Email}", email);

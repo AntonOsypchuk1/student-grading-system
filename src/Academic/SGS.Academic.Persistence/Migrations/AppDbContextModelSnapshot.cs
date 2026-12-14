@@ -71,8 +71,8 @@ namespace SGS.DbContext.Migrations
 
                     b.Property<string>("GeneratedSummary")
                         .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<Guid>("GradeId")
                         .HasColumnType("uuid");
