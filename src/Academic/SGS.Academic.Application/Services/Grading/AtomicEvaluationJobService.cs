@@ -97,6 +97,13 @@ public sealed class AtomicEvaluationJobService(AppDbContext db, TeacherAssignmen
         return job is not null && await access.CanManageAsync(teacherId, job.AssignmentId, token) ? job : null;
     }
 
+    public async Task<AtomicEvaluationJobDto?> GetByDocumentAsync(Guid teacherId, Guid documentId, CancellationToken token)
+    {
+        var jobId = await db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.DocumentId == documentId)
+            .Select(j => (Guid?)j.Id).SingleOrDefaultAsync(token);
+        return jobId.HasValue ? await GetAsync(teacherId, jobId.Value, token) : null;
+    }
+
     public async Task<AtomicEvaluationJobDto?> CancelAsync(Guid teacherId, Guid jobId, CancellationToken token)
     {
         for (int attempt = 0; ; attempt++)

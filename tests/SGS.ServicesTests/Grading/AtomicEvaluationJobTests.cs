@@ -255,6 +255,174 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         }
     }
 
+    private AtomicEvaluationResultService Results => new(_db, Service,
+        NullLogger<AtomicEvaluationResultService>.Instance);
+
+    [Fact]
+    public async Task ResultProjectionPreservesScoresEvidenceAndReviewWithoutProviderRawOutput()
+    {
+        var job = await ClaimAsync();
+        var snapshot = Snapshot();
+        snapshot.CanonicalText = "[SGS evidence v2]\n\n[PDF page 1]\n\nModel text.\n\n[PDF page 2]\n\nSecond page.";
+        snapshot.PageCount = 2;
+        snapshot.Sources.Add(new DocumentSource { SourceId = "page-1", PageNumber = 1 });
+        snapshot.Sources.Add(new DocumentSource { SourceId = "page-2", PageNumber = 2 });
+        snapshot.ContextSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot.CanonicalText))).ToLowerInvariant();
+        var response = Response(snapshot.ContextSha256);
+        response.Fragments.Add(new AtomicFragment { Id = "E0001", Text = "Model text.",
+            StartOffset = snapshot.CanonicalText.IndexOf("Model text.", StringComparison.Ordinal) });
+        response.Fragments.Add(new AtomicFragment { Id = "E0002", Text = "Second page.",
+            StartOffset = snapshot.CanonicalText.IndexOf("Second page.", StringComparison.Ordinal) });
+        var item = response.Verified.Criteria[0].Items[0];
+        item.Judgment.EvidenceIds.AddRange(["E0001", "E9999"]);
+        item.Judgment.DistinctProof = new AtomicDistinctProof { EvidenceId = "E0001", Text = "Model text." };
+        response.Verified.EvidenceRiskIndicator = 0.45;
+        response.Verified.CriterionReviewPlan = new AtomicCriterionReviewPlan
+        {
+            PolicyVersion = "criterion-review-evidence-v3", RequestedBudget = 3, RecommendedCount = 1,
+            Decisions = { new AtomicCriterionReviewDecision { CriterionId = "c1", Priority = 0.45,
+                Recommended = true, Reason = "risk_priority" } }
+        };
+        response.ModelCalls[0].Diagnostics.RawOutput = "private-provider-payload";
+        response.ModelCalls[0].Diagnostics.PromptTokens = 123;
+        job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
+        job.Finish(AtomicEvaluationStatus.ReviewRequired, null, response.ToByteArray());
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        Assert.Null(await Results.GetAsync(_studentId, job.Id, default));
+        Assert.Null(await Service.GetByDocumentAsync(_studentId, _documentId, default));
+        Assert.Equal(job.Id, (await Service.GetByDocumentAsync(_teacherId, _documentId, default))!.Id);
+        var result = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
+        Assert.Equal("available", result.Availability);
+        Assert.Equal("ReviewRequired", result.Job.Status);
+        Assert.Equal(_version.DefinitionSha256, result.Rubric!.DefinitionSha256);
+        Assert.Equal(snapshot.ContextSha256, result.Extraction!.ContextSha256);
+        Assert.Equal(100d, result.Verified!.CandidateScore);
+        Assert.Equal(100d, result.Verified.ConditionalUpperScore);
+        Assert.Equal(0d, result.Verified.UnresolvedCredit);
+        Assert.Equal(0.45, result.Verified.EvidenceRiskIndicator!.Value);
+        Assert.True(result.Verified.RequiresTeacherReview);
+        Assert.Equal("c1", Assert.Single(result.Verified.ReviewPlan!.Decisions).CriterionId);
+        Assert.Equal(new[] { 1 }, result.Evidence[0].PageNumbers);
+        Assert.Equal(new[] { 2 }, result.Evidence[1].PageNumbers);
+        var judgment = Assert.Single(Assert.Single(result.Verified.Criteria).Items).Judgment;
+        Assert.Equal("E9999", Assert.Single(judgment.UnresolvedEvidenceIds));
+        Assert.True(judgment.DistinctProof!.ReferenceResolved);
+        Assert.Equal(123, Assert.Single(result.ModelCalls).PromptTokens);
+        Assert.Null(result.ModelCalls[0].CostUsd);
+        string json = System.Text.Json.JsonSerializer.Serialize(result);
+        Assert.DoesNotContain("private-provider-payload", json);
+        Assert.DoesNotContain("RawOutput", json);
+        Assert.Empty(await _db.Grades.ToListAsync());
+        _documents.VerifyNoOtherCalls();
+        _semantic.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnavailableResultDoesNotLeakCandidateEvenIfResponseIsRetained(bool cancelled)
+    {
+        var job = await ClaimAsync();
+        var snapshot = Snapshot();
+        job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
+        var response = Response(snapshot.ContextSha256);
+        if (cancelled)
+        {
+            job.RequestCancellation();
+        }
+        else
+        {
+            response.Verified.ClearCandidateScore();
+        }
+        job.Finish(cancelled ? AtomicEvaluationStatus.ReviewRequired : AtomicEvaluationStatus.NoScore,
+            null, response.ToByteArray());
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var result = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
+        Assert.Equal("unavailable", result.Availability);
+        Assert.Null(result.Initial);
+        Assert.Null(result.Verified);
+        Assert.Empty(result.Evidence);
+        Assert.Empty(result.ModelCalls);
+        Assert.NotNull(result.Extraction);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CorruptStoredResultFailsClosed(bool badFragment)
+    {
+        var job = await ClaimAsync();
+        var snapshot = Snapshot();
+        var response = Response(snapshot.ContextSha256);
+        if (badFragment)
+        {
+            response.Fragments.Add(new AtomicFragment { Id = "E0001", Text = "not in context", StartOffset = 0 });
+        }
+        else
+        {
+            response.ContextSha256 = new string('f', 64);
+        }
+        job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
+        job.Finish(AtomicEvaluationStatus.ReviewRequired, null, response.ToByteArray());
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var result = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
+        Assert.Equal("integrity_error", result.Availability);
+        Assert.Equal("stored_result_invalid", result.IntegrityFailureCode);
+        Assert.Null(result.Verified);
+        Assert.Empty(result.Evidence);
+    }
+
+    [Fact]
+    public async Task RunningResultReturnsOnlyStatusBeforeReadingStoredArtifacts()
+    {
+        var job = await ClaimAsync();
+        job.RecordExtraction("invalid", [255]);
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+        var result = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
+        Assert.Equal("pending", result.Availability);
+        Assert.Null(result.Extraction);
+        Assert.Null(result.Verified);
+        Assert.Empty(result.Evidence);
+    }
+
+    [Fact]
+    public async Task ConservativeZeroCandidateRemainsDistinctFromNoScoreAndUnpagedEvidenceIsNotInvented()
+    {
+        var job = await ClaimAsync();
+        var snapshot = Snapshot();
+        var response = Response(snapshot.ContextSha256);
+        response.VerificationStatus = "failed";
+        response.Verified.CandidateScore = 0;
+        response.Verified.UnresolvedCredit = 100;
+        response.Verified.ConditionalUpperScore = 100;
+        response.Verified.Criteria[0].ConfirmedPoints = 0;
+        response.Verified.Criteria[0].UnresolvedPoints = 10;
+        response.Verified.Criteria[0].Items[0].EffectiveCredit = 0;
+        response.Fragments.Add(new AtomicFragment { Id = "E0001", Text = "Model text.",
+            StartOffset = snapshot.CanonicalText.IndexOf("Model text.", StringComparison.Ordinal) });
+        job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
+        job.Finish(AtomicEvaluationStatus.ReviewRequired, "verification_failed", response.ToByteArray());
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var result = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
+        Assert.Equal("available", result.Availability);
+        Assert.Equal("verification_failed", result.Job.FailureCode);
+        Assert.Equal("failed", result.Verification!.Status);
+        Assert.Equal(0d, result.Verified!.CandidateScore);
+        Assert.Equal(100d, result.Verified.ConditionalUpperScore);
+        Assert.Equal(100d, result.Verified.UnresolvedCredit);
+        Assert.Null(result.Verified.ReviewPlan);
+        Assert.Empty(Assert.Single(result.Evidence).PageNumbers);
+    }
+
     private ServiceProvider BuildWorkerServices()
     {
         var services = new ServiceCollection();
@@ -301,7 +469,7 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         const string evidence = "[SGS evidence v2]\n[page 1]\nModel text.";
         return new ExtractionSnapshot { SnapshotId = new string('b', 64), StorageId = _storageId,
             SourceSha256 = new string('c', 64), ExtractionProfile = "test-local-ocr-v1", EvidenceFormat = "sgs-structured-v2",
-            Mode = DocumentExtractionMode.Ocr, Format = DocumentFormat.Pdf, Status = DocumentExtractionStatus.Partial,
+            Mode = DocumentExtractionMode.Ocr, Format = DocumentProcessing.Contracts.Protos.DocumentFormat.Pdf, Status = DocumentExtractionStatus.Partial,
             PageCount = 1, CanonicalText = evidence,
             ContextSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(evidence))).ToLowerInvariant() };
     }

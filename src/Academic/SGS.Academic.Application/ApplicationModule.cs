@@ -27,6 +27,7 @@ public static class ApplicationModule
         evaluationOptions.Validate();
         services.AddSingleton(evaluationOptions);
         services.AddScoped<AtomicEvaluationJobService>();
+        services.AddScoped<AtomicEvaluationResultService>();
         services.AddScoped<AtomicEvaluationProcessor>();
         if (registerDocumentProcessingClient)
         {

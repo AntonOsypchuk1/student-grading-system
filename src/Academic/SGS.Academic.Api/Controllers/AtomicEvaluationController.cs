@@ -10,7 +10,7 @@ namespace SGS.API.Controllers;
 [Authorize(Policy = "RequireTeacherRole")]
 [ApiController]
 [Route("api/atomic-evaluations")]
-public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs) : ControllerBase
+public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs, AtomicEvaluationResultService results) : ControllerBase
 {
     [HttpPost("documents/{documentId:guid}")]
     public async Task<IActionResult> Start(Guid documentId, [FromBody] StartAtomicEvaluationCommand command,
@@ -48,6 +48,31 @@ public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs) 
 
         var job = await jobs.GetAsync(teacherId, jobId, cancellationToken);
         return job is null ? NotFound() : Ok(job);
+    }
+
+    [HttpGet("documents/{documentId:guid}")]
+    public async Task<IActionResult> GetByDocument(Guid documentId, CancellationToken cancellationToken)
+    {
+        if (!TryGetTeacherId(out Guid teacherId))
+        {
+            return Unauthorized();
+        }
+
+        var job = await jobs.GetByDocumentAsync(teacherId, documentId, cancellationToken);
+        return job is null ? NotFound() : Ok(job);
+    }
+
+    [HttpGet("{jobId:guid}/result")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetResult(Guid jobId, CancellationToken cancellationToken)
+    {
+        if (!TryGetTeacherId(out Guid teacherId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await results.GetAsync(teacherId, jobId, cancellationToken);
+        return result is null ? NotFound() : Ok(result);
     }
 
     [HttpPost("{jobId:guid}/cancel")]
