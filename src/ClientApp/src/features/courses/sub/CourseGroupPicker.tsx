@@ -1,10 +1,12 @@
 import {useRef, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useForm} from 'react-hook-form';
 import styled from 'styled-components';
 import {Modal} from '../../../components/shared/Modal.tsx';
+import {FormSelect} from '../../../components/form/FormSelect.tsx';
 import {getAllGroups, getGroupsByCourseId} from '../../../api/apiEndpoints/StudentsGroupApi.ts';
 import {assignGroupToCourse} from '../../../api/apiEndpoints/AssignmentAndCourseApi.ts';
-import {Action, ErrorText, Field, Hint, Panel, Row} from '../../assignments/setup/SetupStyles.ts';
+import {Action, ErrorText, Hint, Panel, Row} from '../../assignments/setup/SetupStyles.ts';
 
 const AddButton = styled(Action)`
   display: inline-grid;
@@ -33,7 +35,10 @@ export function CourseGroupPicker(props: GroupPickerProps) {
 }
 
 function GroupPickerForm({courseId, linkedIds, onClose}: GroupPickerProps & {onClose: () => void}) {
-  const [selected, setSelected] = useState('');
+  const {register, handleSubmit, watch, formState: {errors}} = useForm<{groupId: string}>({
+    defaultValues: {groupId: ''},
+  });
+  const selected = watch('groupId');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const requestInProgress = useRef(false);
@@ -42,18 +47,18 @@ function GroupPickerForm({courseId, linkedIds, onClose}: GroupPickerProps & {onC
   const available = (query.data ?? []).filter(group => !linkedIds.includes(group.id));
   const canAdd = available.some(group => group.id === selected);
 
-  async function add() {
-    if (requestInProgress.current || !canAdd) return;
+  async function add({groupId}: {groupId: string}) {
+    if (requestInProgress.current || !available.some(group => group.id === groupId)) return;
     requestInProgress.current = true;
     setBusy(true);
     setError('');
 
     try {
-      const alreadyLinked = (await getGroupsByCourseId(courseId)).some(group => group.id === selected);
-      if (!alreadyLinked) await assignGroupToCourse(courseId, selected);
+      const alreadyLinked = (await getGroupsByCourseId(courseId)).some(group => group.id === groupId);
+      if (!alreadyLinked) await assignGroupToCourse(courseId, groupId);
 
       const groups = await getGroupsByCourseId(courseId);
-      if (!groups.some(group => group.id === selected)) {
+      if (!groups.some(group => group.id === groupId)) {
         throw new Error('Group link was not confirmed.');
       }
 
@@ -75,21 +80,22 @@ function GroupPickerForm({courseId, linkedIds, onClose}: GroupPickerProps & {onC
 
   return (
     <Modal title="Додати групу до курсу" onCancel={close}>
-      <Panel as="form" onSubmit={event => {
-        event.preventDefault();
-        void add();
-      }}>
+      <Panel as="form" onSubmit={handleSubmit(add)}>
         {query.isPending ? (
           <Hint>Завантаження груп...</Hint>
         ) : query.isError ? (
           <ErrorText role="alert">Не вдалося отримати групи.</ErrorText>
         ) : available.length ? (
-          <Field>Доступні групи
-            <select value={canAdd ? selected : ''} disabled={busy} onChange={event => setSelected(event.target.value)}>
-              <option value="">Оберіть групу</option>
-              {available.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-            </select>
-          </Field>
+          <FormSelect
+            label="Доступні групи"
+            name="groupId"
+            placeholder="Оберіть групу"
+            options={available.map(group => ({value: group.id, label: group.name}))}
+            register={register}
+            rules={{required: 'Оберіть групу'}}
+            errors={errors}
+            disabled={busy}
+          />
         ) : <Hint>Немає груп, доступних для додавання.</Hint>}
         {error && <ErrorText role="alert">{error}</ErrorText>}
         <Row>

@@ -24,7 +24,11 @@ const Title = styled.h2`
   font-size: 1.25rem;
 `;
 
-export function Modal({title, onCancel, children}: {title: string; onCancel: () => void; children: ReactNode}) {
+export function Modal({title, onCancel, children}: {
+  title: string;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 

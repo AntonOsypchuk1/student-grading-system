@@ -1,10 +1,16 @@
 import {useState} from 'react';
+import {useFieldArray, useForm} from 'react-hook-form';
+import styled from 'styled-components';
 import {Action, ErrorText, Field, Hint, Panel, Row} from './SetupStyles.ts';
-import {cents, criterionTotal, DraftCriterion, DraftItem, newCriterion, newItem, RubricDraft, rubricTotal, validCriterion} from './rubricDraft.ts';
+import {cents, criterionTotal, DraftCriterion, newCriterion, newItem, RubricDraft, rubricTotal, validCriterion} from './rubricDraft.ts';
 import {AtomicRubricDefinition} from '../../../types/AtomicRubricTypes.ts';
 import {MarkdownPreview} from '../../../components/shared/MarkdownPreview.tsx';
 import {Modal} from '../../../components/shared/Modal.tsx';
+import {FormInput} from '../../../components/form/FormInput.tsx';
+import {FormCheckboxOption} from '../../../components/form/FormCheckboxGroup.tsx';
+import {createExampleRubric} from './exampleRubric.ts';
 const points = (value: number) => (value/100).toLocaleString('uk-UA',{maximumFractionDigits:2});
+
 export function RubricEditor({draft, onChange}: {draft: RubricDraft; onChange:(d: RubricDraft)=>void}) {
   const [editing,setEditing] = useState<DraftCriterion|null>(null);
   const count = draft.criteria.reduce((n,c)=>n+c.items.length,0);
@@ -15,7 +21,15 @@ export function RubricEditor({draft, onChange}: {draft: RubricDraft; onChange:(d
       <Row><strong>Розподілено: {points(total)} / {Number.isFinite(max)?points(max):'—'}</strong></Row>
       {total!==max ? <ErrorText>{!Number.isFinite(max)?'Вкажіть додатний бал (до двох десяткових знаків).':total>max?`Перевищення на ${points(total-max)} б.`:`Залишилося ${points(max-total)} б.`}</ErrorText>:<Hint>Усі бали розподілено.</Hint>}
     </Panel>
-    <Row><h3>Критерії</h3><Action type="button" disabled={draft.criteria.length>=50||count>=100} onClick={()=>setEditing(newCriterion())}>+ Додати критерій</Action></Row>
+    <Row>
+      <h3 style={{flex: 1}}>Критерії</h3>
+      <ExampleLink type="button" disabled={draft.criteria.length > 0} onClick={() => onChange(createExampleRubric())}>
+        Заповнити приклад
+      </ExampleLink>
+      <Action type="button" disabled={draft.criteria.length >= 50 || count >= 100} onClick={() => setEditing(newCriterion())}>
+        + Додати критерій
+      </Action>
+    </Row>
     {draft.criteria.map(c=><Panel key={c.id}><Row><strong style={{flex:1}}>{c.title}</strong><strong>{points(criterionTotal(c))} б.</strong></Row>
       {c.items.map(i=><Row key={i.id}><span style={{flex:1}}>{i.requirement}</span><b>{i.points} б.</b></Row>)}
       <Row><Action type="button" $secondary onClick={()=>setEditing({...c,items:c.items.map(i=>({...i}))})}>Редагувати</Action><Action type="button" $secondary onClick={()=>onChange({...draft,criteria:draft.criteria.filter(x=>x.id!==c.id)})}>Видалити</Action></Row>
@@ -24,20 +38,102 @@ export function RubricEditor({draft, onChange}: {draft: RubricDraft; onChange:(d
     {editing && <CriterionDialog initial={editing} maxItems={100-count+originalCount} onCancel={()=>setEditing(null)} onSave={c=>{onChange({...draft,criteria:draft.criteria.some(x=>x.id===c.id)?draft.criteria.map(x=>x.id===c.id?c:x):[...draft.criteria,c]});setEditing(null);}}/>}
   </>;
 }
-function CriterionDialog({initial,maxItems,onSave,onCancel}: {initial:DraftCriterion;maxItems:number;onSave:(c:DraftCriterion)=>void;onCancel:()=>void}) {
-  const [c,setC]=useState(initial);
-  const item=(id:string,patch:Partial<DraftItem>)=>setC(old=>({...old,items:old.items.map(i=>i.id===id?{...i,...patch}:i)}));
-  return <Modal title="Критерій оцінювання" onCancel={onCancel}>
-    <Field>Назва<input maxLength={200} value={c.title} onChange={e=>setC({...c,title:e.target.value})}/></Field>
-    {c.items.map((i,index)=><Panel key={i.id} style={{marginTop:12}}><Row><strong style={{flex:1}}>Вимога {index+1}</strong><Action type="button" $secondary disabled={c.items.length===1} onClick={()=>setC({...c,items:c.items.filter(x=>x.id!==i.id)})}>Видалити</Action></Row>
-      <Field>Що має виконати студент?<textarea maxLength={4000} rows={2} value={i.requirement} onChange={e=>item(i.id,{requirement:e.target.value})}/></Field>
-      <Field>Умова зарахування<textarea maxLength={4000} rows={2} value={i.evidenceRule} onChange={e=>item(i.id,{evidenceRule:e.target.value})}/></Field>
-      <Field>Бали<input inputMode="decimal" value={i.points} onChange={e=>item(i.id,{points:e.target.value})}/></Field>
-      <details><summary>Розширені налаштування</summary><label><input type="checkbox" checked={i.critical} onChange={e=>item(i.id,{critical:e.target.checked})}/> Підвищений пріоритет перевірки</label><Hint>Невизначена критична вимога підвищує пріоритет перевірки, а не змінює бали.</Hint><Field>Група незалежних доказів<input maxLength={128} value={i.distinctEvidenceGroup} onChange={e=>item(i.id,{distinctEvidenceGroup:e.target.value})}/></Field></details>
-    </Panel>)}
-    <Row style={{marginTop:12}}><Action type="button" $secondary disabled={c.items.length>=maxItems} onClick={()=>setC({...c,items:[...c.items,newItem()]})}>+ Додати вимогу</Action><b>{points(criterionTotal(c))} б.</b></Row>
-    <Row style={{marginTop:16}}><Action type="button" $secondary onClick={onCancel}>Скасувати</Action><Action type="button" disabled={!validCriterion(c)||c.items.length>maxItems} onClick={()=>onSave(c)}>Зберегти критерій</Action></Row>
-  </Modal>;
+const ExampleLink = styled.button`
+  color: ${p => p.theme.colors.primary};
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+
+  &:hover:not(:disabled) {
+    color: ${p => p.theme.colors.primaryHover};
+  }
+
+  &:disabled {
+    color: ${p => p.theme.colors.gray[500]};
+    cursor: not-allowed;
+  }
+`;
+
+const AdvancedSettings = styled.details`
+  summary {
+    cursor: pointer;
+    color: ${p => p.theme.colors.gray[700]};
+  }
+
+  > div {
+    display: grid;
+    gap: .5rem;
+    margin-top: .5rem;
+  }
+`;
+
+function CriterionDialog({initial, maxItems, onSave, onCancel}: {
+  initial: DraftCriterion;
+  maxItems: number;
+  onSave: (criterion: DraftCriterion) => void;
+  onCancel: () => void;
+}) {
+  const {register, control, watch, setValue, handleSubmit, formState: {errors}} = useForm<DraftCriterion>({
+    defaultValues: initial,
+  });
+  const {fields, append, remove} = useFieldArray({control, name: 'items'});
+  const criterion = watch();
+  const canSave = validCriterion(criterion) && fields.length <= maxItems;
+
+  return (
+    <Modal title="Критерій оцінювання" onCancel={onCancel}>
+      <Panel as="form" onSubmit={handleSubmit(draft => {
+        if (validCriterion(draft) && draft.items.length <= maxItems) onSave(draft);
+      })}>
+        <FormInput label="Назва" name="title" maxLength={200} register={register} errors={errors}/>
+
+        {fields.map((field, index) => {
+          const path = `items.${index}` as const;
+
+          return (
+            <Panel as="section" key={field.id}>
+              <Row style={{justifyContent: 'space-between'}}>
+                <h3>Вимога {index + 1}</h3>
+                <Action type="button" $secondary disabled={fields.length === 1} onClick={() => remove(index)}>
+                  Видалити
+                </Action>
+              </Row>
+              <FormInput label="Що має виконати студент?" name={`${path}.requirement`} type="textarea"
+                rows={2} maxLength={4000} register={register} errors={errors}/>
+              <FormInput label="Умова зарахування" name={`${path}.evidenceRule`} type="textarea"
+                rows={2} maxLength={4000} register={register} errors={errors}/>
+              <FormInput label="Бали" name={`${path}.points`} inputMode="decimal"
+                register={register} errors={errors}/>
+              <AdvancedSettings open={field.critical || !!field.distinctEvidenceGroup}>
+                <summary>Розширені налаштування</summary>
+                <div>
+                  <FormCheckboxOption
+                    label="Підвищений пріоритет перевірки"
+                    checked={watch(`${path}.critical`)}
+                    onChange={checked => setValue(`${path}.critical`, checked)}
+                  />
+                  <Hint>Невизначена критична вимога підвищує пріоритет перевірки, а не змінює бали.</Hint>
+                  <FormInput label="Група незалежних доказів" name={`${path}.distinctEvidenceGroup`}
+                    maxLength={128} register={register} errors={errors}/>
+                </div>
+              </AdvancedSettings>
+            </Panel>
+          );
+        })}
+
+        <Row>
+          <Action type="button" $secondary disabled={fields.length >= maxItems} onClick={() => append(newItem())}>
+            + Додати вимогу
+          </Action>
+          <strong>{points(criterionTotal(criterion))} б.</strong>
+        </Row>
+        <Row>
+          <Action type="button" $secondary onClick={onCancel}>Скасувати</Action>
+          <Action type="submit" disabled={!canSave}>Зберегти критерій</Action>
+        </Row>
+      </Panel>
+    </Modal>
+  );
 }
 export function RubricReadOnly({definition, showQuestion=false}:{definition:AtomicRubricDefinition;showQuestion?:boolean}) {
   return <Panel><h3>Рубрика · {definition.maxScore} б.</h3>{showQuestion&&<MarkdownPreview text={definition.question}/>}
