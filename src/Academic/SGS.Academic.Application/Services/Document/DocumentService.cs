@@ -3,6 +3,7 @@ using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
 using SGS.Application.Mappings;
 using SGS.Application.Models;
+using SGS.Application.Services.Grading;
 using SGS.DbContext.Repositories.UnitOfWork;
 
 namespace SGS.Application.Services.Document;
@@ -253,33 +254,46 @@ public class DocumentService(
 
     public async Task<Result<bool>> DeleteDocumentAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return await ExecuteInTransactionAsync(async () =>
+        await AtomicEvaluationAdmission.Gate.WaitAsync(cancellationToken);
+        try
         {
-            Logger.LogInformation("Deleting document with ID: {DocumentId}", id);
-
-            try
+            return await ExecuteInTransactionAsync(async () =>
             {
-                var document = await UnitOfWork.Documents.GetByIdAsync(id, cancellationToken);
+                Logger.LogInformation("Deleting document with ID: {DocumentId}", id);
 
-                if (document == null)
+                try
                 {
-                    Logger.LogWarning("Document not found with ID: {DocumentId}", id);
-                    return Result<bool>.Failure("Document not found.");
+                    var document = await UnitOfWork.Documents.GetByIdAsync(id, cancellationToken);
+
+                    if (document == null)
+                    {
+                        Logger.LogWarning("Document not found with ID: {DocumentId}", id);
+                        return Result<bool>.Failure("Document not found.");
+                    }
+                
+                    if (await UnitOfWork.Documents.HasAtomicEvaluationAsync(id, cancellationToken))
+                    {
+                        return Result<bool>.Failure("Documents with atomic evaluations must be retained for review.");
+                    }
+
+                    await fileStorageService.DeleteFileAsync(document.FilePath, cancellationToken);
+                    Logger.LogInformation("File deleted successfully from path: {FilePath}", document.FilePath);
+                
+                    UnitOfWork.Documents.Delete(document);
+                    Logger.LogInformation("Document record deleted with ID: {DocumentId}", document.Id);
+                
+                    return Result<bool>.Success(true);
                 }
-                
-                await fileStorageService.DeleteFileAsync(document.FilePath, cancellationToken);
-                Logger.LogInformation("File deleted successfully from path: {FilePath}", document.FilePath);
-                
-                UnitOfWork.Documents.Delete(document);
-                Logger.LogInformation("Document record deleted with ID: {DocumentId}", document.Id);
-                
-                return Result<bool>.Success(true);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Error deleting document with ID: {DocumentId}", id);
-                return Result<bool>.Failure($"Failed to delete document: {ex.Message}");
-            }
-        }, cancellationToken);
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Error deleting document with ID: {DocumentId}", id);
+                    return Result<bool>.Failure($"Failed to delete document: {ex.Message}");
+                }
+            }, cancellationToken);
+        }
+        finally
+        {
+            AtomicEvaluationAdmission.Gate.Release();
+        }
     }
 }

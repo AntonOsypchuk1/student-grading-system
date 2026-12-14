@@ -19,4 +19,6 @@ public interface IDocumentRepository : IBaseRepository<Document>
 
     Task AddDocumentAsync(Document document,
         CancellationToken cancellationToken = default);
+
+    Task<bool> HasAtomicEvaluationAsync(Guid documentId, CancellationToken cancellationToken = default);
 }

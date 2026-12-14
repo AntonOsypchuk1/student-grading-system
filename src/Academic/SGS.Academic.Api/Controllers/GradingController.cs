@@ -4,6 +4,7 @@ using SGS.API.Controllers.Base;
 using SGS.API.Extensions;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
+using SGS.Application.Services.Grading;
 
 namespace SGS.API.Controllers;
 
@@ -12,7 +13,7 @@ namespace SGS.API.Controllers;
 [Route("api/grading")]
 public class GradingController(
     IGradingService gradingService,
-    IAnalysisService analysisService) : BaseApiController
+    IAnalysisService analysisService, LegacyGradingGuard atomicGuard) : BaseApiController
 {
     [Authorize(Policy = "RequireTeacherRole")]
     [HttpPost("analyze/{docId:guid}")]
@@ -29,7 +30,13 @@ public class GradingController(
             return errorResult;
         }
 
-        var result = await analysisService.AnalyzeDocumentAsync(docId);
+        var result = await atomicGuard.RunAnalysisAsync(docId,
+            () => analysisService.AnalyzeDocumentAsync(docId), HttpContext.RequestAborted);
+        if (result is null)
+        {
+            return Conflict(new { error = "Use the existing atomic evaluation for this document." });
+        }
+
         return HandleCreatedResult(result, nameof(GetAnalysisResult), new { id = result.Data?.Id });
     }
 
@@ -102,6 +109,11 @@ public class GradingController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> EditGrade([FromBody] EditGradeCommand command)
     {
+        if (await atomicGuard.IsAtomicGradeAsync(command.GradeId, HttpContext.RequestAborted))
+        {
+            return Conflict(new { error = "An atomic review grade cannot be edited by the legacy endpoint." });
+        }
+
         var result = await gradingService.EditGradeAsync(command);
         return HandleResult(result);
     }
@@ -118,6 +130,11 @@ public class GradingController(
         if (!this.IsValidGuid(gradeId, out var errorResult))
         {
             return errorResult;
+        }
+
+        if (await atomicGuard.IsAtomicGradeAsync(gradeId, HttpContext.RequestAborted))
+        {
+            return Conflict(new { error = "An atomic review grade is already finalized." });
         }
 
         var result = await gradingService.FinalizeGradeAsync(gradeId);

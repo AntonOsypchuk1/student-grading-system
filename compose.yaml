@@ -86,6 +86,7 @@ services:
       Auth__ApiKey: ${SGS_SEMANTIC_API_KEY:?Semantic service key is required}
       SemanticKernelSettings__Provider: ${SGS_MODEL_PROVIDER:-OpenRouter}
       SemanticKernelSettings__OpenRouter__Model: ${SGS_OPENROUTER_MODEL:-}
+      SemanticKernelSettings__OpenRouter__MaxTokens: ${SGS_OPENROUTER_MAX_TOKENS:-8000}
       SemanticKernelSettings__OpenRouter__ApiKey: ${SGS_OPENROUTER_API_KEY:-}
       SemanticKernelSettings__OpenAI__Model: ${SGS_OPENAI_MODEL:-}
       SemanticKernelSettings__OpenAI__ApiKey: ${SGS_OPENAI_API_KEY:-}
@@ -119,6 +120,11 @@ services:
       DocumentProcessingService__Url: https://document-processing:8443
       DocumentProcessingService__ApiKey: ${SGS_DOCUMENT_API_KEY:?Document service key is required}
       SemanticAnalysisService__Url: https://semantic-analysis:8443
+      AtomicEvaluation__Enabled: ${SGS_ATOMIC_EVALUATION_ENABLED:-false}
+      AtomicEvaluation__Model: ${SGS_OPENROUTER_MODEL:-}
+      AtomicEvaluation__Provider: ${SGS_ATOMIC_MODEL_PROVIDER:-}
+      AtomicEvaluation__MaxTokens: ${SGS_OPENROUTER_MAX_TOKENS:-8000}
+      AtomicEvaluation__ReviewBudget: ${SGS_ATOMIC_REVIEW_BUDGET:-3}
       SemanticAnalysisService__ApiKey: ${SGS_SEMANTIC_API_KEY:?Semantic service key is required}
     volumes:
       - ./deployment/local/ca.crt:/run/sgs-tls/ca.crt:ro

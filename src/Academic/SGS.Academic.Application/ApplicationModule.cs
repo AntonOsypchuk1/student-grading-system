@@ -22,9 +22,22 @@ public static class ApplicationModule
         services.AddLogging();
         services.AddServices();
         services.AddApplicationValidation();
+        var evaluationOptions = configuration.GetSection(AtomicEvaluationOptions.SectionName)
+            .Get<AtomicEvaluationOptions>() ?? new AtomicEvaluationOptions();
+        evaluationOptions.Validate();
+        services.AddSingleton(evaluationOptions);
+        services.AddScoped<AtomicEvaluationJobService>();
+        services.AddScoped<AtomicEvaluationResultService>();
+        services.AddScoped<AtomicGradeReviewService>();
+        services.AddScoped<LegacyGradingGuard>();
+        services.AddScoped<AtomicEvaluationProcessor>();
         if (registerDocumentProcessingClient)
         {
             services.AddDocumentProcessingClient(configuration);
+            if (evaluationOptions.Enabled)
+            {
+                services.AddHostedService<AtomicEvaluationWorker>();
+            }
         }
         services.AddScoped<IFileStorageService, RemoteFileStorageService>();
         services.AddScoped<IDocumentService, DocumentService>();
@@ -34,6 +47,8 @@ public static class ApplicationModule
     private static void AddServices(this IServiceCollection services)
     {
         services.AddScoped<IAssignmentService, AssignmentService>();
+        services.AddScoped<TeacherAssignmentAccess>();
+        services.AddScoped<AtomicRubricVersionService>();
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IGradingCriteriaService, GradingCriteriaService>();
         services.AddScoped<IGradingService, GradingService>();
