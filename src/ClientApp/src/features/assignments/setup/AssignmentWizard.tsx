@@ -8,7 +8,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {publishRubric} from '../../../api/apiEndpoints/AtomicRubricApi.ts';
 import {Action, ErrorText, Hint, Panel, Row, SetupPage} from './SetupStyles.ts';
 import {AssignmentFields, AssignmentFieldsValue, validAssignmentFields} from './AssignmentFields.tsx';
-import {MarkdownPreview} from './MarkdownPreview.tsx';
+import {MarkdownPreview} from '../../../components/shared/MarkdownPreview.tsx';
 import {buildRubric, emptyRubric} from './rubricDraft.ts';
 import {RubricEditor, RubricReadOnly} from './RubricEditor.tsx';
 import styled from 'styled-components';

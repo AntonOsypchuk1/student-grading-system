@@ -7,6 +7,9 @@ public interface ICourseService
 {
     Task<Result<CourseDto>> CreateCourseAsync(CreateCourseCommand command,
         CancellationToken cancellationToken = default);
+
+    Task<Result<CourseDto?>> UpdateCourseAsync(Guid courseId, Guid teacherUserId, UpdateCourseDto command,
+        CancellationToken cancellationToken = default);
     
     Task<Result<IEnumerable<CourseDto>>> GetAllCoursesAsync(
         CancellationToken cancellationToken = default);

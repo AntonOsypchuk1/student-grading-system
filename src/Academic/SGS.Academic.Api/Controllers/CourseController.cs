@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SGS.API.Controllers.Base;
@@ -25,6 +27,26 @@ public class CourseController(ICourseService courseService) : BaseApiController
     {
         var result = await courseService.CreateCourseAsync(command);
         return HandleCreatedResult(result, nameof(GetCourseById), new { id = result.Data?.Id });
+    }
+
+    [Authorize(Policy = "RequireTeacherRole")]
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> UpdateCourse([FromRoute] Guid id, [FromBody] UpdateCourseDto command,
+        CancellationToken cancellationToken)
+    {
+        if (!this.IsValidGuid(id, out var errorResult))
+        {
+            return errorResult;
+        }
+
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub),
+                out var teacherUserId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await courseService.UpdateCourseAsync(id, teacherUserId, command, cancellationToken);
+        return HandleResult(result);
     }
 
     // [Authorize(Policy = "RequireAdminRole")]

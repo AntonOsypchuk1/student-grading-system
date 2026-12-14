@@ -1,7 +1,7 @@
 import styled from 'styled-components';
 import {AssignmentDto} from "../../../types/AssignmentTypes.ts";
 import {Link} from "react-router-dom";
-import {MarkdownPreview} from "../setup/MarkdownPreview.tsx";
+import {MarkdownPreview} from "../../../components/shared/MarkdownPreview.tsx";
 
 interface AssignmentDescriptionProps {
   assignment: AssignmentDto;

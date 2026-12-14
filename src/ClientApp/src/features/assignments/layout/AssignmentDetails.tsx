@@ -1,7 +1,6 @@
 import styled from 'styled-components';
 import {useAuthContext} from "../../../auth/AuthProvider.tsx";
 import AssignmentDescription from "../sub/AssignmentDescription.tsx";
-import AssignmentCriteria from '../sub/AssignmentCriteria.tsx';
 import AssignmentSubmission from "../sub/AssignmentSubmission.tsx";
 import {useAssignments} from "../../../hooks/useAssignments.ts";
 import {ErrorMessage, LoadingSpinner} from '../../../components/shared/StyledComponents.ts';
@@ -42,7 +41,6 @@ const AssignmentDetails = () => {
   return (
     <PageContainer>
       <AssignmentDescription assignment={assignment} isStudent={isStudent}/>
-      {!!assignment.gradingCriteria?.length && <AssignmentCriteria assignmentId={assignment.id}/>}
       {!isStudent && <AtomicRubricStatus assignmentId={assignment.id}/>}
       {isStudent && (
         <AssignmentSubmission

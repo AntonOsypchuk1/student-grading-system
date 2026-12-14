@@ -1,8 +1,5 @@
 import {useParams, useSearchParams} from "react-router-dom";
 import {assignmentGroupIds} from "../../../types/AssignmentTypes.ts";
-import {useQuery} from "@tanstack/react-query";
-import {listRubrics} from "../../../api/apiEndpoints/AtomicRubricApi.ts";
-import {useAuthContext} from "../../../auth/AuthProvider.tsx";
 import {useGroups} from "../../../hooks/useGroups.ts";
 import {useAssignments} from "../../../hooks/useAssignments.ts";
 import {useDocuments} from "../../../hooks/useDocuments.ts";
@@ -50,10 +47,6 @@ const AssignmentStudents = () => {
 
   const {getAssignmentByIdQuery} = useAssignments({assignmentId});
   const assignment = getAssignmentByIdQuery.data;
-  const {user} = useAuthContext();
-  const teacher = user.data?.role.toLowerCase() === 'teacher';
-  const versions = useQuery({queryKey: ['atomicRubrics', assignmentId], queryFn: () => listRubrics(assignmentId!), enabled: teacher && !!assignmentId});
-  const allowLegacyActions = teacher && !!assignment?.gradingCriteria?.length && versions.isSuccess && versions.data.length === 0;
   const {getGroupsByCourseIdQuery} = useGroups({courseId: assignment?.courseId});
   const groups = (getGroupsByCourseIdQuery.data ?? []).filter(g => assignment && assignmentGroupIds(assignment).includes(g.id));
   const students = groups.flatMap(g => (g.students ?? []).map(student => ({...student, groupName: g.name})));
@@ -114,8 +107,6 @@ const AssignmentStudents = () => {
         ) : (
           <DocumentItem
             documentDto={document}
-            maxGrade={100}
-            allowLegacyActions={allowLegacyActions}
             onView={() => setIsPreviewMode(true)}
           />
         )}

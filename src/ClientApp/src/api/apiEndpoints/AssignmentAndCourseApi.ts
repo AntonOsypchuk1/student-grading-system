@@ -49,6 +49,11 @@ export const getCourseById = async (id: string): Promise<CourseDto> => {
   return response.data;
 };
 
+export const updateCourse = async (id: string, data: CreateCourseCommand): Promise<CourseDto> => {
+  const response = await api.put<CourseDto>(`/courses/${id}`, data);
+  return response.data;
+};
+
 export const getCoursesByTeacher = async (teacherId: string): Promise<CourseDto[]> => {
   const response = await api.get<CourseDto[]>(`/courses/teacher/${teacherId}`);
   return response.data;

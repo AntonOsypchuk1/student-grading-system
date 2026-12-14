@@ -38,6 +38,24 @@ public class CourseService(
         }, cancellationToken);
     }
 
+    public Task<Result<CourseDto?>> UpdateCourseAsync(Guid courseId, Guid teacherUserId, UpdateCourseDto command,
+        CancellationToken cancellationToken = default)
+    {
+        return ExecuteInTransactionAsync(async () =>
+        {
+            var course = await UnitOfWork.Courses.GetByIdAsync(courseId, cancellationToken);
+            if (course is null || !course.Teachers.Any(teacher =>
+                    teacher.UserId == teacherUserId && teacher.User.Role == UserRole.Teacher))
+            {
+                return Result<CourseDto?>.Success(null);
+            }
+
+            course.Title = command.Title;
+            course.Description = command.Description;
+            return Result<CourseDto?>.Success(course.ToDto());
+        }, cancellationToken);
+    }
+
     public async Task<Result<IEnumerable<CourseDto>>> GetAllCoursesAsync(CancellationToken cancellationToken = default)
     {
         Logger.LogInformation("Retrieving all courses");

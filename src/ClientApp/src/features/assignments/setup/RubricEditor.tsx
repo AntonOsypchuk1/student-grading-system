@@ -1,14 +1,9 @@
-import {useEffect, useRef, useState} from 'react';
+import {useState} from 'react';
 import {Action, ErrorText, Field, Hint, Panel, Row} from './SetupStyles.ts';
 import {cents, criterionTotal, DraftCriterion, DraftItem, newCriterion, newItem, RubricDraft, rubricTotal, validCriterion} from './rubricDraft.ts';
 import {AtomicRubricDefinition} from '../../../types/AtomicRubricTypes.ts';
-import {MarkdownPreview} from './MarkdownPreview.tsx';
-import styled from 'styled-components';
-const Dialog = styled.dialog`
-  position: fixed; inset: 0; margin: auto; width: min(680px, 94vw); max-height: 85vh; overflow: auto;
-  border: 1px solid ${p => p.theme.colors.gray[300]}; border-radius: 8px; padding: 1.25rem; background: white;
-  &::backdrop { background: #11182766; }
-`;
+import {MarkdownPreview} from '../../../components/shared/MarkdownPreview.tsx';
+import {Modal} from '../../../components/shared/Modal.tsx';
 const points = (value: number) => (value/100).toLocaleString('uk-UA',{maximumFractionDigits:2});
 export function RubricEditor({draft, onChange}: {draft: RubricDraft; onChange:(d: RubricDraft)=>void}) {
   const [editing,setEditing] = useState<DraftCriterion|null>(null);
@@ -30,11 +25,9 @@ export function RubricEditor({draft, onChange}: {draft: RubricDraft; onChange:(d
   </>;
 }
 function CriterionDialog({initial,maxItems,onSave,onCancel}: {initial:DraftCriterion;maxItems:number;onSave:(c:DraftCriterion)=>void;onCancel:()=>void}) {
-  const ref=useRef<HTMLDialogElement>(null); const [c,setC]=useState(initial);
-  useEffect(()=>{const dialog=ref.current;dialog?.showModal();return ()=>dialog?.close();},[]);
+  const [c,setC]=useState(initial);
   const item=(id:string,patch:Partial<DraftItem>)=>setC(old=>({...old,items:old.items.map(i=>i.id===id?{...i,...patch}:i)}));
-  return <Dialog ref={ref} onCancel={e=>{e.preventDefault();onCancel();}} aria-labelledby="criterion-dialog-title">
-    <h2 id="criterion-dialog-title">Критерій оцінювання</h2>
+  return <Modal title="Критерій оцінювання" onCancel={onCancel}>
     <Field>Назва<input maxLength={200} value={c.title} onChange={e=>setC({...c,title:e.target.value})}/></Field>
     {c.items.map((i,index)=><Panel key={i.id} style={{marginTop:12}}><Row><strong style={{flex:1}}>Вимога {index+1}</strong><Action type="button" $secondary disabled={c.items.length===1} onClick={()=>setC({...c,items:c.items.filter(x=>x.id!==i.id)})}>Видалити</Action></Row>
       <Field>Що має виконати студент?<textarea maxLength={4000} rows={2} value={i.requirement} onChange={e=>item(i.id,{requirement:e.target.value})}/></Field>
@@ -44,7 +37,7 @@ function CriterionDialog({initial,maxItems,onSave,onCancel}: {initial:DraftCrite
     </Panel>)}
     <Row style={{marginTop:12}}><Action type="button" $secondary disabled={c.items.length>=maxItems} onClick={()=>setC({...c,items:[...c.items,newItem()]})}>+ Додати вимогу</Action><b>{points(criterionTotal(c))} б.</b></Row>
     <Row style={{marginTop:16}}><Action type="button" $secondary onClick={onCancel}>Скасувати</Action><Action type="button" disabled={!validCriterion(c)||c.items.length>maxItems} onClick={()=>onSave(c)}>Зберегти критерій</Action></Row>
-  </Dialog>;
+  </Modal>;
 }
 export function RubricReadOnly({definition, showQuestion=false}:{definition:AtomicRubricDefinition;showQuestion?:boolean}) {
   return <Panel><h3>Рубрика · {definition.maxScore} б.</h3>{showQuestion&&<MarkdownPreview text={definition.question}/>}

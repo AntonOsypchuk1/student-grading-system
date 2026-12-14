@@ -3,8 +3,6 @@ import {
   DashboardContainer,
   DashboardContent,
   DashboardHeader,
-  GroupItem,
-  GroupsList,
   LeftPanel,
   MainPanel,
   StatItem,
@@ -26,6 +24,7 @@ import {useMemo} from "react";
 import {CourseDto} from "../../../types/CourseTypes.ts";
 import {StudentsGroupDto} from "../../../types/GroupTypes.ts";
 import {ErrorMessage} from "../../courses/styles.ts";
+import {CourseGroups} from "../../courses/sub/CourseGroups.tsx";
 
 export default function TeacherDashboard() {
   const {user} = useAuth();
@@ -129,23 +128,7 @@ export default function TeacherDashboard() {
                   Завдання: {assignmentsByCourse[course.id]?.length ?? 0}
                 </div>
               </CourseStats>
-              <GroupsList>
-                {course.studentsGroups?.map(group => (
-                  <GroupItem key={group?.id}>
-                    {group?.name}
-                  </GroupItem>
-                ))}
-              </GroupsList>
-
-              <GroupsList>
-                {allGroups
-                  .filter(group => group?.courses?.some(c => c?.id === course.id))
-                  .map(group => (
-                    <GroupItem key={group?.id}>
-                      {group?.name}
-                    </GroupItem>
-                  ))}
-              </GroupsList>
+              <CourseGroups courseId={course.id} groups={course.studentsGroups ?? []} canManage/>
             </Widget>
           ))}
         </LeftPanel>
