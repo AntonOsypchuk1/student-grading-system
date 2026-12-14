@@ -1,6 +1,7 @@
 // components/assignments/AssignmentAnalysis.tsx
 import {useForm} from 'react-hook-form';
 import styled from 'styled-components';
+import {compactButton} from '../../../styles/compactButton.ts';
 import {useState} from 'react';
 import {useDocuments} from "../../../hooks/useDocuments.ts";
 import {useNavigate} from "react-router-dom";
@@ -89,12 +90,12 @@ const RemoveButton = styled.button`
 const SubmitButton = styled.button`
     background-color: ${props => props.theme.colors.primary};
     color: white;
-    padding: 12px 24px;
+    ${compactButton}
     border-radius: 8px;
     border: none;
     font-weight: 500;
     cursor: pointer;
-    width: 100%;
+    max-width: 100%;
 
     &:disabled {
         opacity: 0.5;

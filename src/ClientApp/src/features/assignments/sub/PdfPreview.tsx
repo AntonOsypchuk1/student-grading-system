@@ -41,18 +41,18 @@ export const PdfPreview = ({documentId}: PdfPreviewProps) => {
     }
   }, [documentContent]);
 
-  if (isDocumentLoading || !pdfUrl) {
-    return (
-      <PreviewContainer>
-        <LoadingSpinner/>
-      </PreviewContainer>
-    );
-  }
-
   if (isError) {
     return (
       <PreviewContainer>
         <div>Помилка завантаження документа: {downloadDocumentQuery.error.message}</div>
+      </PreviewContainer>
+    );
+  }
+
+  if (isDocumentLoading || !pdfUrl) {
+    return (
+      <PreviewContainer>
+        <LoadingSpinner/>
       </PreviewContainer>
     );
   }

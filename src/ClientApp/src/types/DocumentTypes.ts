@@ -11,6 +11,7 @@ export interface DocumentDto {
   userId: string;
   assignmentId: string;
   filePath: string;
+  fileName?: string;
   uploadedAt: string;
   grade: number | null;
   isFinalized: boolean | null;

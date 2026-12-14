@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import {compactButton} from '../../styles/compactButton.ts';
 
 export const Form = styled.form`
     display: flex;
@@ -33,7 +34,7 @@ export const Error = styled.span`
 `;
 
 export const Button = styled.button`
-    padding: 0.625rem 1rem;
+    ${compactButton}
     margin-top: 0.3rem;
     background-color: ${props => props.theme.colors.primary};
     color: white;

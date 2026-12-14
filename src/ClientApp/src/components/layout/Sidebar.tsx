@@ -4,7 +4,8 @@ import {useCoursesByStudent, useCoursesByTeacher} from "../../hooks/useCourses";
 import {useAuthContext} from "../../auth/AuthProvider.tsx";
 
 const SidebarContainer = styled.div`
-    width: 16rem;
+    flex-shrink: 0;
+    width: min(16rem, 35%);
     height: 88vh;
     padding: 1rem;
     border: 1px solid ${props => props.theme.colors.gray[300]};
@@ -15,6 +16,7 @@ const Nav = styled.nav`
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    overflow-wrap: anywhere;
 `;
 
 const NavLink = styled.a`
