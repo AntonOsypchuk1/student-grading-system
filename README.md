@@ -1,225 +1,63 @@
-# Student Grading System
+# Student Grading System (SGS)
 
-**Student Grading System** — платформа для автоматизованого аналізу студентських письмових робіт із використанням AI.
+SGS — програмний засіб оцінювання студентських робіт відкритого типу із застосуванням штучного інтелекту. Викладачі публікують рубрики оцінювання, студенти подають роботи у форматі PDF, а система формує попередню оцінку з посиланнями на докази в роботі. Остаточну оцінку затверджує та оприлюднює викладач.
 
----
+**Тема кваліфікаційної роботи:** «Програмний засіб гібридного оцінювання студентських робіт відкритого типу із застосуванням штучного інтелекту та урахуванням ризику помилки».
 
-## Структура репозиторію
+Реалізований метод поєднує структуроване вилучення даних, оцінювання за атомарними вимогами рубрики, детерміноване нарахування балів, евристичне оцінювання ризику та обмежену адаптивну перевірку. Метод не передбачає автоматичного оприлюднення оцінок; показник ризику не є каліброваною ймовірністю помилки.
 
-```text
-.
-├── src/
-│   ├── ClientApp/ # React + Vite, npm package sgs.webapp
-│   ├── Academic/
-│   │   ├── SGS.Academic.Api/ # SGS.Academic.Api.csproj, REST API
-│   │   ├── SGS.Academic.Application/ # SGS.Academic.Application.csproj
-│   │   ├── SGS.Academic.Domain/ # SGS.Academic.Domain.csproj
-│   │   └── SGS.Academic.Persistence/ # SGS.Academic.Persistence.csproj, EF Core
-│   ├── DocumentProcessing/
-│   │   ├── SGS.DocumentProcessing.Core/ # SGS.DocumentProcessing.Core.csproj, обробка документів
-│   │   ├── SGS.DocumentProcessing.Contracts/ # Контракти gRPC
-│   │   ├── SGS.DocumentProcessing.Client/ # Потокова передача файлів та клієнт обробки
-│   │   └── SGS.DocumentProcessing.Service/ # gRPC, приватне сховище, знімки PDF
-│   ├── SemanticAnalysis/
-│   │   ├── SGS.SemanticAnalysis.Service/ # SGS.SemanticAnalysis.Service.csproj, gRPC та YAML-промпти
-│   │   ├── SGS.SemanticAnalysis.Core/ # Оцінювання, докази, ризик та модельні адаптери
-│   │   ├── SGS.SemanticAnalysis.Client/ # gRPC-клієнт
-│   │   └── SGS.SemanticAnalysis.Contracts/ # Спільні protobuf-контракти
-│   ├── Experiments/
-│   │   └── SGS.Experiments.Cli/ # SGS.Experiments.Cli.csproj, CLI та артефакти досліджень
-│   └── Shared/
-│       ├── SGS.Evidence/ # Формат і фрагменти доказів
-│       └── SGS.Grading/ # Сумісність стратегій оцінювання та експериментів
-├── tests/
-│   ├── SGS.IntegrationTests/
-│   ├── SGS.ServicesTests/
-│   ├── SGS.SemanticAnalysisTests/
-│   └── SGS.DocumentProcessingTests/
-├── SGS.sln
-├── Directory.Packages.props
-├── compose.yaml
-└── docs/
+## Архітектура
+
+| Компонент | Призначення |
+| --- | --- |
+| `src/ClientApp` | React 19, TypeScript, Vite; інтерфейси викладача і студента, HTTPS-шлюз |
+| `src/Academic` | ASP.NET Core REST API, предметна область, EF Core і PostgreSQL, фонове оцінювання та затвердження оцінок |
+| `src/DocumentProcessing` | gRPC-сервіс зберігання документів, вилучення даних із PDF, OCR, поділ на фрагменти та структуровані знімки |
+| `src/SemanticAnalysis` | gRPC-сервіс оцінювання, промпти Semantic Kernel, перевірка доказів, нарахування балів та адаптивна перевірка |
+| `src/Shared` | Спільні контракти представлення доказів і оцінювання |
+| `src/Experiments` | Окремий дослідницький CLI, порівняння методів на зафіксованих вхідних даних та офлайн-аналіз |
+| `tests` | Модульні, інтеграційні та сервісні тести серверної частини |
+
+SGS працює як набір сервісів в одному репозиторії. Браузер взаємодіє з Academic через REST API, а Academic звертається до DocumentProcessing і SemanticAnalysis через gRPC.
+
+```mermaid
+flowchart LR
+    User["Викладач або студент"] -->|HTTPS| Web
+    subgraph SGS["Локальне середовище SGS"]
+        Web["ClientApp · React і Nginx"] -->|HTTPS REST| Academic["Academic API і фоновий обробник"]
+        Academic -->|EF Core| Database[("PostgreSQL 16")]
+        Migration["Одноразові міграції"] --> Database
+        Academic -->|HTTPS gRPC| Documents["DocumentProcessing"]
+        Documents --> Storage[("Приватне сховище документів")]
+        Academic -->|HTTPS gRPC| Analysis["SemanticAnalysis"]
+    end
+    Analysis -->|API моделі| Provider["Зовнішній провайдер"]
+    CLI["Experiments CLI"] -. gRPC .-> Analysis
 ```
 
-Назви .NET-проєктів та збірок відповідають каталогам. Для сумісності
-існуючі C# namespaces і RootNamespace збережено; їх уточнення відбуватиметься
-під час виділення сервісних меж. Історичні шляхи в матеріалах досліджень
-збережено для відтворюваності.
----
+Nginx у контейнері `client-app` віддає вебінтерфейс і пересилає запити до Academic. У локальній конфігурації на хості доступний лише HTTPS-порт шлюзу. Контейнер міграцій завершує роботу після оновлення схеми бази даних. Дослідницький CLI запускається окремо від Compose.
 
-## Локальне розгортання в Docker
+Academic зберігає завдання, рубрики й оцінки. DocumentProcessing зберігає PDF-файли та структуровані знімки їхнього вмісту. SemanticAnalysis оцінює передані йому матеріали, а результат для перевірки зберігає Academic.
 
-Для повного локального запуску (ClientApp, Academic API, DocumentProcessing,
-SemanticAnalysis і PostgreSQL) див. [інструкцію з розгортання](docs/architecture/local-deployment.md).
-Використовуйте окремі тестові томи та БД, а не наявне сховище з попередньої версії.
+### Як проходить оцінювання
 
-## Початок роботи
+1. Викладач створює завдання й публікує рубрику. Студент входить у систему й подає PDF.
+2. Викладач дозволяє запуск оцінювання. Фоновий обробник використовує зафіксовану версію рубрики, отримує докази з документа та передає їх до SemanticAnalysis.
+3. Academic зберігає запропоновані бали й докази. Викладач перевіряє рішення за кожною вимогою, затверджує та публікує оцінку. Студент бачить оприлюднений результат.
 
-### 1. Передумови
+## Локальний запуск
 
-- [.NET 9 SDK](https://dotnet.microsoft.com/download)
-- [Node.js 18+ & npm](https://nodejs.org/)
-- [PostgreSQL 14+](https://www.postgresql.org/download/)
-- Для роботи AI модуля [AzureOpenAI](https://ai.azure.com/) (або будь-який інший ресурс), чи локально розгортати AI модель (наприклад, [Ollama](https://ollama.com/search))
-- Приватне дискове сховище сервісу DocumentProcessing
+Передумови: Docker із Compose v2, POSIX-сумісна оболонка, OpenSSL та curl. Використовуйте нову базу даних і приватне сховище документів або наявну сумісну пару бази та сховища з віддаленим зберіганням файлів. Сервіс DocumentProcessing розрахований на `linux/amd64`.
 
-### 2. Клонування
-
-```bash
-git clone https://git.ztu.edu.ua/ipz/2021-2025/ipz-21-3/anton-osypchuk/student-grading-system.git
-cd student-grading-system
+```sh
+# Лише для першого запуску; не перезаписуйте наявні секрети.
+sh deployment/init-local.sh
+docker compose --env-file deployment/local/compose.env config --quiet
+docker compose --env-file deployment/local/compose.env up --build -d
 ```
 
-### 3. Серверна частина
-Встановіть рядки підключення та ключі у `src/Academic/SGS.Academic.Api/appsettings.json` і локальних налаштуваннях:
+Додайте згенерований локальний сертифікат CA до довірених на власному комп'ютері та відкрийте `https://localhost:8443` (або налаштований порт). Лише шлюз доступний з хоста через loopback. Для зупинки використовуйте `docker compose --env-file deployment/local/compose.env down` без параметра `-v`.
 
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Port=5432;Database=sgs_db;Username=sgs;Password=secret"
-  },
-  "JwtSettings": {
-    "Secret": "<your-jwt-secret>",
-    "Issuer": "SGSServer",
-    "Audience": "SGSClient",
-    "ExpirationMinutes": 15,
-    "RefreshTokenExpirationDays": 7
-  },
-  "Auth": {
-    "Url": "grpc://localhost:5042",
-    "ApiKey": "123"
-  },
-  "DocumentProcessingService": {
-    "Url": "https://localhost:7096",
-    "ApiKey": ""
-  }
-}
-```
-Також, не забудьте додати відповідні налаштування в оновлений gRPC сервіс SemanticAnalysis. Наразі тут використано авторизацію за допомогою Api Key, тому переконайтесь що в обох проєктах він однаковий:
-```json
-"SemanticKernelSettings": {
-    "Endpoint": "<your-azure-endpoint>",
-    "ApiKey": "<your-azure-key>",
-    "DeploymentName": "gpt-4",
-    "Language": "en"
-},
-"Auth": {
-    "ApiKey": "123"
-},
-```
+Фонове атомарне оцінювання вимкнено за замовчуванням. Для офлайн-перевірок не додавайте ключі модельних провайдерів. Це дослідницька система для локальної демонстрації з одним екземпляром серверної частини, а не готове до публічної експлуатації рішення.
 
-Виконайте міграції БД:
-
-```bash
-# З кореня репозиторію; перед database update перевірте рядок підключення.
-dotnet ef migrations list --no-connect \
-  --project src/Academic/SGS.Academic.Persistence/SGS.Academic.Persistence.csproj \
-  --startup-project src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj
-```
-
-Після перевірки підключення застосуйте міграції командою `dotnet ef database update`
-з тими самими параметрами `--project` та `--startup-project`.
-
-Academic використовує тільки DocumentProcessing через gRPC. Для MVP створіть
-нову базу даних і приватний каталог сервісу; не видаляйте стару базу або файли.
-Наявні записи зі старими файловими ключами не підтримуються; міграцію даних
-та Azure Blob Storage відкладено. Дослідницькі файли не переміщуються.
-
-У спільному терміналі задайте конфігурацію перед запуском процесів:
-
-```bash
-export DocumentStorage__RootPath="$HOME/.sgs/document-storage"
-export DocumentProcessingService__Url="https://localhost:7096"
-export DocumentProcessingService__ApiKey="$(openssl rand -hex 32)"
-dotnet dev-certs https --trust
-# Запуск в окремому процесі; передайте йому ці змінні середовища.
-Auth__ApiKey="$DocumentProcessingService__ApiKey" \
-  dotnet run --project src/DocumentProcessing/SGS.DocumentProcessing.Service --launch-profile https
-```
-
-Ключі передавайте через змінні середовища або локальне сховище секретів;
-не додавайте їх до Git. Зберігайте `DocumentStorage__RootPath` між запусками.
-
-Запустіть API та gRPC сервіс окремо, з кореня репозиторію:
-```bash
-dotnet run --project src/Academic/SGS.Academic.Api/SGS.Academic.Api.csproj --launch-profile https
-# В іншому терміналі:
-dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SGS.SemanticAnalysis.Service.csproj --launch-profile https
-```
-
-За замовчуванням доступно на https://localhost:7248/api.
-
-### 4. Клієнтська частина
-З кореня репозиторію перейдіть до клієнтської папки та встановіть залежності:
-
-```bash
-cd src/ClientApp
-npm ci
-```
-
-Запустіть Vite-сервер:
-
-```bash
-npm run dev
-```
-
-Відкрийте у браузері http://localhost:5173.
-
-### 5. Дослідницький CLI
-
-Конфігурація та відносні шляхи дослідницьких даних залишаються прив'язаними
-до каталогу `src/Experiments/SGS.Experiments.Cli/`. Команди запускаються з кореня:
-
-```bash
-SMOKE_DIR="$(mktemp -d)"
-dotnet run --project src/Experiments/SGS.Experiments.Cli/SGS.Experiments.Cli.csproj -- prepare \
-  "$PWD/src/Experiments/SGS.Experiments.Cli/experiments/datasets/smoke-v1.json" \
-  "$SMOKE_DIR/prepared.json" native
-```
-
-Перед перенесенням локальних даних зробіть приватну резервну копію старих
-`SGS.Experiments/.env`, `experiments/prepared/`, `experiments/runs/` та
-`experiments/private/`. Скопіюйте їх у відповідні відносні шляхи нового CLI,
-не перезаписуючи наявні артефакти. Перевірте хеші заморожених файлів; за потреби
-оновіть абсолютні шляхи у локальній конфігурації та змінних середовища
-`SGS_FROZEN_PREPARED_PATH` і `SGS_FROZEN_RUN_PATH`. Не додавайте ці дані до Git.
-Не запускайте платні `run`, `compare-input`, `compare-atomic` чи `recognize-visual`
-лише для перевірки перенесення. Історичні команди в матеріалах досліджень
-відтворюються на відповідній зафіксованій ревізії.
-
-## Основні технології
-Backend:
-- ASP.NET Core Web API
-- Entity Framework Core (Repository + Unit of Work)
-- Microsoft Semantic Kernel (LLM-інтеграція)
-- PostgreSQL
-- JWT-автентифікація
-
-Frontend:
-- React + TypeScript
-- Vite
-- React Query (кешування)
-- Axios (API-клієнт із перехоплювачами)
-- Styled components
-
-Тестування:
-- xUnit + Moq (юніт-тести)
-- WebApplicationFactory (інтеграційні тести)
-
-Юніт-тести:
-```bash
-dotnet test tests/SGS.ServicesTests/SGS.ServicesTests.csproj
-```
-
-Інтеграційні тести:
-```bash
-dotnet test tests/SGS.IntegrationTests/SGS.IntegrationTests.csproj
-```
-
-Тести SemanticAnalysis модулю:
-```bash
-dotnet test tests/SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
-```
-
-Ліцензія
-[MIT © Осипчук Антон Олексійович](https://git.ztu.edu.ua/ipz/2021-2025/ipz-21-3/anton-osypchuk/student-grading-system/-/blob/0aaedaa2e4bc5825857a4c40e59de0013de5b946/LICENSE)
+[MIT © Осипчук Антон Олексійович](https://git.ztu.edu.ua/ipz/2021-2025/ipz-21-3/anton-osypchuk/student-grading-system/-/blob/0aaedaa2e4bc5825857a4c40e59de0013de5b946/LICENSE) — посилання на ліцензію початкового проєкту.
