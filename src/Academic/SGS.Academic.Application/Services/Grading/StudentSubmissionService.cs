@@ -97,7 +97,7 @@ public sealed class StudentSubmissionService(AppDbContext db)
             .OrderByDescending(d => d.UploadedAt).ThenBy(d => d.Id).ToArrayAsync(token);
         if (documents.Length == 0) return [];
         var ids = documents.Select(d => d.Id).ToArray();
-        var jobs = await db.AtomicEvaluationJobs.AsNoTracking().Where(j => ids.Contains(j.DocumentId))
+        var jobs = await db.CurrentAtomicEvaluationJobs().AsNoTracking().Where(j => ids.Contains(j.DocumentId))
             .Select(j => new JobInfo(j.Id, j.DocumentId, j.AssignmentId, j.RubricVersionId, j.Status)).ToArrayAsync(token);
         var jobIds = jobs.Select(j => j.Id).ToArray();
         var reviews = await db.AtomicGradeReviews.AsNoTracking().Where(r => jobIds.Contains(r.JobId))

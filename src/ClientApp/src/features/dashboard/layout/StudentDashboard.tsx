@@ -6,7 +6,6 @@ import {useGroups} from "../../../hooks/useGroups.ts";
 import {Calendar} from "../sub/Calendar.tsx";
 import {useStudentSubmissions} from "../../../hooks/useStudentSubmissions.ts";
 import {latestByAssignment,publishedGrade} from "../../assignments/student/studentSubmissionState.ts";
-import {AssignmentsTable} from "../../assignments/sub/AssignmentsTable.tsx";
 import {AssignmentsList} from "../../assignments/sub/AssignmentsList.tsx";
 import {
   DashboardContainer,
@@ -39,7 +38,6 @@ export default function StudentDashboard() {
     return <div role="alert">Не вдалося завантажити стан завдань. <button onClick={()=>{void submissions.refetch();void getGroupByCurrentStudentQuery.refetch();void getAssignmentsByGroupQuery.refetch();}}>Оновити</button></div>;
 
   const submittedAssignmentsMap = latestByAssignment(submissions.data ?? []);
-
   const pendingAssignments = assignments?.filter(
     assignment => !submittedAssignmentsMap.has(assignment.id)
   ) || [];
@@ -48,11 +46,17 @@ export default function StudentDashboard() {
     assignment => publishedGrade(submittedAssignmentsMap.get(assignment.id)) !== null
   ) || [];
 
-  const upcomingDeadlines = pendingAssignments
-    .filter(assignment => new Date(assignment.dueDate) > new Date())
-    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())
-    .slice(0, 5);
-
+  const now = Date.now();
+  const upcomingDeadlineIds = new Set(pendingAssignments
+    .filter(assignment => Date.parse(assignment.dueDate) > now)
+    .sort((a, b) => Date.parse(a.dueDate) - Date.parse(b.dueDate))
+    .slice(0, 5)
+    .map(assignment => assignment.id));
+  const student = {
+    latest: submittedAssignmentsMap,
+    courseTitles: new Map(courses?.map(course => [course.id, course.title])),
+    upcomingDeadlineIds,
+  };
 
   return (
     <DashboardContainer>
@@ -89,17 +93,7 @@ export default function StudentDashboard() {
         <MainPanel>
           <Widget>
             <WidgetTitle>Всі завдання</WidgetTitle>
-            <AssignmentsTable
-              assignments={assignments || []}
-              submissions={submissions.data}
-              showGrade={true}
-            />
-          </Widget>
-          <Widget>
-            <WidgetTitle>Найближчі дедлайни</WidgetTitle>
-            <AssignmentsList
-              assignments={upcomingDeadlines}
-            />
+            <AssignmentsList assignments={assignments || []} student={student}/>
           </Widget>
         </MainPanel>
       </DashboardContent>

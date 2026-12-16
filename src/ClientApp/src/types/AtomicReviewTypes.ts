@@ -54,19 +54,19 @@ export interface AtomicModelCall {
 }
 export interface AtomicEvaluationResult {
   job: AtomicEvaluationJob;
-  availability: 'pending' | 'available' | 'unavailable' | 'integrity_error';
+  availability: 'pending' | 'available' | 'manual' | 'unavailable' | 'integrity_error';
   integrityFailureCode: string | null; extraction: AtomicExtractionSummary | null;
   rubric: AtomicRubricVersion | null; semanticRubricSha256: string | null;
   initial: AtomicEvaluationPass | null; verified: AtomicEvaluationPass | null;
   verification: AtomicVerification | null; evidence: AtomicEvidenceFragment[]; modelCalls: AtomicModelCall[];
 }
 export interface AtomicReviewItemCommand {itemId: string; points: number; note?: string}
-export interface FinalizeAtomicReviewCommand {decisions: AtomicReviewItemCommand[]; note?: string}
+export interface FinalizeAtomicReviewCommand {decisions: AtomicReviewItemCommand[]; note?: string; manual?: boolean}
 export interface AtomicReviewedItem {
-  criterionId: string; itemId: string; aiEffectiveState: string; awardCredit: boolean;
+  criterionId: string; itemId: string; aiEffectiveState: string | null; awardCredit: boolean;
   itemPoints: number; approvedWeightedCredit: number; note: string | null;
 }
 export interface AtomicPublishedReview extends AtomicApprovedGrade {
   id: string; gradeId: string; reviewedByUserId: string; publishedAtUtc: string;
-  candidateScore: number; decisions: AtomicReviewedItem[]; note: string | null;
+  candidateScore: number | null; decisions: AtomicReviewedItem[]; note: string | null;
 }

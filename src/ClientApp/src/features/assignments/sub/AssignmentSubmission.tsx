@@ -1,36 +1,24 @@
-// components/assignments/AssignmentAnalysis.tsx
 import {useForm} from 'react-hook-form';
 import styled from 'styled-components';
-import {compactButton} from '../../../styles/compactButton.ts';
+import {Action, ErrorText, Hint, Panel, Row} from '../setup/SetupStyles.ts';
 import {useRef, useState} from 'react';
 import {useDocuments} from "../../../hooks/useDocuments.ts";
 import {useNavigate} from "react-router-dom";
 
-const SubmissionContainer = styled.div`
-    margin-top: 24px;
-    padding: 24px;
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-`;
-
-const FileUploadContainer = styled.div`
-    margin-top: 24px;
-    margin-bottom: 16px;
-`;
-
-const UploadArea = styled.div<{ isDragActive?: boolean; hasError?: boolean }>`
+const UploadArea = styled.div<{ $isDragActive?: boolean; $hasError?: boolean }>`
     border: 2px dashed ${props =>
-            props.hasError
+            props.$hasError
                     ? props.theme.colors.danger
-                    : props.isDragActive
+                    : props.$isDragActive
                             ? props.theme.colors.primary
                             : props.theme.colors.gray[300]};
     border-radius: 8px;
-    padding: 24px;
+    display: grid;
+    gap: .25rem;
+    padding: 1.5rem;
     text-align: center;
     background: ${props =>
-            props.isDragActive
+            props.$isDragActive
                     ? `${props.theme.colors.primary}11`
                     : props.theme.colors.white};
     transition: all ${props => props.theme.transitions.default};
@@ -46,8 +34,7 @@ const HiddenInput = styled.input`
 `;
 
 const FileInfo = styled.div`
-    margin-top: 16px;
-    padding: 12px;
+    padding: .75rem;
     background: ${props => props.theme.colors.gray[100]};
     border-radius: 4px;
     display: flex;
@@ -62,9 +49,12 @@ const FileIcon = styled.div`
 
 const FileDetails = styled.div`
     flex: 1;
+    min-width: 0;
+    text-align: start;
 `;
 
 const FileName = styled.div`
+    overflow-wrap: anywhere;
     font-weight: 500;
     color: ${props => props.theme.colors.gray[800]};
 `;
@@ -72,45 +62,6 @@ const FileName = styled.div`
 const FileSize = styled.div`
     font-size: 0.875rem;
     color: ${props => props.theme.colors.gray[500]};
-`;
-
-const RemoveButton = styled.button`
-    background: none;
-    border: none;
-    color: ${props => props.theme.colors.danger};
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: 4px;
-
-    &:hover {
-        background: ${props => `${props.theme.colors.danger}11`};
-    }
-`;
-
-const SubmitButton = styled.button`
-    background-color: ${props => props.theme.colors.primary};
-    color: white;
-    ${compactButton}
-    border-radius: 8px;
-    border: none;
-    font-weight: 500;
-    cursor: pointer;
-    max-width: 100%;
-
-    &:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-
-    &:hover:not(:disabled) {
-        background-color: ${props => props.theme.colors.primary};
-    }
-`;
-
-const ErrorText = styled.p`
-    color: ${props => props.theme.colors.danger};
-    font-size: 0.875rem;
-    margin-top: 8px;
 `;
 
 interface SubmissionForm {
@@ -135,7 +86,7 @@ const AssignmentSubmission = ({assignmentId, userId}: AssignmentSubmissionProps)
   const [uploadError, setUploadError] = useState('');
   const [uncertainUpload, setUncertainUpload] = useState(false);
   const uploadGate = useRef(false);
-  const {register, handleSubmit, formState: {errors, isSubmitting}, watch, setValue} = useForm<SubmissionForm>();
+  const {register, handleSubmit, formState: {errors, isSubmitting}, watch, setValue, resetField} = useForm<SubmissionForm>({mode: 'onChange'});
   const selectedFile = watch('file')?.[0];
   const {uploadDocumentMutation} = useDocuments({});
   const navigate = useNavigate();
@@ -165,7 +116,8 @@ const AssignmentSubmission = ({assignmentId, userId}: AssignmentSubmissionProps)
     e.stopPropagation();
     if (e.type === "dragenter" || e.type === "dragover") {
       setDragActive(true);
-    } else if (e.type === "dragleave") {
+    } else if (e.type === "dragleave" &&
+      !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
       setDragActive(false);
     }
   };
@@ -174,76 +126,73 @@ const AssignmentSubmission = ({assignmentId, userId}: AssignmentSubmissionProps)
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      if (file.type === 'application/pdf') {
-        setValue('file', e.dataTransfer.files);
-      }
+    if (e.dataTransfer.files.length) {
+      setValue('file', e.dataTransfer.files, {shouldValidate: true});
     }
   };
 
-  const removeFile = () => {
-    // @ts-expect-error-error
-    setValue('file', undefined);
-  };
-
   return (
-    <SubmissionContainer>
-      <h2>Здати роботу</h2>
-      <form onSubmit={handleSubmit(onSubmit)}>
-        <FileUploadContainer>
-          <UploadArea
-            isDragActive={dragActive}
-            hasError={!!errors.file}
-            onDragEnter={handleDrag}
-            onDragLeave={handleDrag}
-            onDragOver={handleDrag}
-            onDrop={handleDrop}
-            onClick={() => document.getElementById('file-upload')?.click()}
-          >
-            {selectedFile ? (
-              <FileInfo>
-                <FileIcon>📄</FileIcon>
-                <FileDetails>
-                  <FileName>{selectedFile.name}</FileName>
-                  <FileSize>{formatFileSize(selectedFile.size)}</FileSize>
-                </FileDetails>
-                <RemoveButton type="button" onClick={event => {event.stopPropagation(); removeFile();}}>
-                  Видалити
-                </RemoveButton>
-              </FileInfo>
-            ) : (
-              <>
-                <p>Перетягніть ваш PDF-файл сюди або клацніть, щоб вибрати</p>
-                <p style={{fontSize: '0.875rem', color: '#666', marginTop: '8px'}}>
-                  Підтримувані формати: PDF
-                </p>
-              </>
-            )}
-          </UploadArea>
-          <HiddenInput
-            id="file-upload"
-            type="file"
-            accept=".pdf"
-            {...register('file', {
-              required: 'Будь-ласка, додайте файл',
-              validate: {
-                isPDF: (files) =>
-                  !files?.[0] || files[0]?.type === 'application/pdf' || 'Допускаються тільки PDF-файли'
-              }
-            })}
-          />
-          {errors.file && (
-            <ErrorText>{errors.file.message}</ErrorText>
-          )}
-        </FileUploadContainer>
-        {uploadError && <ErrorText role="alert">{uploadError}</ErrorText>}
-        {uncertainUpload && <SubmitButton type="button" onClick={()=>navigate(`/assignments/${assignmentId}/submission`)}>Перевірити подання</SubmitButton>}
-        <SubmitButton type="submit" disabled={isSubmitting || !selectedFile || !userId || uncertainUpload}>
-          {isSubmitting ? 'Завантаження...' : 'Здати роботу'}
-        </SubmitButton>
-      </form>
-    </SubmissionContainer>
+    <Panel as="form" onSubmit={handleSubmit(onSubmit)}>
+      <Row style={{justifyContent: 'space-between'}}>
+        <h3>Здати роботу</h3>
+        <Action type="submit" disabled={isSubmitting || !selectedFile || !!errors.file || !userId || uncertainUpload}>
+          {isSubmitting ? 'Завантаження…' : 'Здати роботу'}
+        </Action>
+      </Row>
+      <UploadArea
+        $isDragActive={dragActive}
+        $hasError={!!errors.file}
+        onDragEnter={handleDrag}
+        onDragLeave={handleDrag}
+        onDragOver={handleDrag}
+        onDrop={handleDrop}
+        onClick={() => document.getElementById('file-upload')?.click()}
+      >
+        {selectedFile ? (
+          <FileInfo>
+            <FileIcon>📄</FileIcon>
+            <FileDetails>
+              <FileName>{selectedFile.name}</FileName>
+              <FileSize>{formatFileSize(selectedFile.size)}</FileSize>
+            </FileDetails>
+            <Action type="button" $secondary onClick={event => {event.stopPropagation(); resetField('file');}}>
+              Видалити
+            </Action>
+          </FileInfo>
+        ) : (
+          <>
+            <span>Перетягніть PDF-файл сюди або клацніть, щоб вибрати</span>
+            <Hint>Підтримувані формати: PDF</Hint>
+          </>
+        )}
+      </UploadArea>
+      <HiddenInput
+        id="file-upload"
+        type="file"
+        accept=".pdf"
+        {...register('file', {
+          required: 'Будь-ласка, додайте файл',
+          validate: {
+            isPDF: files => {
+              const file = files?.[0];
+              return !file || file.type === 'application/pdf' ||
+                (!file.type && /\.pdf$/i.test(file.name)) || 'Допускаються тільки PDF-файли';
+            }
+          }
+        })}
+      />
+      {errors.file && (
+        <ErrorText role="alert">{errors.file.message}</ErrorText>
+      )}
+      {uploadError && <ErrorText role="alert">{uploadError}</ErrorText>}
+      {uncertainUpload && (
+        <Row>
+          <Action type="button" $secondary onClick={() => navigate(`/assignments/${assignmentId}/submission`)}>
+            Перевірити подання
+          </Action>
+        </Row>
+      )}
+    </Panel>
   );
 };
 

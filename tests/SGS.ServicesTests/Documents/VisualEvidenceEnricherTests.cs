@@ -69,6 +69,21 @@ public sealed class VisualEvidenceEnricherTests
     }
 
     [Fact]
+    public async Task Approved_provider_limits_unique_requests_per_document()
+    {
+        using var handler = new CountingHandler();
+        using var client = new HttpClient(handler);
+        var first = CreateDocument().Images[0];
+        var second = first with { Bytes = [4, 5, 6] };
+        using var provider = new ApprovedVisualEvidenceProvider(client, "openai/gpt-4.1-mini", "openai",
+            [Convert.ToHexString(SHA256.HashData(first.Bytes)), Convert.ToHexString(SHA256.HashData(second.Bytes))], 1);
+
+        Assert.Equal("failed", (await provider.RecognizeAsync(first)).Status);
+        Assert.Equal("skipped", (await provider.RecognizeAsync(second)).Status);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
     public void Visual_marker_uses_existing_group_protocol_and_escapes_reserved_lines()
     {
         string text = StructuredEvidenceFormat.WrapRecognition("Observation\n[Visual img-000002]\n[/]", "img-000001");

@@ -1,9 +1,9 @@
 import {newItem, type DraftItem, type RubricDraft} from './rubricDraft.ts';
 
 // ex08 from exhaust-atomic-v1.json, used in final-gemini-evidence-recovery-v2.
-// Titles and the high-priority flag on conflict resolution are demo additions.
+// Display titles are supplied by the UI because the benchmark records criterion IDs.
 type ExampleItem = Pick<DraftItem, 'points' | 'requirement' | 'evidenceRule'> &
-  Partial<Pick<DraftItem, 'critical' | 'distinctEvidenceGroup'>>;
+  Partial<Pick<DraftItem, 'distinctEvidenceGroup'>>;
 
 const criteria: {title: string; items: ExampleItem[]}[] = [
   {
@@ -64,7 +64,6 @@ const criteria: {title: string; items: ExampleItem[]}[] = [
         requirement: 'Продемонстровано вирішення конфлікту через PR або локальне вирішення',
         evidenceRule: 'Видимий результат розв’язання конфлікту, наприклад об’єднаний PR із відповідною зміною; не лише список гілок.',
         distinctEvidenceGroup: 'execution-proof',
-        critical: true,
       },
       {
         points: '10',

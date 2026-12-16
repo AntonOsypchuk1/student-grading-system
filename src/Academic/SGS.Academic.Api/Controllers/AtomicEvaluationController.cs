@@ -28,7 +28,22 @@ public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs, 
         }
 
         var result = await jobs.EnqueueAsync(teacherId, documentId, command.RubricVersionId, cancellationToken);
-        return result.Result switch
+        return AdmissionResponse(result);
+    }
+
+    [HttpPost("{jobId:guid}/rerun")]
+    public async Task<IActionResult> Rerun(Guid jobId, CancellationToken cancellationToken)
+    {
+        if (!TryGetTeacherId(out Guid teacherId))
+        {
+            return Unauthorized();
+        }
+
+        return AdmissionResponse(await jobs.RerunAsync(teacherId, jobId, cancellationToken));
+    }
+
+    private IActionResult AdmissionResponse(AtomicEvaluationStartResult result) =>
+        result.Result switch
         {
             AtomicEvaluationAdmissionResult.Accepted => AcceptedAtAction(nameof(Get), new { jobId = result.Job!.Id }, result.Job),
             AtomicEvaluationAdmissionResult.Existing => Ok(result.Job),
@@ -37,7 +52,6 @@ public sealed class AtomicEvaluationController(AtomicEvaluationJobService jobs, 
             AtomicEvaluationAdmissionResult.Full => StatusCode(429, new { error = "The grading queue is full." }),
             _ => Conflict(new { error = "The submission cannot start another evaluation or is not eligible." })
         };
-    }
 
     [HttpGet("{jobId:guid}")]
     public async Task<IActionResult> Get(Guid jobId, CancellationToken cancellationToken)

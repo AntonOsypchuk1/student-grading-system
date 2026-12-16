@@ -4,16 +4,45 @@ import {useAuthContext} from '../../../auth/AuthProvider.tsx';
 import {useAssignments} from '../../../hooks/useAssignments.ts';
 import {useStudentSubmissions,useStudentSubmissionResult} from '../../../hooks/useStudentSubmissions.ts';
 import {Table,Td,Th,Tr} from '../../../components/shared/Table.tsx';
-import {Action,AssignmentPage,AssignmentPageHeader,ErrorText,Hint,Panel,Row} from '../setup/SetupStyles.ts';
+import {Action,AssignmentPage,AssignmentPageHeader,ErrorText,Hint,Panel} from '../setup/SetupStyles.ts';
 import {PdfPreview} from '../sub/PdfPreview.tsx';
 import {formatSubmissionDate,StudentAssessment,StudentGrade,StudentStatus} from '../student/StudentSubmissionDisplay.tsx';
-import {publishedAssessment,resultMatches,selectedSubmission,sortSubmissions} from '../student/studentSubmissionState.ts';
+import {canOpenSubmission,publishedAssessment,resultMatches,selectedSubmission,sortSubmissions} from '../student/studentSubmissionState.ts';
 import type {StudentSubmission} from '../../../types/StudentSubmissionTypes.ts';
 
-const TableScroll=styled.div`overflow-x:auto; min-width:0;`;
-const SelectedRow=styled(Tr)<{$selected:boolean}>`
-  background:${p=>p.$selected?p.theme.colors.gray[100]:p.theme.colors.white};
-  td{overflow-wrap:anywhere;}
+const TableScroll = styled.div`
+  min-width: 0;
+  overflow-x: auto;
+`;
+
+const SubmissionTable = styled(Table)`
+  min-width: 38rem;
+
+  th, td {
+    padding: .75rem;
+    vertical-align: middle;
+  }
+
+  td:first-child {
+    min-width: 9rem;
+    overflow-wrap: anywhere;
+  }
+
+  td:nth-child(3) {
+    min-width: 10rem;
+  }
+
+  td:nth-child(2), td:nth-child(4), th:last-child, td:last-child {
+    white-space: nowrap;
+  }
+
+  th:last-child, td:last-child {
+    text-align: right;
+  }
+`;
+
+const SelectedRow = styled(Tr)<{$selected: boolean}>`
+  background: ${p => p.$selected ? p.theme.colors.gray[100] : p.theme.colors.white};
 `;
 const Split=styled.div`
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start;
@@ -35,6 +64,7 @@ function StudentWorkspace({studentId,assignmentId}:{studentId:string;assignmentI
   const sorted=sortSubmissions(submissions.data??[]);
   const requested=params.get('document');
   const selected=selectedSubmission(sorted,requested);
+  const superseded = !selected && sorted.some(submission => submission.id === requested);
   const choose=(id:string)=>setParams({document:id});
   const refresh=()=>void submissions.refetch();
   return <AssignmentPage>
@@ -44,14 +74,32 @@ function StudentWorkspace({studentId,assignmentId}:{studentId:string;assignmentI
     {submissions.isPending?<Panel><Hint>Завантаження подань…</Hint></Panel>:
       submissions.isError?<Panel><ErrorText>Подання недоступні або не вдалося перевірити доступ.</ErrorText><Action $secondary onClick={refresh}>Оновити</Action></Panel>:
       !sorted.length?<Panel><h3>Ви ще не подали роботу</h3><Hint>Завантажте PDF на сторінці завдання. Оцінювання запускає викладач.</Hint><Action as={Link} to={`/assignments/${assignmentId}`}>До завдання</Action></Panel>:<>
-        <Panel><Row style={{justifyContent:'space-between'}}><Hint>Подань: {sorted.length}</Hint><Action $secondary disabled={submissions.isFetching} onClick={refresh}>Оновити стан</Action></Row>
-          <TableScroll><Table><thead><tr><Th>Документ</Th><Th>Дата</Th><Th>Статус</Th><Th>Оцінка</Th><Th>Дії</Th></tr></thead><tbody>
-          {sorted.map((s,index)=><SelectedRow key={s.id} $selected={s.id===selected?.id}>
-            <Td>{s.fileName}{index===0&&<Hint>Останнє подання</Hint>}</Td><Td>{formatSubmissionDate(s.uploadedAt)}</Td><Td><StudentStatus submission={s}/></Td><Td><StudentGrade submission={s}/></Td>
-            <Td><Action $secondary disabled={s.id===selected?.id} onClick={()=>choose(s.id)}>{s.id===selected?.id?'Вибрано':'Переглянути'}</Action></Td>
-          </SelectedRow>)}</tbody></Table></TableScroll>
+        <Panel>
+          <Hint>Подань: {sorted.length}</Hint>
+          <TableScroll tabIndex={0} role="region" aria-label="Історія подань"><SubmissionTable><thead><tr><Th>Документ</Th><Th>Дата</Th><Th>Статус</Th><Th>Оцінка</Th><Th>Дії</Th></tr></thead><tbody>
+          {sorted.map((submission, index) => {
+            const available = canOpenSubmission(submission, sorted[0].id);
+            const active = submission.id === selected?.id;
+            return (
+              <SelectedRow key={submission.id} $selected={active}>
+                <Td>{submission.fileName}{index === 0 && <Hint>Останнє подання</Hint>}</Td>
+                <Td>{formatSubmissionDate(submission.uploadedAt)}</Td>
+                <Td>
+                  {available ? <StudentStatus submission={submission}/> : (
+                    <><strong>Замінено</strong><Hint>Є новіше подання. Це залишилося без оцінки.</Hint></>
+                  )}
+                </Td>
+                <Td><StudentGrade submission={submission}/></Td>
+                <Td>
+                  <Action $secondary disabled={!available || active} onClick={() => choose(submission.id)}>
+                    {active ? 'Вибрано' : available ? 'Переглянути' : 'Недоступно'}
+                  </Action>
+                </Td>
+              </SelectedRow>
+            );
+          })}</tbody></SubmissionTable></TableScroll>
         </Panel>
-        {selected?<SelectedSubmission key={selected.id} studentId={studentId} submission={selected} onRefresh={refresh}/>:<Panel><ErrorText>Вибране подання недоступне.</ErrorText><Action $secondary onClick={()=>choose(sorted[0].id)}>Останнє подання</Action></Panel>}
+        {selected?<SelectedSubmission key={selected.id} studentId={studentId} submission={selected} onRefresh={refresh}/>:<Panel><ErrorText>{superseded ? 'Є новіше подання. Це залишилося без оцінки.' : 'Вибране подання недоступне.'}</ErrorText><Action $secondary onClick={()=>choose(sorted[0].id)}>Останнє подання</Action></Panel>}
       </>}
   </AssignmentPage>;
 }

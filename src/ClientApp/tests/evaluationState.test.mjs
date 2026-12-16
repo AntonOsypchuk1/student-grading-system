@@ -7,10 +7,12 @@ const groups=[{id:'g1',name:'Група 1',students:[{id:'profile1',userId:'user
 const job=(status,rubricVersionId='r1')=>({id:'j1',documentId:'d1',status,rubricVersionId});
 const row = buildSubmissionRows(groups,[document('d1','user1')]).find(r=>r.document);
 
-test('joins documents by user ID rather than student profile ID, retains attempts and missing submissions',()=>{
-  const rows=buildSubmissionRows(groups,[document('d1','user1'),document('d2','user1'),document('d3','unknown')]);
-  assert.equal(rows.length,4);
-  assert.equal(rows.filter(r=>r.studentId==='profile1').length,2);
+test('joins documents by user ID rather than student profile ID, keeps only the latest attempt and retains missing submissions',()=>{
+  const older = document('d1','user1');
+  const latest = document('d2','user1',{uploadedAt:'2026-12-14T10:00:00.000001Z'});
+  const rows=buildSubmissionRows(groups,[latest,older,document('d3','unknown')]);
+  assert.equal(rows.length,3);
+  assert.deepEqual(rows.filter(r=>r.studentId==='profile1').map(r=>r.document.id), ['d2']);
   assert.equal(rows.find(r=>r.studentId==='profile2').document,undefined);
   assert.equal(rows.find(r=>r.key==='d3').identifiable,false);
 });

@@ -90,6 +90,22 @@ normalized image bytes, appends matching evidence after OCR, and uses the cache
 fingerprint in the extraction profile. Image matching and enrichment run locally.
 Restart the service after changing the cache.
 
+For live visual recognition, set `SGS_DOCUMENT_VISUAL_RECOGNITION_ENABLED=true`
+in the Compose environment. The default route is `openai/gpt-4.1-mini` / `openai`;
+set `SGS_DOCUMENT_VISUAL_RECOGNITION_MAX_REQUESTS` to 1–12 (default 8).
+Provide `SGS_DOCUMENT_VISUAL_RECOGNITION_API_KEY` or reuse `SGS_OPENROUTER_API_KEY`.
+For non-Compose execution, use the `DocumentVisualEvidence` settings section and
+inject its `ApiKey` securely. Only enable this mode when external processing of
+student images is authorized. Native and legacy extraction do not call the model.
+
+The service normalizes images after OCR, uses the existing precision prompt and
+per-document approved provider, and stores the resulting snapshot. Duplicate
+images share a request within one extraction. Unsupported, failed or over-budget
+images remain unconfirmed evidence. Live mode and frozen cache mode are mutually
+exclusive. A matching stored snapshot (including a partial or failed visual
+recognition) is reused; bump the extraction profile revision for an intentional
+fresh attempt. All extraction work remains subject to the five-minute RPC deadline.
+
 The canonical text is produced only by `GradingTextInputBuilder.Build`, with
 UTF-8 SHA-256 and explicit extraction status, warnings and source spans. Invalid
 chunk provenance is rejected. A failed context has no canonical text/hash; partial

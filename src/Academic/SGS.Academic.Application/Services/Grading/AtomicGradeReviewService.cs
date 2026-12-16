@@ -33,6 +33,11 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
     public async Task<AtomicReviewResult> FinalizeAsync(Guid teacherId, Guid jobId,
         FinalizeAtomicEvaluationCommand command, CancellationToken token)
     {
+        if (command is null)
+        {
+            return new(AtomicReviewOutcome.Invalid, Error: "Supply a grading decision for every rubric item.");
+        }
+
         // Same single-host gate as admission, document deletion and the legacy grading route.
         await AtomicEvaluationAdmission.Gate.WaitAsync(token);
         try
@@ -43,7 +48,9 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
                 return new(AtomicReviewOutcome.NotFound);
             }
 
-            if (job.Status != AtomicEvaluationStatus.ReviewRequired ||
+            bool manual = command.Manual;
+            if ((manual ? !job.CanFinalizeManually() : job.Status != AtomicEvaluationStatus.ReviewRequired) ||
+                await db.AtomicEvaluationJobs.AnyAsync(j => j.PreviousJobId == jobId, token) ||
                 await db.AtomicGradeReviews.AnyAsync(r => r.JobId == jobId, token) ||
                 await db.Grades.AnyAsync(g => g.DocumentId == job.DocumentId, token))
             {
@@ -63,9 +70,10 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
                 return new(AtomicReviewOutcome.Conflict, Error: "Stored evaluation is invalid.");
             }
 
-            if (result.Availability != "available" || result.Verified is null || result.Rubric is null)
+            if (result.Rubric is null || (manual ? result.Availability != "manual" :
+                    result.Availability != "available" || result.Verified is null))
             {
-                return new(AtomicReviewOutcome.Conflict, Error: "No reviewable AI candidate is available.");
+                return new(AtomicReviewOutcome.Conflict, Error: "No rubric or reviewable evaluation is available.");
             }
 
             IReadOnlyList<AtomicReviewedItemDto> decisions;
@@ -81,26 +89,29 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
 
             // The old gradebook is an integer percentage. Keep exact rubric-scale values in the
             // review; round the normalized percentage once, only at the compatibility boundary.
-            int generated = Percentage(result.Verified.CandidateScore, result.Verified.MaxScore);
-            int published = Percentage(approved, result.Verified.MaxScore);
+            double maxScore = result.Rubric.Definition.MaxScore;
+            double? candidate = result.Verified?.CandidateScore;
+            int? generated = candidate.HasValue ? Percentage(candidate.Value, maxScore) : null;
+            int published = Percentage(approved, maxScore);
             var grade = new Grade
             {
                 Id = Guid.NewGuid(), DocumentId = job.DocumentId, AssignmentId = job.AssignmentId,
                 GeneratedGrade = generated, EditedGrade = published, IsFinalized = true
             };
-            var review = new AtomicGradeReview(job.Id, grade.Id, teacherId, result.Verified.CandidateScore,
-                approved, result.Verified.MaxScore, published, JsonSerializer.Serialize(decisions, JsonOptions), command.Note);
+            var review = new AtomicGradeReview(job.Id, grade.Id, teacherId, candidate,
+                approved, maxScore, published, JsonSerializer.Serialize(decisions, JsonOptions), command.Note);
             db.Grades.Add(grade);
             // Compatibility with the existing result lookup. This is a system status message,
             // not a fabricated model summary; the detailed evidence stays in the atomic result.
             db.AnalysisResults.Add(new AnalysisResults
             {
                 Id = Guid.NewGuid(), DocumentId = job.DocumentId, GradeId = grade.Id,
-                GeneratedSummary = "Atomic evaluation reviewed and finalized by a teacher. See the atomic evaluation for the detailed judgments.",
+                GeneratedSummary = manual ? "Graded manually by the teacher using the published rubric."
+                    : "Atomic evaluation reviewed and finalized by a teacher. See the atomic evaluation for the detailed judgments.",
                 CreatedAt = review.PublishedAtUtc, IsApproved = true
             });
             db.AtomicGradeReviews.Add(review);
-            job.MarkFinalized();
+            job.MarkFinalized(manual);
             // One SaveChanges transaction: the grade, audit record, compatibility result and
             // finalized job status either all commit or none do. No model or extraction RPC.
             try
@@ -122,9 +133,9 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
     }
 
     private static (IReadOnlyList<AtomicReviewedItemDto>, double) Resolve(AtomicRubricDefinition rubric,
-        AtomicEvaluationPassDto pass, AtomicVerificationDto? verification, FinalizeAtomicEvaluationCommand command)
+        AtomicEvaluationPassDto? pass, AtomicVerificationDto? verification, FinalizeAtomicEvaluationCommand command)
     {
-        if (command is null || command.Decisions is null || command.Decisions.Count is < 1 or > 100 ||
+        if (command.Decisions is null || command.Decisions.Count is < 1 or > 100 ||
             !ValidNote(command.Note, 2000))
         {
             throw new ArgumentException("Supply explicit decisions for all rubric items and a valid optional review note.");
@@ -151,11 +162,11 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
         double weight = rubric.Criteria.Sum(c => c.Weight);
         foreach (var criterion in rubric.Criteria)
         {
-            var aiCriterion = pass.Criteria.Single(c => c.Id == criterion.Id);
+            var aiCriterion = pass?.Criteria.Single(c => c.Id == criterion.Id);
             double criterionCredit = rubric.MaxScore * (criterion.Weight / weight);
             foreach (var item in criterion.Items)
             {
-                var ai = aiCriterion.Items.Single(i => i.Judgment.ItemId == item.Id);
+                var ai = aiCriterion?.Items.Single(i => i.Judgment.ItemId == item.Id);
                 var decision = byId[item.Id];
                 double maximum = criterionCredit * (item.Points / criterion.MaxScore);
                 double credit = decision.Points ?? (decision.AwardCredit == true ? maximum : 0);
@@ -165,11 +176,11 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
                 }
 
                 credit = Math.Min(credit, maximum);
-                bool supported = string.Equals(ai.EffectiveState, "Supported", StringComparison.OrdinalIgnoreCase);
-                bool contradicted = string.Equals(ai.EffectiveState, "Contradicted", StringComparison.OrdinalIgnoreCase);
+                bool supported = string.Equals(ai?.EffectiveState, "Supported", StringComparison.OrdinalIgnoreCase);
+                bool contradicted = string.Equals(ai?.EffectiveState, "Contradicted", StringComparison.OrdinalIgnoreCase);
                 // The reviewer may use the original PDF, not only machine-extracted fragments.
                 // Require an explanation for changed or uncertain decisions and unresolved citations.
-                if ((!supported && !contradicted || !SameCredit(credit, supported ? maximum : 0) || !string.IsNullOrEmpty(ai.Issue) ||
+                if ((ai is null || !supported && !contradicted || !SameCredit(credit, supported ? maximum : 0) || !string.IsNullOrEmpty(ai.Issue) ||
                     ai.Judgment.UnresolvedEvidenceIds.Count > 0 || ai.Judgment.DistinctProof is { ReferenceResolved: false } ||
                     verification?.DisputedItemIds.Contains(item.Id, StringComparer.Ordinal) == true) &&
                     string.IsNullOrWhiteSpace(decision.Note))
@@ -178,7 +189,7 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
                 }
 
                 approved += credit;
-                decisions.Add(new(criterion.Id, item.Id, ai.EffectiveState, credit > 0, item.Points, credit, decision.Note));
+                decisions.Add(new(criterion.Id, item.Id, ai?.EffectiveState, credit > 0, item.Points, credit, decision.Note));
             }
         }
 

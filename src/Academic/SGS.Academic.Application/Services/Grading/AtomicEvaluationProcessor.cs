@@ -55,7 +55,7 @@ public sealed class AtomicEvaluationProcessor(AppDbContext db, TeacherAssignment
 
         var definition = AtomicRubricDefinitionCodec.Read(version);
         var rubric = AtomicRubricDefinitionCodec.ToGrpc(version);
-        // This profile performs fresh local OCR; it does not enable paid visual recognition.
+        // OCR extraction may also perform explicitly enabled, bounded visual recognition.
         var snapshot = await documents.ExtractAsync(new ExtractDocumentRequest
         {
             StorageId = job.StorageId,
@@ -71,7 +71,7 @@ public sealed class AtomicEvaluationProcessor(AppDbContext db, TeacherAssignment
             return Failed("invalid_extraction_identity");
         }
 
-        // Persist the exact wire snapshot before making a model call. It is a private audit copy;
+        // Persist the exact wire snapshot before making a grading model call. It is a private audit copy;
         // DocumentProcessing still owns the original document and extraction snapshot.
         job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
         await db.SaveChangesAsync(token);
@@ -93,7 +93,7 @@ public sealed class AtomicEvaluationProcessor(AppDbContext db, TeacherAssignment
             return Failed("extraction_context_mismatch");
         }
 
-        // Recheck persisted cancellation and current authorization immediately before paid work.
+        // Recheck persisted cancellation and current authorization immediately before paid grading.
         await db.Entry(job).ReloadAsync(token);
         if (job.Status != AtomicEvaluationStatus.Running)
         {

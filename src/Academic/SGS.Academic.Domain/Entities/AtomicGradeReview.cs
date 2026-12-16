@@ -7,7 +7,7 @@ public sealed class AtomicGradeReview
     {
     }
 
-    public AtomicGradeReview(Guid jobId, Guid gradeId, Guid reviewedByUserId, double candidateScore,
+    public AtomicGradeReview(Guid jobId, Guid gradeId, Guid reviewedByUserId, double? candidateScore,
         double approvedScore, double maxScore, int publishedGrade, string decisionsJson, string? note)
     {
         Id = Guid.NewGuid();
@@ -28,7 +28,7 @@ public sealed class AtomicGradeReview
     public Guid GradeId { get; private set; }
     public Guid ReviewedByUserId { get; private set; }
     public DateTime PublishedAtUtc { get; private set; }
-    public double CandidateScore { get; private set; }
+    public double? CandidateScore { get; private set; }
     public double ApprovedScore { get; private set; }
     public double MaxScore { get; private set; }
     public int PublishedGrade { get; private set; }

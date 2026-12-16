@@ -51,7 +51,7 @@ public class GradeDto
     public Guid Id { get; set; }
     public Guid DocumentId { get; set; }
     public Guid AssignmentId { get; set; }
-    public int GeneratedGrade { get; set; }
+    public int? GeneratedGrade { get; set; }
     public int? EditedGrade { get; set; }
     public bool IsFinalized { get; set; }
 }

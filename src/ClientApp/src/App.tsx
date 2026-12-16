@@ -16,7 +16,6 @@ import AssignmentDetails from "./features/assignments/layout/AssignmentDetails.t
 import MainLayout from "./components/layout/MainLayout.tsx";
 import Dashboard from "./features/dashboard/layout/Dashboard.tsx";
 import CourseLayout from "./features/courses/layout/CourseLayout.tsx";
-import CourseGrades from "./features/courses/layout/CourseGrades.tsx";
 import CourseAssignments from "./features/courses/layout/CourseAssignments.tsx";
 import AssignmentForm from "./features/assignments/setup/AssignmentWizard.tsx";
 import CourseCreate from "./features/courses/sub/CourseCreate.tsx";
@@ -47,12 +46,11 @@ function App() {
                   <Route path="groups/new" element={<GroupCreate/>}/>
 
                   <Route path="courses/new" element={<CourseCreate/>}/>
-                  <Route path="courses" element={<CourseLayout/>}>
-                    <Route path=":courseId" element={<CourseDetail/>}/>
-                    <Route path=":courseId/grades" element={<CourseGrades/>}/>
-                    <Route path=":courseId/assignments" element={<CourseAssignments/>}/>
-                    <Route path=":courseId/assignments/:assignmentId" element={<CourseAssignments/>}/>
-                    <Route path=":courseId/assignments/new" element={<AssignmentForm/>}/>
+                  <Route path="courses/:courseId" element={<CourseLayout/>}>
+                    <Route index element={<CourseDetail/>}/>
+                    <Route path="assignments" element={<CourseAssignments/>}/>
+                    <Route path="assignments/:assignmentId" element={<CourseAssignments/>}/>
+                    <Route path="assignments/new" element={<AssignmentForm/>}/>
                   </Route>
 
                   <Route path="assignments" element={<AssignmentLayout/>}>

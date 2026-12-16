@@ -18,15 +18,30 @@ public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherA
     private readonly TeacherAssignmentAccess _access = access;
     private readonly AtomicEvaluationOptions _options = options;
 
-    public async Task<AtomicEvaluationStartResult> EnqueueAsync(Guid teacherId, Guid documentId,
-        Guid rubricVersionId, CancellationToken token)
+    public Task<AtomicEvaluationStartResult> EnqueueAsync(Guid teacherId, Guid documentId,
+        Guid rubricVersionId, CancellationToken token) =>
+        EnqueueNewAsync(teacherId, documentId, rubricVersionId, null, token);
+
+    public async Task<AtomicEvaluationStartResult> RerunAsync(Guid teacherId, Guid previousJobId, CancellationToken token)
+    {
+        var previous = await GetAsync(teacherId, previousJobId, token);
+        if (previous is null)
+        {
+            return new(AtomicEvaluationAdmissionResult.NotFound);
+        }
+
+        return await EnqueueNewAsync(teacherId, previous.DocumentId, Guid.Empty, previousJobId, token);
+    }
+
+    private async Task<AtomicEvaluationStartResult> EnqueueNewAsync(Guid teacherId, Guid documentId,
+        Guid rubricVersionId, Guid? previousJobId, CancellationToken token)
     {
         await AtomicEvaluationAdmission.Gate.WaitAsync(token);
         try
         {
             int pending = await CountPendingAsync(token);
             var result = await AdmitAsync(teacherId, documentId, rubricVersionId, null,
-                pending < AtomicEvaluationOptions.MaximumPendingJobs, token);
+                pending < AtomicEvaluationOptions.MaximumPendingJobs, token, previousJobId);
             if (result.Result == AtomicEvaluationAdmissionResult.Accepted)
             {
                 await _db.SaveChangesAsync(token);
@@ -42,7 +57,8 @@ public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherA
 
     // The caller holds the single-host admission gate and commits accepted rows.
     private async Task<AtomicEvaluationStartResult> AdmitAsync(Guid teacherId, Guid documentId,
-        Guid rubricVersionId, Guid? expectedAssignmentId, bool hasCapacity, CancellationToken token)
+        Guid rubricVersionId, Guid? expectedAssignmentId, bool hasCapacity, CancellationToken token,
+        Guid? previousJobId = null)
     {
         var document = await _db.Documents.AsNoTracking().SingleOrDefaultAsync(d => d.Id == documentId, token);
         if (document is null || (expectedAssignmentId.HasValue && document.AssignmentId != expectedAssignmentId.Value) ||
@@ -51,9 +67,27 @@ public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherA
             return new(AtomicEvaluationAdmissionResult.NotFound);
         }
 
-        var existing = await ProjectStatus(_db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.DocumentId == documentId))
-            .SingleOrDefaultAsync(token);
-        if (existing is not null)
+        var existing = await ProjectStatus(_db.CurrentAtomicEvaluationJobs().AsNoTracking()
+            .Where(j => j.DocumentId == documentId)).SingleOrDefaultAsync(token);
+        if (previousJobId.HasValue)
+        {
+            var replacement = await ProjectStatus(_db.AtomicEvaluationJobs.AsNoTracking()
+                .Where(j => j.DocumentId == documentId && j.PreviousJobId == previousJobId.Value))
+                .SingleOrDefaultAsync(token);
+            if (replacement is not null)
+            {
+                return new(AtomicEvaluationAdmissionResult.Existing, replacement);
+            }
+
+            if (existing is null || existing.Id != previousJobId.Value ||
+                existing.Status is not (nameof(AtomicEvaluationStatus.ReviewRequired) or nameof(AtomicEvaluationStatus.NoScore)
+                    or nameof(AtomicEvaluationStatus.Failed) or nameof(AtomicEvaluationStatus.Cancelled)
+                    or nameof(AtomicEvaluationStatus.Interrupted)))
+            {
+                return new(AtomicEvaluationAdmissionResult.Conflict);
+            }
+        }
+        else if (existing is not null)
         {
             return existing.RubricVersionId == rubricVersionId
                 ? new(AtomicEvaluationAdmissionResult.Existing, existing)
@@ -65,10 +99,30 @@ public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherA
             return new(AtomicEvaluationAdmissionResult.Disabled);
         }
 
-        if (!await _db.AtomicRubricVersions.AnyAsync(v => v.Id == rubricVersionId &&
-                v.AssignmentId == document.AssignmentId, token))
+        var versions = _db.AtomicRubricVersions.Where(v => v.AssignmentId == document.AssignmentId);
+        if (previousJobId.HasValue)
+        {
+            rubricVersionId = await versions.OrderByDescending(v => v.PublishedAtUtc).ThenByDescending(v => v.Id)
+                .Select(v => v.Id).FirstOrDefaultAsync(token);
+            if (rubricVersionId == Guid.Empty)
+            {
+                return new(AtomicEvaluationAdmissionResult.NotFound);
+            }
+        }
+        else if (!await versions.AnyAsync(v => v.Id == rubricVersionId, token))
         {
             return new(AtomicEvaluationAdmissionResult.NotFound);
+        }
+
+        // A teacher may have selected a document before the student uploaded a newer attempt.
+        var latestDocumentId = await _db.Documents.AsNoTracking()
+            .Where(d => d.AssignmentId == document.AssignmentId && d.UserId == document.UserId)
+            .OrderByDescending(d => d.UploadedAt).ThenBy(d => d.Id)
+            .Select(d => d.Id)
+            .FirstOrDefaultAsync(token);
+        if (latestDocumentId != documentId)
+        {
+            return new(AtomicEvaluationAdmissionResult.Conflict);
         }
 
         if (await _db.Grades.AnyAsync(g => g.DocumentId == documentId, token))
@@ -97,7 +151,7 @@ public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherA
         }
 
         var job = new AtomicEvaluationJob(documentId, document.AssignmentId, rubricVersionId, teacherId,
-            storageId, _options.Model, _options.Provider, _options.MaxTokens, _options.ReviewBudget);
+            storageId, _options.Model, _options.Provider, _options.MaxTokens, _options.ReviewBudget, previousJobId);
         _db.AtomicEvaluationJobs.Add(job);
         return new(AtomicEvaluationAdmissionResult.Accepted, ToDto(job));
     }
@@ -121,7 +175,7 @@ public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherA
 
     public async Task<AtomicEvaluationJobDto?> GetByDocumentAsync(Guid teacherId, Guid documentId, CancellationToken token)
     {
-        var jobId = await _db.AtomicEvaluationJobs.AsNoTracking().Where(j => j.DocumentId == documentId)
+        var jobId = await _db.CurrentAtomicEvaluationJobs().AsNoTracking().Where(j => j.DocumentId == documentId)
             .Select(j => (Guid?)j.Id).SingleOrDefaultAsync(token);
         return jobId.HasValue ? await GetAsync(teacherId, jobId.Value, token) : null;
     }

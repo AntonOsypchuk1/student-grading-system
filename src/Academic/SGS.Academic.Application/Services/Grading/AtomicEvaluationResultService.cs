@@ -37,7 +37,9 @@ public sealed class AtomicEvaluationResultService(AppDbContext db, AtomicEvaluat
         {
             var version = await db.AtomicRubricVersions.AsNoTracking().SingleOrDefaultAsync(v =>
                 v.Id == job.RubricVersionId && v.AssignmentId == job.AssignmentId, token);
-            return AtomicEvaluationResultProjection.Create(job, version);
+            bool manualPublished = job.Status == AtomicEvaluationStatus.Finalized &&
+                await db.AtomicGradeReviews.AsNoTracking().AnyAsync(r => r.JobId == jobId && r.CandidateScore == null, token);
+            return AtomicEvaluationResultProjection.Create(job, version, manualPublished);
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidProtocolBufferException or JsonException or ArgumentException)
         {

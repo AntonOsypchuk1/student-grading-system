@@ -54,10 +54,29 @@ Academic зберігає завдання, рубрики й оцінки. Docu
 sh deployment/init-local.sh
 docker compose --env-file deployment/local/compose.env config --quiet
 docker compose --env-file deployment/local/compose.env up --build -d
+docker compose --env-file deployment/local/compose.env ps
 ```
 
-Додайте згенерований локальний сертифікат CA до довірених на власному комп'ютері та відкрийте `https://localhost:8443` (або налаштований порт). Лише шлюз доступний з хоста через loopback. Для зупинки використовуйте `docker compose --env-file deployment/local/compose.env down` без параметра `-v`.
+Додайте `deployment/local/ca.crt` до довірених кореневих сертифікатів на своєму комп’ютері. Коли вивід `ps` покаже, що `client-app` має стан `healthy`, відкрийте <https://localhost:8443>. Якщо ви змінили `SGS_HTTPS_PORT`, використовуйте налаштований порт. Лише шлюз доступний з хоста через loopback. Для зупинки використовуйте `docker compose --env-file deployment/local/compose.env down` без параметра `-v`.
 
-Фонове атомарне оцінювання вимкнено за замовчуванням. Для офлайн-перевірок не додавайте ключі модельних провайдерів.
+### Локальні змінні середовища
+
+Під час першого запуску `deployment/init-local.sh` створює `deployment/local/compose.env` і TLS-сертифікати. Редагуйте цей файл локально та передавайте його через `--env-file` у командах Compose. Файл виключено з Git. Для повторного запуску використовуйте наявний файл із паролем PostgreSQL, секретом JWT і ключами внутрішніх сервісів. Порт вебінтерфейсу задає `SGS_HTTPS_PORT` (типово `8443`).
+
+Для запуску інтерфейсу без запитів до моделей залиште ключі провайдерів порожніми та `SGS_ATOMIC_EVALUATION_ENABLED=false` (типове значення).
+
+Щоб увімкнути фонове оцінювання через OpenRouter, задайте у `compose.env` такі змінні:
+
+| Змінна | Значення |
+| --- | --- |
+| `SGS_ATOMIC_EVALUATION_ENABLED` | `true` |
+| `SGS_MODEL_PROVIDER` | `OpenRouter` |
+| `SGS_OPENROUTER_MODEL` | Ідентифікатор моделі в OpenRouter |
+| `SGS_OPENROUTER_API_KEY` | Ваш ключ OpenRouter |
+| `SGS_ATOMIC_MODEL_PROVIDER` | Ідентифікатор провайдера, який обслуговує вибрану модель в OpenRouter |
+| `SGS_OPENROUTER_MAX_TOKENS` | Максимальна кількість токенів відповіді, типово `8000` |
+| `SGS_ATOMIC_REVIEW_BUDGET` | Ліміт додаткових перевірок, типово `3` |
+
+Після редагування перевірте конфігурацію через `docker compose --env-file deployment/local/compose.env config --quiet` і застосуйте її через `docker compose --env-file deployment/local/compose.env up -d`. Запити до OpenRouter можуть бути платними.
 
 [MIT © Осипчук Антон Олексійович](https://git.ztu.edu.ua/ipz/2021-2025/ipz-21-3/anton-osypchuk/student-grading-system/-/blob/0aaedaa2e4bc5825857a4c40e59de0013de5b946/LICENSE) — посилання на ліцензію початкового проєкту.

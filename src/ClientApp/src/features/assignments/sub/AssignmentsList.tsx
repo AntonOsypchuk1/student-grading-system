@@ -2,16 +2,18 @@ import styled from 'styled-components';
 import {AssignmentDto, assignmentGroupIds} from '../../../types/AssignmentTypes.ts';
 import type {StudentsGroupDto} from '../../../types/GroupTypes.ts';
 import {Link} from "react-router-dom";
+import type {StudentSubmission} from '../../../types/StudentSubmissionTypes.ts';
+import {StudentGrade, StudentStatus} from '../student/StudentSubmissionDisplay.tsx';
+import {publishedGrade} from '../student/studentSubmissionState.ts';
 import {AssignmentStatus} from './AssignmentStatus.tsx';
 
-const List = styled.div<{ $showTeacherStatus: boolean }>`
+const List = styled.div`
     display: grid;
     gap: 1rem;
-    overflow-block: visible;
-    max-height: ${props => props.$showTeacherStatus ? 'none' : '60vh'};
 `;
 
 const AssignmentCard = styled.div`
+    position: relative;
     padding: 1.5rem;
     border: 1px solid ${props => props.theme.colors.gray[300]};
     border-radius: 8px;
@@ -30,10 +32,35 @@ const AssignmentLink = styled(Link)`
     color: inherit;
 `;
 
+const StudentAssignmentLink = styled(AssignmentLink)`
+    &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 8px;
+    }
+
+    &:focus-visible::after {
+        outline: 2px solid ${p => p.theme.colors.primary};
+        outline-offset: 2px;
+    }
+`;
+
+const SubmissionLink = styled(Link)`
+    position: relative;
+    color: ${p => p.theme.colors.primary};
+    font-weight: 600;
+
+    &:hover {
+        text-decoration: underline;
+    }
+`;
+
 const Title = styled.h3`
     font-size: 1.125rem;
     color: ${props => props.theme.colors.gray[800]};
     margin: 0 0 0.5rem 0;
+    overflow-wrap: anywhere;
 `;
 
 const Description = styled.p`
@@ -43,15 +70,26 @@ const Description = styled.p`
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
-    //overflow: hidden;
+    overflow: hidden;
 `;
 
 const Meta = styled.div`
     display: flex;
     flex-wrap: wrap;
-    gap: 1rem;
+    align-items: center;
+    gap: .5rem 1rem;
     font-size: 0.875rem;
     color: ${props => props.theme.colors.gray[500]};
+`;
+
+const UpcomingDeadline = styled.span`
+    display: inline-block;
+    margin-inline-start: .375rem;
+    padding: .125rem .375rem;
+    border-radius: 4px;
+    color: ${p => p.theme.colors.primaryHover};
+    background: ${p => p.theme.colors.primary}15;
+    font-weight: 600;
 `;
 
 const FallbackItem = styled.div`
@@ -64,9 +102,15 @@ interface AssignmentsListProps {
   assignments: AssignmentDto[];
   showTeacherStatus?: boolean;
   groups?: StudentsGroupDto[];
+  student?: {
+    latest?: ReadonlyMap<string, StudentSubmission>;
+    statusUnavailable?: boolean;
+    courseTitles?: ReadonlyMap<string, string>;
+    upcomingDeadlineIds?: ReadonlySet<string>;
+  };
 }
 
-export function AssignmentsList({assignments, showTeacherStatus = false, groups = []}: AssignmentsListProps) {
+export function AssignmentsList({assignments, showTeacherStatus = false, groups = [], student}: AssignmentsListProps) {
   if (!assignments?.length) {
     return (
       <FallbackItem>
@@ -76,8 +120,41 @@ export function AssignmentsList({assignments, showTeacherStatus = false, groups 
   }
 
   return (
-    <List $showTeacherStatus={showTeacherStatus}>
+    <List>
       {assignments.map(assignment => {
+        const path = `/assignments/${assignment.id}`;
+        if (student) {
+          const submission = student.latest?.get(assignment.id);
+          const courseTitle = student.courseTitles?.get(assignment.courseId);
+          const pastDue = Date.parse(assignment.dueDate) < Date.now();
+          return (
+            <AssignmentCard key={assignment.id}>
+              <Title><StudentAssignmentLink to={path}>{assignment.title}</StudentAssignmentLink></Title>
+              <Meta>
+                {courseTitle && <span>{courseTitle}</span>}
+                <span>
+                  Строк: {new Date(assignment.dueDate).toLocaleDateString('uk-UA')}
+                  {student.upcomingDeadlineIds?.has(assignment.id) && (
+                    <UpcomingDeadline>Найближчий дедлайн</UpcomingDeadline>
+                  )}
+                </span>
+                <span>Макс. спроб: {assignment.maxAttempts}</span>
+                {student.latest ? (
+                  <StudentStatus submission={submission} pastDue={pastDue}/>
+                ) : (
+                  <span>{student.statusUnavailable ? 'Статус недоступний' : 'Завантаження статусу…'}</span>
+                )}
+                {publishedGrade(submission) !== null && <span>Оцінка: <StudentGrade submission={submission}/></span>}
+                {submission ? (
+                  <SubmissionLink to={`${path}/submission?document=${submission.id}`}>Переглянути подання</SubmissionLink>
+                ) : student.latest && !pastDue ? (
+                  <SubmissionLink to={path}>Здати роботу</SubmissionLink>
+                ) : null}
+              </Meta>
+            </AssignmentCard>
+          );
+        }
+
         const groupIds = assignmentGroupIds(assignment);
         const groupNames = groups.filter(group => groupIds.includes(group.id)).map(group => group.name);
         return (

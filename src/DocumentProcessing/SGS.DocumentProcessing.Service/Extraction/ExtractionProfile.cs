@@ -33,7 +33,18 @@ public sealed class ExtractionProfile
             Architecture = RuntimeInformation.ProcessArchitecture.ToString()
         });
         string? cachePath = configuration["DocumentVisualEvidence:CachePath"];
-        if (!string.IsNullOrWhiteSpace(cachePath))
+        bool liveRecognition = configuration.GetValue<bool>("DocumentVisualEvidence:Enabled");
+        if (liveRecognition && !string.IsNullOrWhiteSpace(cachePath))
+        {
+            throw new InvalidOperationException("Choose either frozen visual evidence or live visual recognition, not both.");
+        }
+
+        if (liveRecognition)
+        {
+            LiveVision = new LiveVisualEvidence(configuration);
+            definition += ":live-vision:" + LiveVision.Fingerprint;
+        }
+        else if (!string.IsNullOrWhiteSpace(cachePath))
         {
             VisualEvidence = new CachedVisualEvidence(cachePath);
             definition += ":" + VisualEvidence.Fingerprint;
@@ -44,4 +55,5 @@ public sealed class ExtractionProfile
     public ChunkingOptions Chunking { get; }
     public string Id { get; }
     internal CachedVisualEvidence? VisualEvidence { get; }
+    internal LiveVisualEvidence? LiveVision { get; }
 }

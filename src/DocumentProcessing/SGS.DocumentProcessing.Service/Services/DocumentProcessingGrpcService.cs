@@ -68,9 +68,16 @@ public sealed class DocumentProcessingGrpcService(DiskDocumentStore store, IDocu
             var result = request.Mode == DocumentExtractionMode.Native
                 ? await processor.ProcessAsync(metadata.FileName, bytes, profile.Chunking, token)
                 : await processor.ProcessWithOcrAsync(metadata.FileName, bytes, profile.Chunking, token);
-            if (request.Mode == DocumentExtractionMode.Ocr && profile.VisualEvidence is { } visualEvidence)
+            if (request.Mode == DocumentExtractionMode.Ocr)
             {
-                result = await visualEvidence.EnrichAsync(bytes, result, chunker, profile.Chunking, token);
+                if (profile.LiveVision is { } liveVision)
+                {
+                    result = await liveVision.EnrichAsync(bytes, result, chunker, profile.Chunking, token);
+                }
+                else if (profile.VisualEvidence is { } visualEvidence)
+                {
+                    result = await visualEvidence.EnrichAsync(bytes, result, chunker, profile.Chunking, token);
+                }
             }
             var snapshot = ExtractionSnapshotMapper.Map(metadata, snapshotId, profile.Id, request.Mode, result);
             await store.SaveSnapshotAsync(snapshot, result, token);

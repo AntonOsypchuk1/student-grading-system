@@ -34,14 +34,14 @@ const SelectContainer = styled.div`
     position: relative;
 `;
 
-const StyledSelect = styled.select<{ hasError: boolean }>`
+const StyledSelect = styled.select<{ $hasError: boolean }>`
     width: 100%;
     padding: 0.625rem 1rem;
     padding-right: 2.5rem;
     border-radius: 0.5rem;
     appearance: none;
     background-color: ${props => props.theme.colors.white};
-    border: 1px solid ${props => props.hasError ?
+    border: 1px solid ${props => props.$hasError ?
             props.theme.colors.danger :
             props.theme.colors.gray[300]};
     transition: all ${props => props.theme.transitions.default};
@@ -49,7 +49,7 @@ const StyledSelect = styled.select<{ hasError: boolean }>`
 
     &:focus {
         outline: none;
-        box-shadow: 0 0 0 2px ${props => props.hasError ?
+        box-shadow: 0 0 0 2px ${props => props.$hasError ?
                 `${props.theme.colors.danger}33` :
                 `${props.theme.colors.primary}33`};
     }
@@ -88,7 +88,7 @@ export function FormSelect({
         <StyledSelect
           {...register(name, rules)}
           id={name}
-          hasError={Boolean(errors[name])}
+          $hasError={Boolean(errors[name])}
           defaultValue={defaultValue}
           disabled={disabled}
         >

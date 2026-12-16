@@ -110,40 +110,43 @@ export function RequirementReview({item,model,pageCount,decision=emptyDecision,r
   onChange: (decision:Decision)=>void; onPage: (page:number)=>void;
 }) {
   const {definition,verified,initial,verifier,credit} = item;
-  const suggested=supported(verified.effectiveState)?credit:0;
+  const suggested=supported(verified?.effectiveState ?? '')?credit:0;
   const points=enteredPoints(decision.points,credit);
   const invalidPoints=decision.points.trim()!=='' && points===null;
   const maximumLabel=String(credit).replace('.', ',');
   const mandatoryNote=needsNote(item,points);
   return <ItemPanel id={`requirement-${definition.id}`}>
     <RequirementHeading>{definition.requirement}</RequirementHeading>
+    {initial && verified && <>
     <ResultLine>
       <strong>Рекомендація ШІ · E2 {formatPoints(suggested)} / {formatPoints(credit)} б.</strong>
       <JudgmentState $state={verified.effectiveState}>{stateLabel(verified.effectiveState)}</JudgmentState>
     </ResultLine>
     {item.disputed && <Hint>Розбіжність між E1 і додатковою перевіркою.</Hint>}
-    {verified.issue && <Hint>Є зауваження до доказів. Деталі в поясненні ШІ.</Hint>}
+    {verified.issue && <Hint>Є зауваження до доказів. Перегляньте стан після перевірки.</Hint>}
     <Details><summary>Пояснення ШІ та порівняння E1 / E2</summary>
       <Reasoning>
         <ReasoningStage>
-          <strong>E2 · {stateLabel(verified.effectiveState)}</strong>
-          <InlineText>{verified.judgment.explanation}</InlineText>
-          {verified.issue && <Hint>Код проблеми: {verified.issue}</Hint>}
-          <Hint>Стан судження: {verified.judgment.state} · Невизначеність: {numberOrDash(verified.uncertainty)} · Семантична: {numberOrDash(verified.semanticUncertainty)} · Вилучення: {numberOrDash(verified.extractionUncertainty)}</Hint>
-          {verified.factors.length>0 && <Hint>Фактори: {verified.factors.join(', ')}</Hint>}
-          <Evidence judgment={verified.judgment} stage="E2" model={model} pageCount={pageCount} onPage={onPage}/>
-        </ReasoningStage>
-        <ReasoningStage>
-          <strong>E1 · {stateLabel(initial.effectiveState)}</strong>
+          <strong>E1 · {stateLabel(initial.judgment.state)}</strong>
           <InlineText>{initial.judgment.explanation}</InlineText>
           <Evidence judgment={initial.judgment} stage="E1" model={model} pageCount={pageCount} onPage={onPage}/>
         </ReasoningStage>
-        {verifier ? <Details><summary>Додаткова перевірка · {stateLabel(verifier.state)}</summary>
-          <InlineText>{verifier.explanation}</InlineText>
-          <Evidence judgment={verifier} stage="додаткова перевірка" model={model} pageCount={pageCount} onPage={onPage}/>
-        </Details> : <Hint>Окремий висновок додаткової перевірки відсутній.</Hint>}
+        <ReasoningStage>
+          <strong>E2 · Додаткова перевірка</strong>
+          {verifier ? <>
+            <JudgmentState $state={verifier.state}>{stateLabel(verifier.state)}</JudgmentState>
+            <InlineText>{verifier.explanation}</InlineText>
+            <Evidence judgment={verifier} stage="E2" model={model} pageCount={pageCount} onPage={onPage}/>
+          </> : <Hint>Окремий висновок перевірки для цієї вимоги відсутній.</Hint>}
+        </ReasoningStage>
+        <Details><summary>Стан після перевірки</summary>
+          <Hint>Стан: {stateLabel(verified.effectiveState)} · Невизначеність: {numberOrDash(verified.uncertainty)} · Семантична: {numberOrDash(verified.semanticUncertainty)} · Вилучення: {numberOrDash(verified.extractionUncertainty)}</Hint>
+          {verified.issue && <Hint>Код проблеми: {verified.issue}</Hint>}
+          {verified.factors.length > 0 && <Hint>Фактори: {verified.factors.join(', ')}</Hint>}
+        </Details>
       </Reasoning>
     </Details>
+    </>}
     <Details><summary>Умова зарахування</summary>
       <InlineText>{definition.evidenceRule}</InlineText>
       {definition.points!==credit && <Hint>Бали в критерії: {formatPoints(definition.points)}. У загальній оцінці враховано вагу критерію.</Hint>}

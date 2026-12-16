@@ -58,12 +58,19 @@ public sealed class AtomicEvaluationBatchTests : IAsyncLifetime
         _db.ChangeTracker.Clear();
     }
 
-    private Guid AddDocument(Guid? assignment = null, string name = "work.pdf")
+    private Guid AddDocument(Guid? assignment = null, string name = "work.pdf", Guid? student = null,
+        DateTime? uploadedAt = null)
     {
         var id = Guid.NewGuid();
+        var userId = student ?? Guid.NewGuid();
+        if (student is null)
+        {
+            _db.Users.Add(new User { Id = userId, Login = userId.ToString(), FullName = "Student",
+                Email = $"{userId}@example.invalid", Role = UserRole.Student, PasswordHash = "unused" });
+        }
         _db.Documents.Add(new Document { Id = id, AssignmentId = assignment ?? _assignment,
-            UserId = _student, AttemptNumber = 1, FileName = name, FilePath = "dp-v1:" + _storageId,
-            UploadedAt = DateTime.UtcNow });
+            UserId = userId, AttemptNumber = 1, FileName = name, FilePath = "dp-v1:" + _storageId,
+            UploadedAt = uploadedAt ?? DateTime.UtcNow });
         return id;
     }
 
@@ -102,6 +109,65 @@ public sealed class AtomicEvaluationBatchTests : IAsyncLifetime
         Assert.Null(await Service(reloaded).GetBatchAsync(_student, command.BatchId, default));
         Assert.Null(await Service(reloaded).CancelBatchAsync(_student, command.BatchId, default));
         Assert.Null(await Service(reloaded).ListBatchesAsync(_student, _assignment, default));
+    }
+
+    [Fact]
+    public async Task OnlyLatestAttemptCanStartNewEvaluation()
+    {
+        var now = DateTime.UtcNow;
+        Guid earlier = AddDocument(student: _student, uploadedAt: now.AddMinutes(-1));
+        Guid latest = AddDocument(student: _student, uploadedAt: now);
+        await _db.SaveChangesAsync();
+
+        var service = Service(_db);
+        var single = await service.EnqueueAsync(_teacher, earlier, _version.Id, default);
+        Assert.Equal(AtomicEvaluationAdmissionResult.Conflict, single.Result);
+
+        var batch = await service.EnqueueBatchAsync(_teacher, Command(earlier, latest), default);
+        Assert.Equal(new[] { "Conflict", "Accepted" }, batch.Batch!.Entries.Select(entry => entry.Admission));
+        Assert.Equal(latest, (await _db.AtomicEvaluationJobs.SingleAsync()).DocumentId);
+    }
+
+    [Fact]
+    public async Task RerunPreservesThePreviousJobAndUsesTheLatestPublishedRubric()
+    {
+        Guid documentId = AddDocument();
+        await _db.SaveChangesAsync();
+        var service = Service(_db);
+        var original = (await service.EnqueueAsync(_teacher, documentId, _version.Id, default)).Job!;
+        Assert.Equal(AtomicEvaluationAdmissionResult.Conflict,
+            (await service.RerunAsync(_teacher, original.Id, default)).Result);
+        Assert.Equal(AtomicEvaluationAdmissionResult.NotFound,
+            (await service.RerunAsync(_student, original.Id, default)).Result);
+
+        var previous = await _db.AtomicEvaluationJobs.SingleAsync(j => j.Id == original.Id);
+        previous.Start();
+        previous.Finish(AtomicEvaluationStatus.ReviewRequired, null);
+        var latest = AtomicRubricDefinitionCodec.CreateVersion(_assignment, _teacher,
+            AtomicRubricDefinitionCodec.Read(_version));
+        _db.AtomicRubricVersions.Add(latest);
+        await _db.SaveChangesAsync();
+
+        var rerun = await service.RerunAsync(_teacher, original.Id, default);
+        Assert.Equal(AtomicEvaluationAdmissionResult.Accepted, rerun.Result);
+        Assert.Equal(latest.Id, rerun.Job!.RubricVersionId);
+        Assert.Equal("Queued", rerun.Job.Status);
+        Assert.Equal(original.Id, (await _db.AtomicEvaluationJobs.SingleAsync(j => j.Id == rerun.Job.Id)).PreviousJobId);
+        Assert.Equal(rerun.Job.Id, (await service.GetByDocumentAsync(_teacher, documentId, default))!.Id);
+        Assert.Equal("ReviewRequired", (await service.GetAsync(_teacher, original.Id, default))!.Status);
+
+        var replay = await service.RerunAsync(_teacher, original.Id, default);
+        Assert.Equal(AtomicEvaluationAdmissionResult.Existing, replay.Result);
+        Assert.Equal(rerun.Job.Id, replay.Job!.Id);
+        Assert.Equal(2, await _db.AtomicEvaluationJobs.CountAsync());
+
+        var current = await _db.AtomicEvaluationJobs.SingleAsync(j => j.Id == rerun.Job.Id);
+        current.Start();
+        current.Finish(AtomicEvaluationStatus.ReviewRequired, null);
+        current.MarkFinalized();
+        await _db.SaveChangesAsync();
+        Assert.Equal(AtomicEvaluationAdmissionResult.Conflict,
+            (await service.RerunAsync(_teacher, current.Id, default)).Result);
     }
 
     [Fact]
