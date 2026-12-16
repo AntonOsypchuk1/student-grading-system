@@ -37,3 +37,5 @@ export const finalizeAtomicReview = async (jobId: string, command: FinalizeAtomi
   (await api.post<AtomicPublishedReview>(`${base}/${jobId}/finalize`, command)).data;
 export const startAtomicEvaluation = async (documentId: string, rubricVersionId: string) =>
   (await api.post<AtomicEvaluationJob>(`${base}/documents/${documentId}`, {rubricVersionId})).data;
+export const rerunAtomicEvaluation = async (jobId: string) =>
+  (await api.post<AtomicEvaluationJob>(`${base}/${jobId}/rerun`)).data;

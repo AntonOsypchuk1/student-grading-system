@@ -13,7 +13,7 @@ public enum AtomicEvaluationStatus
     Finalized = 8
 }
 
-/// <summary>One explicit grading attempt per submitted document. Never an approved grade.</summary>
+/// <summary>One explicit grading attempt for a submitted document. Never an approved grade.</summary>
 public sealed class AtomicEvaluationJob
 {
     private AtomicEvaluationJob()
@@ -22,7 +22,7 @@ public sealed class AtomicEvaluationJob
 
     public AtomicEvaluationJob(Guid documentId, Guid assignmentId, Guid rubricVersionId,
         Guid requestedByUserId, string storageId, string model, string provider, int maxTokens,
-        int reviewBudget)
+        int reviewBudget, Guid? previousJobId = null)
     {
         Id = Guid.NewGuid();
         DocumentId = documentId;
@@ -34,12 +34,14 @@ public sealed class AtomicEvaluationJob
         Provider = provider;
         MaxTokens = maxTokens;
         ReviewBudget = reviewBudget;
+        PreviousJobId = previousJobId;
         CreatedAtUtc = DateTime.UtcNow;
         Status = AtomicEvaluationStatus.Queued;
     }
 
     public Guid Id { get; private set; }
     public Guid DocumentId { get; private set; }
+    public Guid? PreviousJobId { get; private set; }
     public Guid AssignmentId { get; private set; }
     public Guid RubricVersionId { get; private set; }
     public Guid RequestedByUserId { get; private set; }
@@ -58,9 +60,12 @@ public sealed class AtomicEvaluationJob
     public byte[]? ExtractionPayload { get; private set; }
     public byte[]? ResponsePayload { get; private set; }
 
-    public void MarkFinalized()
+    public bool CanFinalizeManually() => Status is AtomicEvaluationStatus.NoScore or AtomicEvaluationStatus.Failed
+        or AtomicEvaluationStatus.Cancelled or AtomicEvaluationStatus.Interrupted;
+
+    public void MarkFinalized(bool manual = false)
     {
-        if (Status != AtomicEvaluationStatus.ReviewRequired)
+        if (manual ? !CanFinalizeManually() : Status != AtomicEvaluationStatus.ReviewRequired)
         {
             throw new InvalidOperationException("Only a reviewable evaluation may be finalized.");
         }

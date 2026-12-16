@@ -36,6 +36,16 @@ for (const entry of dataset) test(`${entry.assignmentId}: render every experimen
   assert.ok(Math.abs(reviewProgress(m,decisions).score-d.maxScore)<1e-8);
   assert.equal(buildReviewCommand(m,decisions,'').decisions.length,allItems(m).length);
 });
+test('manual grading uses rubric weights and requires explicit scores and notes', () => {
+  const result = {...fixture(), availability:'manual', initial:null, verified:null};
+  const model = buildReviewModel(result);
+  assert.ok(model?.manual);
+  assert.ok(allItems(model).every(item => !item.verified && !item.initial));
+  assert.equal(buildReviewCommand(model, decide(model, false), ''), null);
+  const command = buildReviewCommand(model, decide(model, false, 'Reviewed the PDF.'), '');
+  assert.equal(command.manual, true);
+  assert.ok(command.decisions.every(decision => decision.points === 0));
+});
 test('non-equal rubric weights, explicit zero and incomplete selection',()=>{
   const m=buildReviewModel(fixture());assert.deepEqual(allItems(m).map(i=>i.credit),[10,15,75]);
   assert.equal(buildReviewCommand(m,{},''),null);

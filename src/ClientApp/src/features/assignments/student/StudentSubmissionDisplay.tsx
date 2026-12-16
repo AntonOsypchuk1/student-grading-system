@@ -1,14 +1,31 @@
 import styled from 'styled-components';
 import {Hint, Panel, Row} from '../setup/SetupStyles.ts';
 import type {StudentPublishedAssessment, StudentSubmission} from '../../../types/StudentSubmissionTypes.ts';
-import {publishedGrade, studentStatusLabels} from './studentSubmissionState.ts';
+import {publishedGrade, publishedGradeBand, studentStatusLabels} from './studentSubmissionState.ts';
 
-const Status = styled.span<{$published:boolean}>`
-  display: inline-block; padding: .2rem .45rem; border-radius: 4px; font-size: .875rem;
-  color: ${p=>p.$published?p.theme.colors.success:p.theme.colors.gray[700]};
-  background: ${p=>p.$published?p.theme.colors.success+'20':p.theme.colors.gray[100]};
+const Status = styled.span`
+  display: inline-block;
+  padding: .2rem .45rem;
+  border-radius: 4px;
+  font-size: .875rem;
+  color: ${p => p.theme.colors.gray[700]};
+  background: ${p => p.theme.colors.gray[100]};
 `;
-const Score = styled.strong`font-size: 1.5rem; color: ${p=>p.theme.colors.success}; font-variant-numeric: tabular-nums;`;
+
+const gradeColors = {
+  red: '#b91c1c',
+  yellow: '#854d0e',
+  green: '#166534',
+} as const;
+
+const GradeValue = styled.strong<{$grade: number}>`
+  color: ${p => gradeColors[publishedGradeBand(p.$grade)]};
+  font-variant-numeric: tabular-nums;
+`;
+
+const Score = styled(GradeValue)`
+  font-size: 1.5rem;
+`;
 const Criterion = styled.details`
   padding: .75rem; border: 1px solid ${p=>p.theme.colors.gray[300]}; border-radius: 4px;
   summary { cursor: pointer; }
@@ -22,20 +39,20 @@ export const formatStudentPoints = (points:number) => new Intl.NumberFormat('uk-
 export const formatSubmissionDate = (date:string) => new Date(date).toLocaleString('uk-UA');
 
 export function StudentStatus({submission,pastDue=false}: {submission?:StudentSubmission;pastDue?:boolean}) {
-  return <Status $published={publishedGrade(submission)!==null}>{submission
+  return <Status>{submission
     ? studentStatusLabels[submission.status] ?? 'Результат недоступний'
     : pastDue ? 'Строк сплив' : 'Не подано'}</Status>;
 }
 export function StudentGrade({submission}: {submission?:StudentSubmission}) {
   const grade=publishedGrade(submission);
-  return grade===null ? <Hint as="span">—</Hint> : <strong>{formatStudentPoints(grade)} / 100</strong>;
+  return grade===null ? <Hint as="span">—</Hint> : <GradeValue $grade={grade}>{formatStudentPoints(grade)} / 100</GradeValue>;
 }
 export function StudentAssessment({assessment}: {assessment:StudentPublishedAssessment}) {
   return <Panel>
     <h3>Результат оцінювання</h3>
     <Hint>Затверджена оцінка</Hint>
-    <Score>{formatStudentPoints(assessment.approvedScore)} / {formatStudentPoints(assessment.maxScore)}</Score>
-    <Hint>Оцінка у відомості: {assessment.publishedGrade} / 100</Hint>
+    <Score $grade={assessment.publishedGrade}>{formatStudentPoints(assessment.approvedScore)} / {formatStudentPoints(assessment.maxScore)}</Score>
+    <Hint>Оцінка у відомості: <GradeValue $grade={assessment.publishedGrade}>{assessment.publishedGrade} / 100</GradeValue></Hint>
     {assessment.publishedAtUtc && <Hint>Виставлено: {formatSubmissionDate(assessment.publishedAtUtc)}</Hint>}
     {assessment.rubricPublishedAtUtc && <Hint>Версія рубрики: {formatSubmissionDate(assessment.rubricPublishedAtUtc)} · {assessment.rubricVersionId?.slice(0,8)}</Hint>}
     {assessment.kind==='legacy' ? <Hint>Для попереднього оцінювання деталізація за вимогами недоступна.</Hint> : <>

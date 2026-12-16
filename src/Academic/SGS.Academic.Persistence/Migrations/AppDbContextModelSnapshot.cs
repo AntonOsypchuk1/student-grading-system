@@ -207,6 +207,9 @@ namespace SGS.DbContext.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("PreviousJobId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Provider")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -240,7 +243,9 @@ namespace SGS.DbContext.Migrations
 
                     b.HasIndex("AssignmentId");
 
-                    b.HasIndex("DocumentId")
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("PreviousJobId")
                         .IsUnique();
 
                     b.HasIndex("RequestedByUserId");
@@ -248,6 +253,10 @@ namespace SGS.DbContext.Migrations
                     b.HasIndex("RubricVersionId");
 
                     b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.HasIndex(new[] { "DocumentId" }, "IX_AtomicEvaluationJobs_InitialDocument")
+                        .IsUnique()
+                        .HasFilter("\"PreviousJobId\" IS NULL");
 
                     b.ToTable("AtomicEvaluationJobs");
                 });
@@ -261,7 +270,7 @@ namespace SGS.DbContext.Migrations
                     b.Property<double>("ApprovedScore")
                         .HasColumnType("double precision");
 
-                    b.Property<double>("CandidateScore")
+                    b.Property<double?>("CandidateScore")
                         .HasColumnType("double precision");
 
                     b.Property<string>("DecisionsJson")
@@ -410,7 +419,7 @@ namespace SGS.DbContext.Migrations
                     b.Property<int?>("EditedGrade")
                         .HasColumnType("integer");
 
-                    b.Property<int>("GeneratedGrade")
+                    b.Property<int?>("GeneratedGrade")
                         .HasColumnType("integer");
 
                     b.Property<bool>("IsFinalized")
@@ -697,6 +706,11 @@ namespace SGS.DbContext.Migrations
                         .HasForeignKey("DocumentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("SGS.Domain.Entities.AtomicEvaluationJob", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousJobId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SGS.Domain.Entities.User", null)
                         .WithMany()

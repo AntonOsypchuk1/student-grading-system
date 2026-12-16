@@ -360,7 +360,7 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents, refreshD
               <Hint>{formatDate(document.uploadedAt)}</Hint>
             </>
           ) : '—'}</Cell>
-          <Cell><Status $status={status}>{statusLabels[status]}</Status>{status==='Unknown'&&job&&<Hint>Останній відомий стан: {statusLabels[job.status]}</Hint>}{outdated&&<Warning>Рубрику оновлено. Повторний запуск недоступний.</Warning>}{admission&&admission!=='Accepted'&&<Hint>{admissionLabels[admission]}</Hint>}</Cell>
+          <Cell><Status $status={status}>{statusLabels[status]}</Status>{status==='Unknown'&&job&&<Hint>Останній відомий стан: {statusLabels[job.status]}</Hint>}{outdated&&<Warning>Є новіша версія рубрики.</Warning>}{admission&&admission!=='Accepted'&&<Hint>{admissionLabels[admission]}</Hint>}</Cell>
           <Cell>{approved?<><strong>{approved.approvedScore} / {approved.maxScore}</strong><Hint>Відомість: {approved.publishedGrade} / 100</Hint></>:status==='Legacy'&&legacy!==null?<strong>{legacy} / 100</strong>:status==='Finalized'?<Hint>{review?.isError?'Оцінка недоступна':'Завантаження…'}</Hint>:'—'}</Cell>
           <Cell>{document ? (
             <OpenSubmissionButton type="button" aria-label={`Деталі подання · ${row.name} · ${fileName}`}

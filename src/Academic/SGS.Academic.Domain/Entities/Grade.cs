@@ -12,8 +12,7 @@ public class Grade : BaseEntity
     [Required]
     public Guid AssignmentId { get; set; }
 
-    [Required]
-    public int GeneratedGrade { get; set; }
+    public int? GeneratedGrade { get; set; }
 
     public int? EditedGrade { get; set; }
 

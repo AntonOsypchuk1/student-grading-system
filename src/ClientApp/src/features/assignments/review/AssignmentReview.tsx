@@ -8,7 +8,7 @@ import {useAssignments} from '../../../hooks/useAssignments.ts';
 import {useCoursesByTeacher} from '../../../hooks/useCourses.ts';
 import {useGroups} from '../../../hooks/useGroups.ts';
 import {useDocuments} from '../../../hooks/useDocuments.ts';
-import {getDocumentEvaluation,getAtomicResult,getAtomicReview,finalizeAtomicReview,startAtomicEvaluation,cancelAtomicJob} from '../../../api/apiEndpoints/AtomicEvaluationApi.ts';
+import {getDocumentEvaluation,getAtomicResult,getAtomicReview,finalizeAtomicReview,startAtomicEvaluation,rerunAtomicEvaluation,cancelAtomicJob} from '../../../api/apiEndpoints/AtomicEvaluationApi.ts';
 import {listRubrics} from '../../../api/apiEndpoints/AtomicRubricApi.ts';
 import {Modal} from '../../../components/shared/Modal.tsx';
 import {AssignmentPage,AssignmentPageHeader,Action,Panel,Row,Field,Hint,ErrorText} from '../setup/SetupStyles.ts';
@@ -103,7 +103,7 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
     enabled:currentJob?.status==='Finalized'&&!job.isError,retry:false,gcTime:0});
   const versions=useQuery({queryKey:['atomicRubrics',assignment.id],queryFn:()=>listRubrics(assignment.id),retry:false});
   const latest=versions.isSuccess?versions.data[0]:undefined;
-  const [confirmation,setConfirmation]=useState<{kind:'start';rubricId:string}|{kind:'cancel';jobId:string}|null>(null);
+  const [confirmation,setConfirmation]=useState<{kind:'start';rubricId:string}|{kind:'cancel'|'rerun';jobId:string}|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [uncertainWrite,setUncertainWrite]=useState(false);
@@ -137,6 +137,10 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
           setError('Стан подання або рубрики змінився. Перевірте дані та підтвердьте запуск знову.');return;
         }
         await updateJob(await startAtomicEvaluation(document.id,confirmation.rubricId));
+      }else if(confirmation.kind==='rerun'){
+        if(currentJob?.id!==confirmation.jobId||!canRerun)return;
+        await updateJob(await rerunAtomicEvaluation(confirmation.jobId));
+        await versions.refetch();
       }else{
         if(currentJob?.id!==confirmation.jobId||!canCancelJob(currentJob.status))return;
         await updateJob(await cancelAtomicJob(confirmation.jobId));
@@ -148,21 +152,24 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
     }finally{gate.current=false;setBusy(false);}
   }
   const canStart=status==='None'&&!!latest&&!versions.isFetching&&!job.isFetching&&!uncertainWrite&&!busy;
+  const canRerun = !!currentJob && !!latest && row.identifiable && status !== 'Unknown' &&
+    currentJob.status !== 'Finalized' && !isActiveJob(currentJob.status) &&
+    document.grade == null && document.isFinalized !== true && !versions.isFetching && !job.isFetching;
   const envelope=result.data;
   const validEnvelope=!!envelope&&!!currentJob&&isJobFor(envelope.job,assignment.id,document.id)&&envelope.job.id===currentJob.id&&envelope.job.rubricVersionId===currentJob.rubricVersionId&&envelope.job.status===currentJob.status;
-  const model=validEnvelope&&envelope.availability==='available'?buildReviewModel(envelope):null;
+  const model=validEnvelope?buildReviewModel(envelope):null;
   const isFinalized=currentJob?.status==='Finalized';
   const stored=isFinalized&&review.isSuccess?review.data:undefined;
   const storedValid=!!stored&&!!model&&!!currentJob&&!!publishedDecisions(model,stored,currentJob.id);
-  const editable=!!model&&currentJob?.status==='ReviewRequired'&&!result.isError&&!job.isError&&!uncertainWrite;
+  const editable=!!model&&(model.manual?!isFinalized:currentJob?.status==='ReviewRequired')&&
+    !result.isError&&!job.isError&&!uncertainWrite&&!busy;
   const legacy=publishedLegacyGrade(row,job.data);
 
   return <AssignmentPage>
     <AssignmentPageHeader><div><h2>Перевірка роботи</h2><Hint>{assignment.title} · {row.name} · {row.groupName}</Hint><Hint>{document.fileName||'PDF'} · {date(document.uploadedAt)}</Hint></div>
-      <Action as={Link} $secondary to={`/assignments/${assignment.id}/evaluation`}>До списку подань</Action>
     </AssignmentPageHeader>
     {error&&<ErrorText role="alert">{error}</ErrorText>}
-    {currentJob&&latest&&currentJob.rubricVersionId!==latest.id&&<Panel><strong>Рубрику оновлено після запуску</strong><Hint>Результат та рішення використовують збережену версію рубрики. Повторне оцінювання або повторне відкриття затвердженої перевірки наразі не підтримується.</Hint></Panel>}
+    {currentJob&&latest&&currentJob.rubricVersionId!==latest.id&&<Panel><strong>Є новіша версія рубрики</strong><Hint>Цей запуск використовує попередню версію.</Hint></Panel>}
     {job.isPending ? <Panel><Hint>Завантаження стану…</Hint></Panel> :
       job.isError||status==='Unknown'||result.isError||isFinalized&&review.isError||uncertainWrite ? <Panel>
       <Hint>Не вдалося підтвердити поточний стан або результат.</Hint>
@@ -170,6 +177,8 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
     </Panel>:null}
     {!job.isError&&currentJob&&<Row><strong>{jobStatuses[currentJob.status]??currentJob.status}</strong><Hint as="span">Версія рубрики: {currentJob.rubricVersionId.slice(0,8)}</Hint>
       {canCancelJob(currentJob.status)&&<Action $secondary disabled={busy||uncertainWrite} onClick={()=>setConfirmation({kind:'cancel',jobId:currentJob.id})}>Скасувати</Action>}
+      {canRerun && <Action $secondary disabled={busy || uncertainWrite}
+        onClick={() => setConfirmation({kind: 'rerun', jobId: currentJob.id})}>Повторити оцінювання</Action>}
     </Row>}
     {!job.isError&&!result.isError&&validEnvelope&&model&&(!isFinalized||storedValid)?
       <ReviewWorkspace key={currentJob!.id} teacherId={teacherId} assignmentId={assignment.id} documentId={document.id}
@@ -188,11 +197,14 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
       </>}</SubmissionPanels>
         {validEnvelope&&<ReviewDiagnostics result={envelope}/>}
       </>}
-    {confirmation&&<Modal title={confirmation.kind==='start'?'Запустити оцінювання ШІ?':'Скасувати оцінювання?'} onCancel={()=>setConfirmation(null)}>
+    {confirmation&&<Modal title={confirmation.kind === 'rerun' ? 'Повторити оцінювання?'
+      : confirmation.kind === 'start' ? 'Запустити оцінювання ШІ?' : 'Скасувати оцінювання?'} onCancel={()=>setConfirmation(null)}>
       <Panel>
         <Hint>{confirmation.kind==='start'
           ?'ШІ оцінить роботу за поточною опублікованою рубрикою. Для цього може знадобитися до двох запитів до моделі. Підсумкові бали затверджує викладач.'
-          :'Скасування не повертає витрати вже виконаних модельних запитів.'}</Hint>
+          : confirmation.kind === 'rerun'
+            ? 'ШІ повторно оцінить подання за найновішою опублікованою рубрикою. Рішення, які ви ще не зберегли, буде втрачено. Новий запуск може потребувати до двох запитів до моделі.'
+            : 'Скасування не повертає витрати вже виконаних модельних запитів.'}</Hint>
         <Row>
           <Action $secondary onClick={()=>setConfirmation(null)}>Назад</Action>
           <Action disabled={busy} onClick={()=>void confirmAction()}>{confirmation.kind==='start'?'Запустити':'Підтвердити'}</Action>
@@ -200,6 +212,18 @@ function ReviewRoute({teacherId,assignment,row}:{teacherId:string;assignment:Ass
       </Panel>
     </Modal>}
   </AssignmentPage>;
+}
+
+function manualReviewReason(result: AtomicEvaluationResult): string {
+  const http = result.modelCalls.find(call => call.httpStatus >= 400)?.httpStatus;
+  if (http === 404) return 'Провайдер моделі повернув HTTP 404. Перевірте доступність вибраної моделі та маршруту.';
+  if (http === 401 || http === 403) return `Провайдер відхилив доступ до моделі (HTTP ${http}).`;
+  if (http === 402) return 'Провайдер моделі відхилив запит через оплату (HTTP 402).';
+  if (http === 429) return 'Провайдер моделі обмежив кількість запитів (HTTP 429).';
+  if (http) return `Запит до провайдера моделі завершився помилкою HTTP ${http}.`;
+  if (result.job.failureCode === 'extraction_unavailable') return 'Не вдалося вилучити текст із PDF для оцінювання ШІ.';
+  if (result.job.failureCode === 'context_too_large') return 'Текст документа перевищив ліміт для оцінювання ШІ.';
+  return 'ШІ не сформував придатної оцінки для цього подання.';
 }
 
 function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,published,editable,onRefresh}:{teacherId:string;assignmentId:string;documentId:string;result:AtomicEvaluationResult;model:ReviewModel;published?:AtomicPublishedReview;editable:boolean;onRefresh:()=>Promise<void>}){
@@ -249,13 +273,20 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
     }finally{gate.current=false;setBusy(false);}
   }
   return <>
+    {model.manual && <Panel>
+      <strong>Ручне оцінювання</strong>
+      <Hint>{manualReviewReason(result)}</Hint>
+      {!readOnly && <Hint>Перегляньте PDF та виставте бали за опублікованою версією рубрики цього запуску.</Hint>}
+    </Panel>}
     <ScoreGrid>
+      {!model.manual && <>
       <Panel><Hint>Первинна оцінка · E1</Hint><Score>{formatPoints(result.initial!.candidateScore)} / {formatPoints(model.maxScore)}</Score></Panel>
       <Panel><Hint>Перевірена оцінка · E2</Hint><Score>{formatPoints(result.verified!.candidateScore)} / {formatPoints(model.maxScore)}</Score></Panel>
       <Panel><Hint>Невизначені бали</Hint><Score>{formatPoints(result.verified!.unresolvedCredit)}</Score></Panel>
+      </>}
       <Panel><Hint>{actual?'Затверджена оцінка':'Бали викладача'}</Hint><Score>{actual?`${formatPoints(actual.approvedScore)} / ${formatPoints(actual.maxScore)}`:progress.selected?`${formatPoints(progress.score)} / ${formatPoints(model.maxScore)}`:'—'}</Score></Panel>
     </ScoreGrid>
-    <Hint>Рубрика оцінювання · {date(result.rubric!.publishedAtUtc)} · {result.rubric!.id.slice(0,8)}. E1 та E2 — результати ШІ, не затверджені оцінки.</Hint>
+    <Hint>Рубрика оцінювання · {date(result.rubric!.publishedAtUtc)} · {result.rubric!.id.slice(0,8)}{!model.manual && '. E1 та E2 — результати ШІ, не затверджені оцінки.'}</Hint>
     <SubmissionPanels documentId={documentId} result={result}>{goToPage=><>
         <Panel><h3>Критерії оцінювання</h3><CriterionNav>{model.criteria.map(c=>{
           const complete=c.items.filter(i=>decisionComplete(i,activeDecisions[i.definition.id])).length;
@@ -271,11 +302,11 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
     </>}</SubmissionPanels>
     {error&&<ErrorText role="alert">{error}</ErrorText>}
     {!readOnly&&<Panel as="footer"><Row style={{justifyContent:'space-between'}}><div><strong>{progress.complete} / {progress.total} вимог перевірено</strong><Hint>Попередні бали викладача: {formatPoints(progress.score)} / {formatPoints(model.maxScore)}</Hint></div>
-      {blocked?<Action $secondary disabled={busy} onClick={async()=>{await onRefresh();const current=cache.getQueryState<AtomicEvaluationJob|null>(['atomicEvaluationJobs',teacherId,assignmentId,documentId]);if(current?.status==='success'&&current.data?.id===result.job.id&&current.data.status==='ReviewRequired'){setBlocked(false);setError('Перевірку ще не затверджено.');}}}>Оновити стан</Action>:<Action disabled={disabled||!command} onClick={()=>setConfirm(true)}>Затвердити оцінку</Action>}</Row>
+      {blocked?<Action $secondary disabled={busy} onClick={async()=>{await onRefresh();const current=cache.getQueryState<AtomicEvaluationJob|null>(['atomicEvaluationJobs',teacherId,assignmentId,documentId]);if(current?.status==='success'&&current.data?.id===result.job.id&&(model.manual ? current.data.status!=='Finalized' && !isActiveJob(current.data.status) : current.data.status==='ReviewRequired')){setBlocked(false);setError('Перевірку ще не затверджено.');}}}>Оновити стан</Action>:<Action disabled={disabled||!command} onClick={()=>setConfirm(true)}>Затвердити оцінку</Action>}</Row>
       <Progress value={progress.complete} max={progress.total} aria-label="Перевірено вимог"/>
       <Hint>Виставте бали за кожну вимогу. Підсумкова оцінка — сума ваших балів. Затвердження незворотне.</Hint>
     </Panel>}
-    <ReviewDiagnostics result={result}/>
+    {!model.manual && <ReviewDiagnostics result={result}/>}
     {confirm&&<Modal title="Затвердити оцінку?" onCancel={()=>setConfirm(false)}>
       <Panel>
         <Score>{formatPoints(progress.score)} / {formatPoints(model.maxScore)}</Score>

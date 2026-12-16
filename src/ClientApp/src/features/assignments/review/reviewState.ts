@@ -4,8 +4,8 @@ import type {AtomicEvaluationResult, AtomicEvaluationPass, AtomicItemEvaluation,
 
 export interface ReviewItem {
   definition: AtomicItemDefinition;
-  initial: AtomicItemEvaluation;
-  verified: AtomicItemEvaluation;
+  initial?: AtomicItemEvaluation;
+  verified?: AtomicItemEvaluation;
   verifier: AtomicJudgment | undefined;
   credit: number;
   requiresNote: boolean;
@@ -17,7 +17,7 @@ export interface ReviewCriterion {
   recommended: boolean;
   mandatory: boolean;
 }
-export interface ReviewModel {criteria: ReviewCriterion[]; maxScore: number; evidence: Map<string, AtomicEvidenceFragment>}
+export interface ReviewModel {criteria: ReviewCriterion[]; maxScore: number; manual?: boolean; evidence: Map<string, AtomicEvidenceFragment>}
 export interface Decision {points: string; note: string}
 export type Decisions = Record<string, Decision | undefined>;
 export const emptyDecision: Decision = {points: '', note: ''};
@@ -32,7 +32,7 @@ export const validNote = (value: string, limit: number) => value.length <= limit
 // Same condition as AtomicGradeReviewService.Resolve. A changed decision or
 // uncertain/invalid evidence must have an explicit explanation, including 0 points.
 export function needsNote(item: ReviewItem, points: number | null): boolean {
-  const suggested = supported(item.verified.effectiveState) ? item.credit : 0;
+  const suggested = supported(item.verified?.effectiveState ?? '') ? item.credit : 0;
   return item.requiresNote || (points !== null && !same(points,suggested));
 }
 export function enteredPoints(value: string, maximum: number): number | null {
@@ -60,38 +60,42 @@ function passItems(pass: AtomicEvaluationPass, definitions: AtomicCriterionDefin
 // Fail closed on inconsistent projections; no approximate/synthetic grades.
 export function buildReviewModel(result: AtomicEvaluationResult): ReviewModel | null {
   const {rubric, initial, verified, job} = result;
-  if (result.availability !== 'available' || !rubric || !initial || !verified ||
-      rubric.id !== job.rubricVersionId || rubric.assignmentId !== job.assignmentId) return null;
+  const manual = result.availability === 'manual';
+  if (!rubric || (!manual && (result.availability !== 'available' || !initial || !verified)) ||
+      (manual && (initial || verified)) || rubric.id !== job.rubricVersionId ||
+      rubric.assignmentId !== job.assignmentId) return null;
   const {criteria,maxScore} = rubric.definition;
-  if (!positive(maxScore) || !same(initial.maxScore,maxScore) || !same(verified.maxScore,maxScore) ||
-      !criteria.length || criteria.length > 50 || new Set(criteria.map(c=>c.id)).size !== criteria.length) return null;
+  if (!positive(maxScore) || (initial && !same(initial.maxScore,maxScore)) ||
+      (verified && !same(verified.maxScore,maxScore)) || !criteria.length || criteria.length > 50 || new Set(criteria.map(c=>c.id)).size !== criteria.length) return null;
   const totalWeight = criteria.reduce((sum,c)=>sum+c.weight,0);
   if (!positive(totalWeight)) return null;
-  const first = passItems(initial,criteria), last = passItems(verified,criteria);
-  if (!first || !last || first.size > 100 || !first.size) return null;
+  const first = initial && passItems(initial,criteria), last = verified && passItems(verified,criteria);
+  const itemIds = criteria.flatMap(criterion => criterion.items.map(item => item.id));
+  if ((!manual && (!first || !last)) || !itemIds.length || itemIds.length > 100 ||
+      new Set(itemIds).size !== itemIds.length) return null;
   const evidence = new Map(result.evidence.map(fragment=>[fragment.id,fragment]));
   if (evidence.size !== result.evidence.length) return null;
   const verifier = new Map((result.verification?.verifierJudgments ?? []).map(j=>[j.itemId,j]));
   const disputes = new Set(result.verification?.disputedItemIds ?? []);
-  const plan = new Map((verified.reviewPlan?.decisions ?? []).map(d=>[d.criterionId,d]));
+  const plan = new Map((verified?.reviewPlan?.decisions ?? []).map(d=>[d.criterionId,d]));
   const joined: ReviewCriterion[] = [];
   for (const criterion of criteria) {
     if (!positive(criterion.maxScore) || !positive(criterion.weight) || !criterion.items.length ||
         !same(criterion.items.reduce((sum,item)=>sum+item.points,0),criterion.maxScore)) return null;
     const items: ReviewItem[] = [];
     for (const definition of criterion.items) {
-      const e1 = first.get(definition.id)!, e2 = last.get(definition.id)!;
+      const e1 = first?.get(definition.id), e2 = last?.get(definition.id);
       const credit = maxScore*(criterion.weight/totalWeight)*(definition.points/criterion.maxScore);
-      if (!positive(definition.points) || !positive(credit) || !same(e2.effectiveCredit,credit)) return null;
+      if (!positive(definition.points) || !positive(credit) || (e2 && !same(e2.effectiveCredit,credit))) return null;
       const disputed = disputes.has(definition.id);
-      const requiresNote = uncertain(e2.effectiveState) || !!e2.issue || e2.judgment.unresolvedEvidenceIds.length > 0 ||
+      const requiresNote = !e2 || uncertain(e2.effectiveState) || !!e2.issue || e2.judgment.unresolvedEvidenceIds.length > 0 ||
         e2.judgment.distinctProof?.referenceResolved === false || disputed;
       items.push({definition, initial:e1, verified:e2, verifier:verifier.get(definition.id), credit, disputed, requiresNote});
     }
     joined.push({definition:criterion,items,recommended:plan.get(criterion.id)?.recommended === true,
       mandatory:plan.get(criterion.id)?.mandatory === true});
   }
-  return {criteria:joined,maxScore,evidence};
+  return {criteria:joined,maxScore,evidence,manual};
 }
 
 export function evidenceReferences(judgment: AtomicJudgment, evidence: ReadonlyMap<string, AtomicEvidenceFragment>) {
@@ -115,7 +119,7 @@ export function reviewProgress(model: ReviewModel, decisions: Decisions) {
 export function buildReviewCommand(model: ReviewModel, decisions: Decisions, note: string): FinalizeAtomicReviewCommand | null {
   const items = model.criteria.flatMap(c=>c.items);
   if (!validNote(note,2000) || !items.every(item=>decisionComplete(item,decisions[item.definition.id]))) return null;
-  return {decisions:items.map(item=>{const d=decisions[item.definition.id]!;return {itemId:item.definition.id,points:enteredPoints(d.points,item.credit)!,...(d.note.trim()?{note:d.note.trim()}:{})};}),...(note.trim()?{note:note.trim()}:{})};
+  return {...(model.manual ? {manual: true} : {}),decisions:items.map(item=>{const d=decisions[item.definition.id]!;return {itemId:item.definition.id,points:enteredPoints(d.points,item.credit)!,...(d.note.trim()?{note:d.note.trim()}:{})};}),...(note.trim()?{note:note.trim()}:{})};
 }
 export function publishedDecisions(model: ReviewModel, review: AtomicPublishedReview, jobId: string): Decisions | null {
   if (review.jobId !== jobId || !same(review.maxScore,model.maxScore) || !Number.isFinite(review.approvedScore) ||

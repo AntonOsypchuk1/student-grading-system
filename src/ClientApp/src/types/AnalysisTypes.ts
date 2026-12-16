@@ -42,7 +42,7 @@ export interface GradeDto {
   id: string;
   documentId: string;
   assignmentId: string;
-  generatedGrade: number;
+  generatedGrade: number | null;
   editedGrade: number | null;
   isFinalized: boolean;
 }

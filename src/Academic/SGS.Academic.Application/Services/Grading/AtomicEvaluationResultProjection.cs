@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Google.Protobuf;
 using SemanticAnalysis.Service.Protos;
 using SGS.Application.DTOs;
 using SGS.DocumentProcessing.Contracts;
@@ -20,12 +21,29 @@ internal static partial class AtomicEvaluationResultProjection
         string? integrityFailure = null) => new(job, availability, integrityFailure, null, null,
             null, null, null, null, [], []);
 
-    internal static AtomicEvaluationResultDto Create(AtomicEvaluationJob job, AtomicRubricVersion? version)
+    internal static AtomicEvaluationResultDto Create(AtomicEvaluationJob job, AtomicRubricVersion? version, bool manualPublished = false)
     {
         var status = AtomicEvaluationJobService.ToDto(job);
         if (job.Status is AtomicEvaluationStatus.Queued or AtomicEvaluationStatus.Running or AtomicEvaluationStatus.CancellationRequested)
         {
             return Empty(status, "pending");
+        }
+
+        if (job.CanFinalizeManually() || manualPublished)
+        {
+            if (version is null || version.Id != job.RubricVersionId || version.AssignmentId != job.AssignmentId)
+            {
+                throw Invalid();
+            }
+
+            var rubricVersion = new AtomicRubricVersionDto(version.Id, version.AssignmentId, version.PublishedByUserId,
+                version.PublishedAtUtc, version.DefinitionFormat, version.DefinitionSha256, AtomicRubricDefinitionCodec.Read(version));
+            return Empty(status, "manual") with
+            {
+                Rubric = rubricVersion,
+                Extraction = ReadManualExtraction(job),
+                ModelCalls = ReadFailedModelCalls(job)
+            };
         }
 
         var extraction = ReadExtraction(job);
@@ -67,6 +85,38 @@ internal static partial class AtomicEvaluationResultProjection
         return new(status, "available", null, summary, published, response.RubricSha256,
             Pass(response.Initial, ids), Pass(response.Verified, ids), Verification(response, ids), evidence,
             response.ModelCalls.Select(ModelCall).ToArray());
+    }
+
+    private static AtomicExtractionSummaryDto? ReadManualExtraction(AtomicEvaluationJob job)
+    {
+        try
+        {
+            var extraction = ReadExtraction(job);
+            return extraction is null ? null : Summarize(extraction);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidProtocolBufferException)
+        {
+            // Manual grading uses the original PDF, even when the stored OCR snapshot is unusable.
+            return null;
+        }
+    }
+
+    private static AtomicModelCallDto[] ReadFailedModelCalls(AtomicEvaluationJob job)
+    {
+        if (job.ResponsePayload is not { Length: > 0 and <= MaxResponseBytes } payload)
+        {
+            return [];
+        }
+
+        try
+        {
+            return AtomicDocumentResponse.Parser.ParseFrom(payload).ModelCalls
+                .Where(c => c.Diagnostics is not null).Take(3).Select(ModelCall).ToArray();
+        }
+        catch (InvalidProtocolBufferException)
+        {
+            return [];
+        }
     }
 
     private static ExtractionSnapshot? ReadExtraction(AtomicEvaluationJob job)

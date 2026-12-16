@@ -1,9 +1,9 @@
-import {useNavigate, useParams} from "react-router-dom";
+import {Link, useParams} from "react-router-dom";
 import {useGroups} from "../../../hooks/useGroups.ts";
 import {useCoursesByTeacher} from "../../../hooks/useCourses.ts";
 import {ErrorMessage, LoadingWrapper} from "../styles.ts";
 import styled from 'styled-components';
-import {compactButton} from '../../../styles/compactButton.ts';
+import {Action, Row} from '../../assignments/setup/SetupStyles.ts';
 import {GroupAssignments} from "../../assignments/sub/GroupAssignments.tsx";
 import {useAuthContext} from "../../../auth/AuthProvider.tsx";
 import {useState} from "react";
@@ -11,7 +11,6 @@ import {MainContent} from "../../../components/shared/StyledComponents.ts";
 import GroupsSidebar from "../sub/GroupsSidebar.tsx";
 
 const LayoutContainer = styled.div<{ hasSidebar: boolean }>`
-    position: relative;
     display: grid;
     grid-template-columns: ${({hasSidebar}) =>
             hasSidebar ? '250px 1fr' : '1fr'};
@@ -19,27 +18,13 @@ const LayoutContainer = styled.div<{ hasSidebar: boolean }>`
     height: 78vh;
 `;
 
-const FloatingButton = styled.button`
-    position: absolute;
-    bottom: 0;
-    right: 0;
-    ${compactButton}
-    background-color: ${props => props.theme.colors.primary};
-    color: white;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    font-weight: 500;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-    z-index: 10;
+const SectionHeader = styled(Row)`
+    justify-content: space-between;
+    margin-bottom: .75rem;
 
-    &:hover {
-        opacity: 0.9;
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    h3 {
+        margin: 0;
     }
-
-    transition: all 0.2s ease;
 `;
 
 export default function CourseAssignments() {
@@ -48,7 +33,6 @@ export default function CourseAssignments() {
   const userRole = user.data?.role.toLowerCase();
   const {data: ownedCourses} = useCoursesByTeacher(userRole === 'teacher' ? user.data?.id : undefined);
   const showTeacherStatus = userRole === 'teacher' && !!ownedCourses?.some(course => course.id === courseId);
-  const navigate = useNavigate();
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const {getGroupsByCourseIdQuery, getGroupByCurrentStudentQuery} = useGroups({courseId});
   const {data: groups, isLoading} = getGroupsByCourseIdQuery;
@@ -75,7 +59,12 @@ export default function CourseAssignments() {
       )}
 
       <MainContent>
-        <h3>Завдання</h3>
+        <SectionHeader>
+          <h3>Завдання</h3>
+          {showTeacherStatus && !!groups?.length && (
+            <Action as={Link} to={`/courses/${courseId}/assignments/new`}>Створити завдання</Action>
+          )}
+        </SectionHeader>
         {courseId && (
           <GroupAssignments
             groupId={groupId}
@@ -86,12 +75,6 @@ export default function CourseAssignments() {
           />
         )}
       </MainContent>
-
-      {showTeacherStatus && !!groups?.length && (
-        <FloatingButton onClick={() => navigate(`/courses/${courseId}/assignments/new`)}>
-          Створити завдання
-        </FloatingButton>
-      )}
     </LayoutContainer>
   );
 }

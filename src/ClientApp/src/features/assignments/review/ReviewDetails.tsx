@@ -110,13 +110,14 @@ export function RequirementReview({item,model,pageCount,decision=emptyDecision,r
   onChange: (decision:Decision)=>void; onPage: (page:number)=>void;
 }) {
   const {definition,verified,initial,verifier,credit} = item;
-  const suggested=supported(verified.effectiveState)?credit:0;
+  const suggested=supported(verified?.effectiveState ?? '')?credit:0;
   const points=enteredPoints(decision.points,credit);
   const invalidPoints=decision.points.trim()!=='' && points===null;
   const maximumLabel=String(credit).replace('.', ',');
   const mandatoryNote=needsNote(item,points);
   return <ItemPanel id={`requirement-${definition.id}`}>
     <RequirementHeading>{definition.requirement}</RequirementHeading>
+    {initial && verified && <>
     <ResultLine>
       <strong>Рекомендація ШІ · E2 {formatPoints(suggested)} / {formatPoints(credit)} б.</strong>
       <JudgmentState $state={verified.effectiveState}>{stateLabel(verified.effectiveState)}</JudgmentState>
@@ -144,6 +145,7 @@ export function RequirementReview({item,model,pageCount,decision=emptyDecision,r
         </Details> : <Hint>Окремий висновок додаткової перевірки відсутній.</Hint>}
       </Reasoning>
     </Details>
+    </>}
     <Details><summary>Умова зарахування</summary>
       <InlineText>{definition.evidenceRule}</InlineText>
       {definition.points!==credit && <Hint>Бали в критерії: {formatPoints(definition.points)}. У загальній оцінці враховано вагу критерію.</Hint>}

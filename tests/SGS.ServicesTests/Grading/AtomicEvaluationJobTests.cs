@@ -323,7 +323,7 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UnavailableResultDoesNotLeakCandidateEvenIfResponseIsRetained(bool cancelled)
+    public async Task ManualReviewDoesNotExposeCandidateEvenIfResponseIsRetained(bool cancelled)
     {
         var job = await ClaimAsync();
         var snapshot = Snapshot();
@@ -343,12 +343,60 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         _db.ChangeTracker.Clear();
 
         var result = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
-        Assert.Equal("unavailable", result.Availability);
+        Assert.Equal("manual", result.Availability);
+        Assert.NotNull(result.Rubric);
         Assert.Null(result.Initial);
         Assert.Null(result.Verified);
         Assert.Empty(result.Evidence);
-        Assert.Empty(result.ModelCalls);
+        Assert.Equal(200, Assert.Single(result.ModelCalls).HttpStatus);
         Assert.NotNull(result.Extraction);
+    }
+
+    [Fact]
+    public async Task TeacherCanPublishManualGradeAfterNoScoreWithoutInventingAiCredit()
+    {
+        var job = await ClaimAsync();
+        var response = new AtomicDocumentResponse
+        {
+            ModelCalls =
+            {
+                new AtomicPromptCall
+                {
+                    Prompt = "EvaluateAtomicRubric",
+                    Diagnostics = new ModelCallDiagnostics { HttpStatus = 404, RawOutput = "private provider response" }
+                }
+            }
+        };
+        job.Finish(AtomicEvaluationStatus.NoScore, "atomic_no_score", response.ToByteArray());
+        await _db.SaveChangesAsync();
+
+        var result = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
+        Assert.Equal("manual", result.Availability);
+        Assert.Equal(404, Assert.Single(result.ModelCalls).HttpStatus);
+        Assert.DoesNotContain("private provider response", System.Text.Json.JsonSerializer.Serialize(result));
+
+        var item = Assert.Single(Assert.Single(result.Rubric!.Definition.Criteria).Items);
+        var command = new FinalizeAtomicEvaluationCommand([new(item.Id, Points: 0)], Manual: true);
+        Assert.Equal(AtomicReviewOutcome.Invalid, (await Reviews.FinalizeAsync(_teacherId, job.Id, command, default)).Outcome);
+        command = command with { Decisions = [new(item.Id, Points: 0, Note: "The original PDF does not contain the required proof.")] };
+        Assert.Equal(AtomicReviewOutcome.Conflict,
+            (await Reviews.FinalizeAsync(_teacherId, job.Id, command with { Manual = false }, default)).Outcome);
+
+        var outcome = await Reviews.FinalizeAsync(_teacherId, job.Id, command, default);
+        Assert.Equal(AtomicReviewOutcome.Published, outcome.Outcome);
+        Assert.Null(outcome.Review!.CandidateScore);
+        Assert.Null(Assert.Single(outcome.Review.Decisions).AiEffectiveState);
+        Assert.Null((await _db.Grades.SingleAsync()).GeneratedGrade);
+        Assert.Equal(0, outcome.Review.PublishedGrade);
+
+        var published = Assert.IsType<AtomicEvaluationResultDto>(await Results.GetAsync(_teacherId, job.Id, default));
+        Assert.Equal("Finalized", published.Job.Status);
+        Assert.Equal("manual", published.Availability);
+        var student = await new StudentSubmissionService(_db).GetAsync(_studentId, job.DocumentId, default);
+        Assert.Equal("published", student!.Submission.Status);
+        Assert.Equal(0, student.Assessment!.PublishedGrade);
+        _documents.VerifyNoOtherCalls();
+        _semantic.VerifyNoOtherCalls();
     }
 
     [Theory]

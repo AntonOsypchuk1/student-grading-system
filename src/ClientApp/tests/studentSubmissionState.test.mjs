@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {latestByAssignment, publishedGrade, selectedSubmission, sortSubmissions, publishedAssessment, resultMatches, isProcessing} from '../src/features/assignments/student/studentSubmissionState.ts';
+import {latestByAssignment, publishedGrade, publishedGradeBand, selectedSubmission, sortSubmissions, publishedAssessment, resultMatches, isProcessing} from '../src/features/assignments/student/studentSubmissionState.ts';
 
 const submission = (overrides={}) => ({id:'d1',assignmentId:'a1',fileName:'work.pdf',uploadedAt:'2026-12-01T10:00:00Z',status:'submitted',publishedGrade:null,...overrides});
 const approved = (s, score=s.publishedGrade) => ({submission:s,assessment:{kind:'atomic',approvedScore:score,maxScore:100,publishedGrade:score,publishedAtUtc:'2026-12-02T00:00:00Z',rubricVersionId:'v1',rubricPublishedAtUtc:'2026-12-01T00:00:00Z',criteria:[]}});
@@ -8,6 +8,10 @@ const approved = (s, score=s.publishedGrade) => ({submission:s,assessment:{kind:
 test('an approved zero is distinct from pending',()=>{
   assert.equal(publishedGrade(submission({status:'published',publishedGrade:0})),0);
   assert.equal(publishedGrade(submission()),null);
+});
+test('published grade colors change at 60 and 90',()=>{
+  assert.deepEqual([0, 59, 60, 89, 90, 100].map(publishedGradeBand),
+    ['red', 'red', 'yellow', 'yellow', 'green', 'green']);
 });
 test('never expose provisional or malformed grades',()=>{
   for (const status of ['submitted','processing','review','unfinished','unavailable']) assert.equal(publishedGrade(submission({status,publishedGrade:90})),null);

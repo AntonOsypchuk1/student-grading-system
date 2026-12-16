@@ -129,6 +129,48 @@ public sealed class AtomicEvaluationBatchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RerunPreservesThePreviousJobAndUsesTheLatestPublishedRubric()
+    {
+        Guid documentId = AddDocument();
+        await _db.SaveChangesAsync();
+        var service = Service(_db);
+        var original = (await service.EnqueueAsync(_teacher, documentId, _version.Id, default)).Job!;
+        Assert.Equal(AtomicEvaluationAdmissionResult.Conflict,
+            (await service.RerunAsync(_teacher, original.Id, default)).Result);
+        Assert.Equal(AtomicEvaluationAdmissionResult.NotFound,
+            (await service.RerunAsync(_student, original.Id, default)).Result);
+
+        var previous = await _db.AtomicEvaluationJobs.SingleAsync(j => j.Id == original.Id);
+        previous.Start();
+        previous.Finish(AtomicEvaluationStatus.ReviewRequired, null);
+        var latest = AtomicRubricDefinitionCodec.CreateVersion(_assignment, _teacher,
+            AtomicRubricDefinitionCodec.Read(_version));
+        _db.AtomicRubricVersions.Add(latest);
+        await _db.SaveChangesAsync();
+
+        var rerun = await service.RerunAsync(_teacher, original.Id, default);
+        Assert.Equal(AtomicEvaluationAdmissionResult.Accepted, rerun.Result);
+        Assert.Equal(latest.Id, rerun.Job!.RubricVersionId);
+        Assert.Equal("Queued", rerun.Job.Status);
+        Assert.Equal(original.Id, (await _db.AtomicEvaluationJobs.SingleAsync(j => j.Id == rerun.Job.Id)).PreviousJobId);
+        Assert.Equal(rerun.Job.Id, (await service.GetByDocumentAsync(_teacher, documentId, default))!.Id);
+        Assert.Equal("ReviewRequired", (await service.GetAsync(_teacher, original.Id, default))!.Status);
+
+        var replay = await service.RerunAsync(_teacher, original.Id, default);
+        Assert.Equal(AtomicEvaluationAdmissionResult.Existing, replay.Result);
+        Assert.Equal(rerun.Job.Id, replay.Job!.Id);
+        Assert.Equal(2, await _db.AtomicEvaluationJobs.CountAsync());
+
+        var current = await _db.AtomicEvaluationJobs.SingleAsync(j => j.Id == rerun.Job.Id);
+        current.Start();
+        current.Finish(AtomicEvaluationStatus.ReviewRequired, null);
+        current.MarkFinalized();
+        await _db.SaveChangesAsync();
+        Assert.Equal(AtomicEvaluationAdmissionResult.Conflict,
+            (await service.RerunAsync(_teacher, current.Id, default)).Result);
+    }
+
+    [Fact]
     public async Task MalformedUnauthorizedDisabledAndWrongRubricRequestsDoNotAdmitJobs()
     {
         Guid doc = AddDocument();

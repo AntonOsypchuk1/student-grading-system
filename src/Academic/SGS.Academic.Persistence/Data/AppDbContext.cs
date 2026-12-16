@@ -23,6 +23,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
     public DbSet<AtomicGradeReview> AtomicGradeReviews { get; set; }
     public DbSet<AtomicEvaluationBatch> AtomicEvaluationBatches { get; set; }
 
+    public IQueryable<AtomicEvaluationJob> CurrentAtomicEvaluationJobs() =>
+        AtomicEvaluationJobs.Where(job => !AtomicEvaluationJobs.Any(next => next.PreviousJobId == job.Id));
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -124,7 +127,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
             entity.Property(j => j.Provider).HasMaxLength(200).IsRequired();
             entity.Property(j => j.FailureCode).HasMaxLength(100);
             entity.Property(j => j.ExtractionSnapshotId).HasMaxLength(64);
-            entity.HasIndex(j => j.DocumentId).IsUnique();
+            entity.HasIndex(j => j.DocumentId);
+            entity.HasIndex(j => j.DocumentId, "IX_AtomicEvaluationJobs_InitialDocument")
+                .IsUnique().HasFilter("\"PreviousJobId\" IS NULL");
+            entity.HasIndex(j => j.PreviousJobId).IsUnique();
+            entity.HasOne<AtomicEvaluationJob>().WithMany().HasForeignKey(j => j.PreviousJobId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(j => new { j.Status, j.CreatedAtUtc });
             entity.HasOne<Document>().WithMany().HasForeignKey(j => j.DocumentId)
                 .OnDelete(DeleteBehavior.Restrict);

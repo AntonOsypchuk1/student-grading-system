@@ -10,6 +10,12 @@ export const publishedGrade = (submission?: StudentSubmission): number | null =>
   Number.isFinite(submission.publishedGrade) && submission.publishedGrade >= 0 && submission.publishedGrade <= 100
     ? submission.publishedGrade : null;
 
+export function publishedGradeBand(grade: number): 'red' | 'yellow' | 'green' {
+  if (grade >= 90) return 'green';
+  if (grade >= 60) return 'yellow';
+  return 'red';
+}
+
 export function sortSubmissions<T extends {id: string; uploadedAt: string}>(submissions: readonly T[]): T[] {
   // Date.parse drops fractional precision beyond milliseconds; keep the server's tie-break order.
   const fraction = (date: string) => (date.match(/\.(\d+)/)?.[1] ?? '').padEnd(7, '0');
