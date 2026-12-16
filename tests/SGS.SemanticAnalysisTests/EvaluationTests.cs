@@ -26,9 +26,9 @@ public sealed class EvaluationTests
         var request = Request() with { PartialExtraction = partial, Criteria =
             [new("meaning", "Mechanism", 10, 3, []), new("second", "Limitations", 5, 1, [])] };
         var result = await Pipeline(new TestProvider(_ => new(GradingStrategies.PageSource,
-            [new Evidence("meaning", GradingStrategies.PageSource, .8, [], [], "Observed")
+            [new global::SemanticAnalysis.Service.Evaluation.Models.Evidence("meaning", GradingStrategies.PageSource, .8, [], [], "Observed")
                 { CitationIssues = citationIssue ? ["missing_observation"] : [] },
-             new Evidence("second", GradingStrategies.PageSource, .4, [], [], "Observed")]))).EvaluateAsync(request);
+             new global::SemanticAnalysis.Service.Evaluation.Models.Evidence("second", GradingStrategies.PageSource, .4, [], [], "Observed")]))).EvaluateAsync(request);
         Assert.Equal(70, result.Score!.Value, 8);
         Assert.Equal(risk, result.Risk.Indicator, 8);
         Assert.True(result.Risk.RequiresTeacherReview);
@@ -53,7 +53,7 @@ public sealed class EvaluationTests
     public async Task InvalidEvidenceIsNotConvertedIntoAGrade()
     {
         var result = await Pipeline(new TestProvider(_ => new(GradingStrategies.PageSource,
-            [new Evidence("meaning", GradingStrategies.PageSource, double.NaN, [], [], "Invalid")]))).EvaluateAsync(Request());
+            [new global::SemanticAnalysis.Service.Evaluation.Models.Evidence("meaning", GradingStrategies.PageSource, double.NaN, [], [], "Invalid")]))).EvaluateAsync(Request());
         Assert.Null(result.Score);
         Assert.Contains("provider_reason:" + GradingStrategies.PageSource + ":invalid_evidence", result.Risk.Factors);
     }
