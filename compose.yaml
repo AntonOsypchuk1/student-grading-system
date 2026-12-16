@@ -55,7 +55,7 @@ services:
       DocumentStorage__RootPath: /var/lib/sgs/documents
       DocumentOcr__TessDataPath: tessdata
       DocumentOcr__Languages: eng
-      DocumentDiagramRecognition__Enabled: "false"
+      DocumentDiagramRecognition__Enabled: ${SGS_DOCUMENT_DIAGRAM_RECOGNITION_ENABLED:-false}
     volumes:
       - documents-data:/var/lib/sgs/documents
       - ./deployment/local/document-processing.crt:/run/sgs-tls/document-processing.crt:ro
