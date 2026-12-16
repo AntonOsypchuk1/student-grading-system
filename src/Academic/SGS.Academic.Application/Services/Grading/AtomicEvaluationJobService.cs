@@ -71,6 +71,17 @@ public sealed partial class AtomicEvaluationJobService(AppDbContext db, TeacherA
             return new(AtomicEvaluationAdmissionResult.NotFound);
         }
 
+        // A teacher may have selected a document before the student uploaded a newer attempt.
+        var latestDocumentId = await _db.Documents.AsNoTracking()
+            .Where(d => d.AssignmentId == document.AssignmentId && d.UserId == document.UserId)
+            .OrderByDescending(d => d.UploadedAt).ThenBy(d => d.Id)
+            .Select(d => d.Id)
+            .FirstOrDefaultAsync(token);
+        if (latestDocumentId != documentId)
+        {
+            return new(AtomicEvaluationAdmissionResult.Conflict);
+        }
+
         if (await _db.Grades.AnyAsync(g => g.DocumentId == documentId, token))
         {
             return new(AtomicEvaluationAdmissionResult.Conflict);

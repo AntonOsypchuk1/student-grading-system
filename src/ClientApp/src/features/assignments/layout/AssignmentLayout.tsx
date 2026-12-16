@@ -1,32 +1,42 @@
-import {Outlet, useParams} from 'react-router-dom';
-import {useNavigation} from '../../../context/NavigationContext.tsx';
-import {useEffect} from 'react';
-import {useAuthContext} from "../../../auth/AuthProvider.tsx";
+import {Outlet, useMatch, useParams} from 'react-router-dom';
+import {Breadcrumbs} from '../../../components/layout/Breadcrumbs.tsx';
+import {useAssignments} from '../../../hooks/useAssignments.ts';
+import {useCourses} from '../../../hooks/useCourses.ts';
 
+const pageTitles: Record<string, string> = {
+  rubric: 'Рубрика',
+  evaluation: 'Оцінювання',
+  submission: 'Подання',
+  update: 'Редагування завдання',
+};
 
 export default function AssignmentLayout() {
-  const {assignmentId: assignmentId} = useParams<{ assignmentId: string }>();
-  const {setLinks} = useNavigation();
+  const {assignmentId} = useParams();
+  const {getAssignmentByIdQuery} = useAssignments({assignmentId});
+  const assignment = getAssignmentByIdQuery.data;
+  const {getCourseByIdQuery} = useCourses(assignment?.courseId ?? '');
+  const section = useMatch('/assignments/:assignmentId/*')?.params['*'] ?? '';
+  const page = section.split('/')[0];
+  const assignmentPath = `/assignments/${assignmentId}`;
+  const reviewingSubmission = section.startsWith('evaluation/submissions/');
+  const items: {label: string; to?: string}[] = [
+    {
+      label: getCourseByIdQuery.data?.title ?? 'Курс',
+      to: assignment ? `/courses/${assignment.courseId}` : undefined,
+    },
+    {label: assignment?.title ?? 'Завдання', to: section ? assignmentPath : undefined},
+  ];
 
-  const {user} = useAuthContext();
-  const userRole = user.data?.role.toLowerCase();
+  if (reviewingSubmission) {
+    items.push({label: 'Оцінювання', to: `${assignmentPath}/evaluation`}, {label: 'Перевірка роботи'});
+  } else {
+    items.push({label: pageTitles[page] ?? 'Завдання'});
+  }
 
-  useEffect(() => {
-    const links = [
-      {title: 'Завдання', path: `/assignments/${assignmentId}`},
-    ];
-    if (userRole === 'teacher')
-      links.push(
-        {title: 'Рубрика', path: `/assignments/${assignmentId}/rubric`},
-        {title: 'Оцінювання', path: `/assignments/${assignmentId}/evaluation`}
-      );
-    else if (userRole === 'student')
-      links.push(
-        {title: 'Подання', path: `/assignments/${assignmentId}/submission`}
-      );
-
-    setLinks(links);
-  }, [assignmentId, setLinks, userRole]);
-
-  return <Outlet/>;
-};
+  return (
+    <>
+      <Breadcrumbs items={items}/>
+      <Outlet/>
+    </>
+  );
+}

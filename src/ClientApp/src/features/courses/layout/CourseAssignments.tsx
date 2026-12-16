@@ -82,6 +82,7 @@ export default function CourseAssignments() {
             groupName={group?.name ?? 'Усі групи'}
             courseId={courseId}
             showTeacherStatus={showTeacherStatus}
+            studentId={userRole === 'student' ? user.data?.id : undefined}
           />
         )}
       </MainContent>

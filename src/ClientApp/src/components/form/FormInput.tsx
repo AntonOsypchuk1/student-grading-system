@@ -14,16 +14,16 @@ const Label = styled.label`
     margin-bottom: 0.25rem;
 `;
 
-const baseInputStyles = css<{ hasError: boolean }>`
+const baseInputStyles = css<{ $hasError: boolean }>`
     border-radius: 0.5rem;
     background-color: ${props => props.theme.colors.white};
-    border: 1px solid ${props => props.hasError ? props.theme.colors.danger : props.theme.colors.gray[300]};
+    border: 1px solid ${props => props.$hasError ? props.theme.colors.danger : props.theme.colors.gray[300]};
     transition: all ${props => props.theme.transitions.default};
     box-shadow: ${props => props.theme.shadows.sm};
 
     &:focus {
         outline: none;
-        box-shadow: 0 0 0 2px ${props => props.hasError ?
+        box-shadow: 0 0 0 2px ${props => props.$hasError ?
                 `${props.theme.colors.danger}33` :
                 `${props.theme.colors.primary}33`};
     }
@@ -33,20 +33,20 @@ const baseInputStyles = css<{ hasError: boolean }>`
     }
 `;
 
-const StyledInput = styled.input<{ hasError: boolean }>`
+const StyledInput = styled.input<{ $hasError: boolean }>`
     ${baseInputStyles};
     width: 100%;
     padding: 0.625rem 1rem;
 `;
 
-const StyledNumberInput = styled.input<{ hasError: boolean }>`
+const StyledNumberInput = styled.input<{ $hasError: boolean }>`
     ${baseInputStyles};
     max-width: 80px;
     padding: 0.625rem;
     text-align: center;
 `;
 
-const StyledTextArea = styled.textarea<{ hasError: boolean }>`
+const StyledTextArea = styled.textarea<{ $hasError: boolean }>`
     ${baseInputStyles};
     width: 100%;
     padding: 0.625rem 1rem;
@@ -107,7 +107,7 @@ export function FormInput({
             id={name}
             type={type}
             placeholder={placeholder}
-            hasError={Boolean(errors[name])}
+            $hasError={Boolean(errors[name])}
             step={step}
             min={min}
             max={max}
@@ -121,7 +121,7 @@ export function FormInput({
             {...register(name, rules)}
             id={name}
             placeholder={placeholder}
-            hasError={Boolean(errors[name])}
+            $hasError={Boolean(errors[name])}
             rows={rows}
             maxLength={maxLength}
             style={style}
@@ -137,7 +137,7 @@ export function FormInput({
             inputMode={inputMode}
             maxLength={maxLength}
             placeholder={placeholder}
-            hasError={Boolean(errors[name])}
+            $hasError={Boolean(errors[name])}
             style={style}
             value={defaultValue}
           />

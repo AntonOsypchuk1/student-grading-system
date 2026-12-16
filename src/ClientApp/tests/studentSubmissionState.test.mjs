@@ -21,6 +21,17 @@ test('latest submission never inherits an older grade',()=>{
   assert.equal(publishedGrade(latest.get('a1')),null);
   assert.equal(selectedSubmission([newer,older],'d1').publishedGrade,80);
 });
+test('student history retains attempts but only opens the latest and published results',()=>{
+  const reviewed = submission({status:'published',publishedGrade:0});
+  const replaced = submission({id:'d2',uploadedAt:'2026-12-02T10:00:00Z',status:'review'});
+  const latest = submission({id:'d3',uploadedAt:'2026-12-03T10:00:00Z'});
+  const history = [replaced, reviewed, latest];
+
+  assert.deepEqual(sortSubmissions(history).map(attempt=>attempt.id), ['d3','d2','d1']);
+  assert.equal(selectedSubmission(history,null),latest);
+  assert.equal(selectedSubmission(history,'d1'),reviewed);
+  assert.equal(selectedSubmission(history,'d2'),undefined);
+});
 test('sorting is stable and does not mutate query data',()=>{
   const input=[submission({id:'b'}),submission({id:'a'})];
   assert.deepEqual(sortSubmissions(input).map(s=>s.id),['a','b']);

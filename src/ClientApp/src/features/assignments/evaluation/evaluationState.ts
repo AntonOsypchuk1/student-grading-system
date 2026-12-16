@@ -1,6 +1,7 @@
 import type {AtomicBatchReceipt, AtomicEvaluationJob, AtomicJobStatus, StartAtomicBatch} from '../../../types/AtomicEvaluationTypes.ts';
 import type {DocumentDto} from '../../../types/DocumentTypes.ts';
 import type {StudentsGroupDto} from '../../../types/GroupTypes.ts';
+import {sortSubmissions} from '../student/studentSubmissionState.ts';
 
 export const maxBatchSize = 50;
 export const isActiveJob = (status?: AtomicJobStatus) =>
@@ -23,31 +24,30 @@ export interface SubmissionRow {
   groupId?: string;
   groupName: string;
   document?: DocumentDto;
-  // The current DocumentDto does not expose AttemptNumber. Do not infer it from list order.
   identifiable: boolean;
 }
 
 export function buildSubmissionRows(groups: StudentsGroupDto[], documents: DocumentDto[]): SubmissionRow[] {
   const rows: SubmissionRow[] = [];
   const seenStudents = new Set<string>();
-  const matched = new Set<string>();
+  const latestByUser = new Map<string, DocumentDto>();
+  for (const document of sortSubmissions(documents)) {
+    if (!latestByUser.has(document.userId)) latestByUser.set(document.userId, document);
+  }
   for (const group of groups) {
     for (const student of group.students ?? []) {
       if (seenStudents.has(student.id)) continue;
       seenStudents.add(student.id);
       const userId = student.userId;
       const common = {studentId: student.id, name: student.fullName, groupId: group.id, groupName: group.name, identifiable: !!userId};
-      const submissions = userId ? documents.filter(document => document.userId === userId) : [];
-      if (!submissions.length) rows.push({...common, key: `student:${student.id}`});
-      for (const document of submissions) {
-        matched.add(document.id);
-        rows.push({...common, key: document.id, document});
-      }
+      const document = userId ? latestByUser.get(userId) : undefined;
+      if (document) latestByUser.delete(document.userId);
+      rows.push({...common, key: document?.id ?? `student:${student.id}`, document});
     }
   }
   // Former group members / inconsistent roster: retain the visible document but block admission.
-  for (const document of documents) {
-    if (!matched.has(document.id)) rows.push({key: document.id, document, name: 'Студент поза поточним списком', groupName: '—', identifiable: false});
+  for (const document of latestByUser.values()) {
+    rows.push({key: document.id, document, name: 'Студент поза поточним списком', groupName: '—', identifiable: false});
   }
   return rows.sort((a,b) => a.name.localeCompare(b.name, 'uk') ||
     (b.document?.uploadedAt ?? '').localeCompare(a.document?.uploadedAt ?? '') || a.key.localeCompare(b.key));

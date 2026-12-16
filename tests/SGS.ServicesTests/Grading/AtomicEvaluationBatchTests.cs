@@ -58,12 +58,19 @@ public sealed class AtomicEvaluationBatchTests : IAsyncLifetime
         _db.ChangeTracker.Clear();
     }
 
-    private Guid AddDocument(Guid? assignment = null, string name = "work.pdf")
+    private Guid AddDocument(Guid? assignment = null, string name = "work.pdf", Guid? student = null,
+        DateTime? uploadedAt = null)
     {
         var id = Guid.NewGuid();
+        var userId = student ?? Guid.NewGuid();
+        if (student is null)
+        {
+            _db.Users.Add(new User { Id = userId, Login = userId.ToString(), FullName = "Student",
+                Email = $"{userId}@example.invalid", Role = UserRole.Student, PasswordHash = "unused" });
+        }
         _db.Documents.Add(new Document { Id = id, AssignmentId = assignment ?? _assignment,
-            UserId = _student, AttemptNumber = 1, FileName = name, FilePath = "dp-v1:" + _storageId,
-            UploadedAt = DateTime.UtcNow });
+            UserId = userId, AttemptNumber = 1, FileName = name, FilePath = "dp-v1:" + _storageId,
+            UploadedAt = uploadedAt ?? DateTime.UtcNow });
         return id;
     }
 
@@ -102,6 +109,23 @@ public sealed class AtomicEvaluationBatchTests : IAsyncLifetime
         Assert.Null(await Service(reloaded).GetBatchAsync(_student, command.BatchId, default));
         Assert.Null(await Service(reloaded).CancelBatchAsync(_student, command.BatchId, default));
         Assert.Null(await Service(reloaded).ListBatchesAsync(_student, _assignment, default));
+    }
+
+    [Fact]
+    public async Task OnlyLatestAttemptCanStartNewEvaluation()
+    {
+        var now = DateTime.UtcNow;
+        Guid earlier = AddDocument(student: _student, uploadedAt: now.AddMinutes(-1));
+        Guid latest = AddDocument(student: _student, uploadedAt: now);
+        await _db.SaveChangesAsync();
+
+        var service = Service(_db);
+        var single = await service.EnqueueAsync(_teacher, earlier, _version.Id, default);
+        Assert.Equal(AtomicEvaluationAdmissionResult.Conflict, single.Result);
+
+        var batch = await service.EnqueueBatchAsync(_teacher, Command(earlier, latest), default);
+        Assert.Equal(new[] { "Conflict", "Accepted" }, batch.Batch!.Entries.Select(entry => entry.Admission));
+        Assert.Equal(latest, (await _db.AtomicEvaluationJobs.SingleAsync()).DocumentId);
     }
 
     [Fact]

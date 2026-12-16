@@ -10,8 +10,11 @@ export const publishedGrade = (submission?: StudentSubmission): number | null =>
   Number.isFinite(submission.publishedGrade) && submission.publishedGrade >= 0 && submission.publishedGrade <= 100
     ? submission.publishedGrade : null;
 
-export function sortSubmissions(submissions: readonly StudentSubmission[]): StudentSubmission[] {
-  return [...submissions].sort((a,b) => Date.parse(b.uploadedAt)-Date.parse(a.uploadedAt) || a.id.localeCompare(b.id));
+export function sortSubmissions<T extends {id: string; uploadedAt: string}>(submissions: readonly T[]): T[] {
+  // Date.parse drops fractional precision beyond milliseconds; keep the server's tie-break order.
+  const fraction = (date: string) => (date.match(/\.(\d+)/)?.[1] ?? '').padEnd(7, '0');
+  return [...submissions].sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt) ||
+    fraction(b.uploadedAt).localeCompare(fraction(a.uploadedAt)) || a.id.localeCompare(b.id));
 }
 export function latestByAssignment(submissions: readonly StudentSubmission[]): Map<string, StudentSubmission> {
   const result = new Map<string, StudentSubmission>();
@@ -20,8 +23,16 @@ export function latestByAssignment(submissions: readonly StudentSubmission[]): M
   }
   return result;
 }
+export function canOpenSubmission(submission: StudentSubmission, latestId?: string): boolean {
+  return submission.id === latestId || publishedGrade(submission) !== null;
+}
+
 export function selectedSubmission(submissions: readonly StudentSubmission[], requestedId: string | null): StudentSubmission | undefined {
-  return requestedId === null ? sortSubmissions(submissions)[0] : submissions.find(s => s.id === requestedId);
+  const sorted = sortSubmissions(submissions);
+  if (requestedId === null) return sorted[0];
+
+  const selected = sorted.find(submission => submission.id === requestedId);
+  return selected && canOpenSubmission(selected, sorted[0]?.id) ? selected : undefined;
 }
 export function resultMatches(result: StudentSubmissionResult | undefined, selected: StudentSubmission): boolean {
   return !!result && result.submission.id === selected.id && result.submission.assignmentId === selected.assignmentId;

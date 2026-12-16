@@ -169,7 +169,7 @@ function AssignmentData({teacherId, assignment}: {teacherId: string; assignment:
   const assigned = assignmentGroupIds(assignment);
   const assignedGroups = (groups.data ?? []).filter(g => assigned.includes(g.id));
   if (!assigned.length || assignedGroups.length !== assigned.length) return <FallbackItem>Не вдалося підтвердити список груп завдання.</FallbackItem>;
-  return <EvaluationWorkspace teacherId={teacherId} assignment={assignment} groups={assignedGroups} documents={documents.data ?? []}/>;
+  return <EvaluationWorkspace teacherId={teacherId} assignment={assignment} groups={assignedGroups} documents={documents.data ?? []} refreshDocuments={documents.refetch}/>;
 }
 function readLaunch(key: string, assignmentId: string): {saved: SavedLaunch | null; error: boolean} {
   try {
@@ -179,7 +179,10 @@ function readLaunch(key: string, assignmentId: string): {saved: SavedLaunch | nu
     return isSavedLaunch(value, assignmentId) ? {saved: value, error: false} : {saved: null, error: true};
   } catch {return {saved: null, error: true};}
 }
-function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teacherId: string; assignment: AssignmentDto; groups: StudentsGroupDto[]; documents: DocumentDto[]}) {
+function EvaluationWorkspace({teacherId, assignment, groups, documents, refreshDocuments}: {
+  teacherId: string; assignment: AssignmentDto; groups: StudentsGroupDto[]; documents: DocumentDto[];
+  refreshDocuments: () => Promise<unknown>;
+}) {
   const storageKey = launchStorageKey(teacherId, assignment.id);
   const [storage, setStorage] = useState(() => readLaunch(storageKey, assignment.id));
   const [searchParams, setSearchParams] = useSearchParams();
@@ -198,7 +201,8 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
   const versions = useQuery({queryKey: ['atomicRubrics', assignment.id], queryFn: () => listRubrics(assignment.id)});
   const latest = versions.data?.[0];
   const rubric = useQuery({queryKey: ['atomicRubrics', assignment.id, latest?.id], queryFn: () => getRubric(assignment.id, latest!.id), enabled: !!latest?.id});
-  const documentIds = documents.map(d => d.id);
+  const submissionRows = buildSubmissionRows(groups, documents);
+  const documentIds = submissionRows.flatMap(row => row.document ? [row.document.id] : []);
   const evaluation = useAtomicEvaluation(teacherId, assignment.id, documentIds, storage.saved?.command.batchId, busy);
   const receipt = evaluation.receipt.data;
   const pending = storage.saved && !storage.saved.confirmed && receipt?.id !== storage.saved.command.batchId ? storage.saved.command : null;
@@ -206,7 +210,7 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
   const admissionByDocument = new Map((receipt?.entries ?? []).map(e => [e.documentId,e.admission] as const));
   const jobsByDocument = new Map(documentIds.map((id,i) => [id,{job: evaluation.jobs[i], review: evaluation.reviews[i]}] as const));
   const hasRubric = !!latest && versions.isSuccess && !versions.isFetching && rubric.isSuccess;
-  const rows = buildSubmissionRows(groups, documents).map(row => {
+  const rows = submissionRows.map(row => {
     const q = row.document ? jobsByDocument.get(row.document.id) : undefined;
     const job = q?.job.data;
     const admission = row.document ? admissionByDocument.get(row.document.id) : undefined;
@@ -258,6 +262,7 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
       if (!persist({command,confirmed:false})) return;
       const result = await startAtomicBatch(command);
       await evaluation.acceptReceipt(result);
+      void refreshDocuments();
       persist({command,confirmed:true});
       setSelected(new Set());
     } catch (cause) {
@@ -306,7 +311,7 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
 
   return <AssignmentPage>
     <AssignmentPageHeader>
-      <div><h2>Оцінювання робіт</h2><Hint>{assignment.title} · {submittedStudents} з {totalStudents} студентів подали роботи · {documents.length} документів</Hint></div>
+      <div><h2>Оцінювання робіт</h2><Hint>{assignment.title} · {submittedStudents} з {totalStudents} студентів подали роботи · Показано останнє подання кожного студента</Hint></div>
       <RubricLink as={Link} $secondary to={`/assignments/${assignment.id}/rubric`}>
         <span>Поточна рубрика</span>
         {versions.isError ? <Hint as="span">Статус недоступний</Hint> : versions.isPending ? <Hint as="span">Завантаження…</Hint> : latest ? (
@@ -335,7 +340,7 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
       </FilterFields>
       <Row>{[['all','Усі'],['None','Не оцінено'],['active','Активні'],['ReviewRequired','На перевірку'],['Finalized','Виставлено']].map(([value,label])=><Action type="button" key={value} $secondary={filter!==value} aria-pressed={filter===value} onClick={()=>setValue('evaluationStatus', value === 'all' ? '' : value)}>{label} · {rows.filter(r=>matchesStatus(r.status,value)).length}</Action>)}</Row>
       {studentFilter && <Row><Hint>Фільтр за студентом із попереднього посилання</Hint><TextButton onClick={()=>setSearchParams({})}>Скинути</TextButton></Row>}
-      <Row style={{justifyContent:'space-between'}}><Hint>Вибрано: {chosen.length} / {maxBatchSize}{hidden ? ` · поза фільтром: ${hidden}` : ''}</Hint><Row><Action type="button" $secondary disabled={!selected.size || busy} onClick={()=>setSelected(new Set())}>Очистити</Action><Action type="button" $secondary disabled={busy} onClick={()=>void evaluation.refresh()}>Оновити</Action><Action type="button" disabled={locked || !chosen.length} onClick={()=>openLaunch(chosen)}>{chosen.length === 1 ? 'Відкрити вибране подання' : `Оцінити вибрані (${chosen.length})`}</Action></Row></Row>
+      <Row style={{justifyContent:'space-between'}}><Hint>Вибрано: {chosen.length} / {maxBatchSize}{hidden ? ` · поза фільтром: ${hidden}` : ''}</Hint><Row><Action type="button" $secondary disabled={!selected.size || busy} onClick={()=>setSelected(new Set())}>Очистити</Action><Action type="button" $secondary disabled={busy} onClick={() => {void refreshDocuments(); void evaluation.refresh();}}>Оновити</Action><Action type="button" disabled={locked || !chosen.length} onClick={()=>openLaunch(chosen)}>{chosen.length === 1 ? 'Відкрити вибране подання' : `Оцінити вибрані (${chosen.length})`}</Action></Row></Row>
       <TableScroll><EvaluationTable><thead><tr>
         <Th><Check type="checkbox" aria-label="Вибрати доступні роботи у фільтрі" checked={visibleEligible.length>0&&visibleEligible.every(id=>chosen.includes(id))} ref={input=>{if(input)input.indeterminate=visibleEligible.some(id=>chosen.includes(id))&&!visibleEligible.every(id=>chosen.includes(id));}} disabled={locked||!visibleEligible.length} onChange={e=>setSelected(old=>addVisibleSelection(new Set(selectedDocumentIds(old,eligibleIds)),visibleEligible,e.target.checked))}/></Th>
         <Th>Студент / група</Th><Th>Подання</Th><Th>Стан оцінювання</Th><Th>Оцінка</Th><Th>Дії</Th>
@@ -355,7 +360,7 @@ function EvaluationWorkspace({teacherId, assignment, groups, documents}: {teache
               <Hint>{formatDate(document.uploadedAt)}</Hint>
             </>
           ) : '—'}</Cell>
-          <Cell><Status $status={status}>{statusLabels[status]}</Status>{status==='Unknown'&&job&&<Hint>Останній відомий стан: {statusLabels[job.status]}</Hint>}{outdated&&<Warning>Рубрику оновлено. Потрібна повторна перевірка; повторний запуск поки недоступний.</Warning>}{admission&&admission!=='Accepted'&&<Hint>{admissionLabels[admission]}</Hint>}</Cell>
+          <Cell><Status $status={status}>{statusLabels[status]}</Status>{status==='Unknown'&&job&&<Hint>Останній відомий стан: {statusLabels[job.status]}</Hint>}{outdated&&<Warning>Рубрику оновлено. Повторний запуск недоступний.</Warning>}{admission&&admission!=='Accepted'&&<Hint>{admissionLabels[admission]}</Hint>}</Cell>
           <Cell>{approved?<><strong>{approved.approvedScore} / {approved.maxScore}</strong><Hint>Відомість: {approved.publishedGrade} / 100</Hint></>:status==='Legacy'&&legacy!==null?<strong>{legacy} / 100</strong>:status==='Finalized'?<Hint>{review?.isError?'Оцінка недоступна':'Завантаження…'}</Hint>:'—'}</Cell>
           <Cell>{document ? (
             <OpenSubmissionButton type="button" aria-label={`Деталі подання · ${row.name} · ${fileName}`}
