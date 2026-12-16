@@ -21,80 +21,6 @@ namespace SGS.SemanticAnalysisTests;
 public sealed class PromptRunnerTests
 {
     [Fact]
-    public async Task ActualConnectorAndYamlParseResponseWithoutExternalCalls()
-    {
-        using var handler = new ModelHandler([ValidOutput]);
-        var output = await Runner(handler).RunAsync<RubricResponse>("EvaluateRubric", new
-        {
-            DocumentText = "Independent encoding.", Question = "Explain bi-encoders.",
-            Criteria = new[] { new { Id = "x", Description = "Encoding", MaxScore = 10 } }
-        }, default);
-        Assert.Equal(8, output.Value.Criteria.Single().Score);
-        Assert.False(output.HadRetry);
-        Assert.Equal(1, handler.Calls);
-        Assert.Contains("Independent encoding.", handler.LastBody);
-    }
-
-    [Fact]
-    public async Task MalformedJsonRetriesOnceAndRecordsRetry()
-    {
-        using var handler = new ModelHandler(["not json", ValidOutput]);
-        var output = await Runner(handler).RunAsync<RubricResponse>("EvaluateRubric", new { DocumentText = "answer" }, default);
-        Assert.True(output.HadRetry);
-        Assert.Equal(2, handler.Calls);
-    }
-
-    [Fact]
-    public async Task EmptyOutputAtLengthLimitDoesNotRepeatTheSameRequest()
-    {
-        using var handler = new ModelHandler([""], "length");
-        await Assert.ThrowsAsync<PromptOutputLimitException>(() => Runner(handler).RunAsync<RubricResponse>(
-            "EvaluateRubric", new { DocumentText = "answer" }, default));
-        Assert.Equal(1, handler.Calls);
-    }
-
-    [Fact]
-    public async Task ParsedButInvalidEvidenceUsesRepairPromptThroughActualConnector()
-    {
-        using var handler = new ModelHandler([
-            ValidOutput.Replace("Independent encoding.", "Invented quotation."),
-            ValidOutput]);
-        var request = EvaluationTests.Request("Independent encoding.") with
-        {
-            Criteria = [EvaluationTests.Request().Criteria[0] with { Id = "x" }]
-        };
-        var batch = await new LlmRubricEvidenceProvider(Runner(handler)).CollectAsync(request, default);
-        var evidence = Assert.Single(batch.Items);
-        Assert.Equal(0.8, evidence.NormalizedScore, 8);
-        Assert.Equal("Independent encoding.", Assert.Single(evidence.Quotes));
-        Assert.True(evidence.HadRetry);
-        Assert.Equal(2, handler.Calls);
-        Assert.Contains("unmatched_quote", handler.LastBody);
-        Assert.DoesNotContain("Invented quotation.", handler.LastBody);
-    }
-
-    [Fact]
-    public async Task OpenRouterPoolUsesOpenAiCompatibleEndpointAndModel()
-    {
-        using var handler = new ModelHandler([ValidOutput]);
-        var output = await Runner(handler, useOpenRouter: true).RunAsync<RubricResponse>(
-            "EvaluateRubric", new { DocumentText = "answer" }, default);
-
-        Assert.Equal(8, output.Value.Criteria.Single().Score);
-        Assert.Contains("/chat/completions", handler.LastUri);
-        Assert.Contains("openrouter/test-model", handler.LastBody);
-    }
-
-    [Fact]
-    public async Task MissingRequiredResponseFieldsFailsAfterBoundedRetry()
-    {
-        using var handler = new ModelHandler(["{}", "{}"]);
-        await Assert.ThrowsAsync<JsonException>(() => Runner(handler).RunAsync<RubricResponse>(
-            "EvaluateRubric", new { DocumentText = "answer" }, default));
-        Assert.Equal(2, handler.Calls);
-    }
-
-    [Fact]
     public async Task AtomicProviderUsesActualYamlAndConnectorInOneInvocation()
     {
         using var handler = new ModelHandler([AtomicOutput]);
@@ -169,11 +95,15 @@ public sealed class PromptRunnerTests
     [Theory]
     [InlineData("")]
     [InlineData("evaluateRubric")]
+    [InlineData("EvaluateRubric")]
+    [InlineData("RepairRubricEvidence")]
+    [InlineData("EvaluateGroundedRubric")]
+    [InlineData("GenerateSummary")]
     [InlineData("../EvaluateRubric")]
     public async Task UnknownPromptIsRejectedBeforeModelInvocation(string prompt)
     {
         using var handler = new ModelHandler([]);
-        var error = await Assert.ThrowsAsync<ArgumentException>(() => Runner(handler).RunAsync<RubricResponse>(
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => Runner(handler).RunAsync<AtomicRubricResponse>(
             prompt, new { DocumentText = "answer" }, default));
         Assert.Equal("prompt", error.ParamName);
         Assert.Equal(0, handler.Calls);
@@ -197,20 +127,8 @@ public sealed class PromptRunnerTests
         Assert.Equal(1, handler.Calls);
     }
 
-    [Fact]
-    public async Task LegacyParseableOutputAtLengthLimitRemainsAccepted()
-    {
-        using var handler = new ModelHandler([ValidOutput], "length");
-        var output = await Runner(handler).RunAsync<RubricResponse>(
-            "EvaluateRubric", new { DocumentText = "answer" }, default);
-        Assert.Equal(8, Assert.Single(output.Value.Criteria).Score);
-        Assert.False(output.HadRetry);
-        Assert.Equal(1, handler.Calls);
-    }
-
     private const string AtomicOutput = """{"items":[{"id":"a1","state":"Supported","evidenceIds":["E0001"],"explanation":"Proof."}]}""";
 
-    private const string ValidOutput = "{\"criteria\":[{\"id\":\"x\",\"score\":8,\"explanation\":\"Good explanation.\",\"quotes\":[\"Independent encoding.\"]}]}";
     private static SemanticKernelPromptRunner Runner(ModelHandler handler, bool useOpenRouter = false)
     {
         var options = Options.Create(new SemanticKernelSettings

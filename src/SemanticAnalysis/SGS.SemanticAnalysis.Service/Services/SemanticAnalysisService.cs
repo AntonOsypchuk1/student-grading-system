@@ -1,5 +1,4 @@
 using Grpc.Core;
-using SemanticAnalysis.Service.Evaluation;
 using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Mappings;
@@ -11,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace SemanticAnalysis.Service.Services;
 
 public sealed class SemanticAnalysisService(
-    EvaluationDispatcher dispatcher,
+    PageEvaluationPipeline pagePipeline,
     ILogger<SemanticAnalysisService> logger,
     PageModelCall pageModelCall,
     AdaptiveEvaluationPipeline atomicPipeline,
@@ -33,11 +32,9 @@ public sealed class SemanticAnalysisService(
         => HandleAsync(async () =>
         {
             var input = request.ToEvaluationRequest();
-            var result = await dispatcher.EvaluateAsync(input, context.CancellationToken);
+            var result = await pagePipeline.EvaluateAsync(input, context.CancellationToken);
             return result.ToResponse(pageModelCall.Value);
         }, context);
-
-    // Retired compatibility RPCs intentionally use the generated Unimplemented response.
 
     private async Task<T> HandleAsync<T>(Func<Task<T>> action, ServerCallContext context)
     {

@@ -18,7 +18,7 @@ public static class ExperimentConfiguration
 
     public static bool IsSupportedCommand(string[] args) =>
         args is ["prepare"] or ["prepare", _, _, _]
-            or ["run"] or ["run", _, _, _, _, _, _] or ["compare"] or ["ablate"] or ["compare-input"]
+            or ["ablate"] or ["compare-input"]
             or ["compare-atomic"] or ["compare-atomic", _];
 
     public static ExperimentSettings Load(
@@ -28,7 +28,7 @@ public static class ExperimentConfiguration
     {
         if (!IsSupportedCommand(args))
         {
-            throw new ArgumentException("Expected prepare, ablate, run, compare, compare-input or compare-atomic.");
+            throw new ArgumentException("Expected prepare, ablate, compare-input or compare-atomic.");
         }
 
         string directory = FindConfigurationDirectory(applicationDirectory);
@@ -42,12 +42,6 @@ public static class ExperimentConfiguration
             .AddInMemoryCollection(NormalizeVariables(ReadDotEnv(Path.Combine(directory, ".env"))))
             .AddInMemoryCollection(NormalizeVariables(variables))
             .Build();
-
-        // Do not silently run an old retrieval configuration as a full-text experiment.
-        if (args[0] == "run" && config["Experiment:RetrievalMode"] is { Length: > 0 } retrievalMode && retrievalMode != "legacy")
-        {
-            throw new ArgumentException("Retrieval experiments are retired. Use the archived research revision or remove RetrievalMode for a full-text run.");
-        }
 
         var settings = config.GetRequiredSection(Section).Get<ExperimentSettings>()
             ?? throw new InvalidOperationException("Experiment configuration is missing.");
@@ -63,8 +57,6 @@ public static class ExperimentConfiguration
         settings.PreparedPath = ResolvePath(settings.PreparedPath, directory);
         settings.AtomicRubricPath = ResolvePath(settings.AtomicRubricPath, directory);
         settings.OutputDirectory = ResolvePath(settings.OutputDirectory, directory);
-        settings.ComparisonSourceDirectory = ResolvePath(settings.ComparisonSourceDirectory, directory);
-        settings.ComparisonOutputPath = ResolvePath(settings.ComparisonOutputPath, directory);
 
         // Keep previous positional commands working, with their original CWD-relative paths.
         switch (args)
@@ -73,14 +65,6 @@ public static class ExperimentConfiguration
                 settings.DatasetPath = Path.GetFullPath(manifest);
                 settings.PreparedPath = Path.GetFullPath(prepared);
                 settings.ExtractionMode = mode;
-                break;
-            case ["run", var input, var output, var endpoint, var pipeline, var modelLabel, var repeatText]:
-                settings.PreparedPath = Path.GetFullPath(input);
-                settings.OutputDirectory = Path.GetFullPath(output);
-                settings.ServiceUrl = endpoint;
-                settings.Pipeline = pipeline;
-                settings.ModelLabel = modelLabel;
-                settings.Repetitions = int.TryParse(repeatText, out int count) ? count : 0;
                 break;
         }
 
@@ -111,17 +95,6 @@ public static class ExperimentConfiguration
         if (string.IsNullOrWhiteSpace(settings.PreparedPath))
         {
             throw new ArgumentException("Experiment:PreparedPath is required.");
-        }
-
-        if (command == "compare")
-        {
-            if (string.IsNullOrWhiteSpace(settings.ComparisonSourceDirectory) ||
-                string.IsNullOrWhiteSpace(settings.ComparisonOutputPath))
-            {
-                throw new ArgumentException("ComparisonSourceDirectory and ComparisonOutputPath are required.");
-            }
-
-            return;
         }
 
         if (command == "ablate")

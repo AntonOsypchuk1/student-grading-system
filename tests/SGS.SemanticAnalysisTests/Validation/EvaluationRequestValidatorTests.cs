@@ -65,7 +65,7 @@ public sealed class EvaluationRequestValidatorTests
         Assert.Equal(exclusive, Validate(request with { DocumentText = "" }, false).Errors[0].ErrorMessage);
         Assert.Equal(exclusive, Validate(request with { PageCount = 0 }, false).Errors[0].ErrorMessage);
         Assert.Equal("Page input is only supported by the page-evidence strategy.",
-            Validate(request with { Pipeline = GradingStrategies.LlmOnly }, false).Errors[0].ErrorMessage);
+            Validate(request with { Pipeline = "llm-only-v1" }, false).Errors[0].ErrorMessage);
     }
 
     [Fact]
@@ -117,8 +117,8 @@ public sealed class EvaluationRequestValidatorTests
                 request.Criteria[0] with { Id = "second", Concepts = [] }]
         };
         var errors = Validate(request).Errors;
-        Assert.Equal(4, errors.Count);
-        Assert.Equal("Document input and question are required.", errors[0].ErrorMessage);
+        Assert.Equal(5, errors.Count);
+        Assert.Equal("Supply exactly one PDF or page-tagged text and a positive page count.", errors[0].ErrorMessage);
         Assert.Contains(errors, error => error.PropertyName.EndsWith("Criteria[0]", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.PropertyName.EndsWith("Criteria[1]", StringComparison.Ordinal));
     }

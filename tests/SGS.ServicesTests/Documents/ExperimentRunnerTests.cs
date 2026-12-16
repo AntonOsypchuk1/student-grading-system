@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Grpc.Core;
+using Google.Protobuf;
+using SGS.Grading;
 using Moq;
 using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Interfaces;
@@ -24,6 +26,25 @@ public sealed class ExperimentRunnerTests
         "native", "eng", cases.Select(c => new PreparedCase(c.Id, "source", c.SubmissionText!, ExtractionStatus.Complete,
             [], [], [])).ToArray());
 
+    private static PageComparisonInput Input(PreparedCase submission) =>
+        new(PageInputContract.SgsText, submission.Text, ByteString.Empty, 1);
+
+    private static EvaluateDocumentResponse Response(EvaluateDocumentRequest request, double normalized) => new()
+    {
+        Score = request.MaxScore * normalized, MaxScore = request.MaxScore,
+        RiskIndicator = .3, RequiresTeacherReview = true, MethodVersion = GradingStrategies.PageEvidence,
+        ModelCall = new ModelCallDiagnostics { TransportComparable = true },
+        Criteria = { new HybridCriterionResult
+        {
+            Id = request.Criteria[0].Id, NormalizedScore = normalized,
+            Evidence = { new GradingEvidence
+            {
+                Source = GradingStrategies.PageSource, NormalizedScore = normalized,
+                PageObservations = { new PageObservation { Page = 1, Observation = "Processes are separate." } }
+            } }
+        } }
+    };
+
     [Fact]
     public async Task Provisional_task_labels_are_validated_compared_and_not_sent_to_service()
     {
@@ -39,19 +60,13 @@ public sealed class ExperimentRunnerTests
         var runner = new ExperimentRunner((request, _) =>
         {
             Assert.DoesNotContain("PRIVATE_REFERENCE", request.ToString());
-            var result = new EvaluateDocumentResponse { Score = 8, MaxScore = 10, RiskIndicator = .2 };
-            if (calls++ == 0)
-            {
-                result.Criteria.Add(new HybridCriterionResult { Id = "mechanism", NormalizedScore = .8 });
-            }
-
+            var result = Response(request, .8);
+            if (calls++ != 0) result.Criteria.Clear();
             return Task.FromResult(result);
         });
         var attempts = new List<EvaluationAttempt>();
-        await foreach (var attempt in runner.RunAsync(prepared, "open-answer-v1", 2))
-        {
-            attempts.Add(attempt);
-        }
+        for (int repetition = 1; repetition <= 2; repetition++)
+            attempts.Add(await runner.EvaluatePageInputAsync(c, prepared.Submissions[0], Input(prepared.Submissions[0]), repetition));
 
         Assert.Equal(8, Assert.Single(attempts[0].CriterionComparisons!).Score);
         Assert.Null(Assert.Single(attempts[1].CriterionComparisons!).Score);
@@ -158,7 +173,7 @@ public sealed class ExperimentRunnerTests
         int calls = 0;
         var runner = new ExperimentRunner((request, _) =>
         {
-            Assert.Equal("open-answer-v1", request.Pipeline);
+            Assert.Equal(GradingStrategies.PageEvidence, request.Pipeline);
             Assert.Equal("Processes are separate.", request.DocumentText);
             Assert.Single(request.Criteria);
             int n = calls++;
@@ -167,17 +182,12 @@ public sealed class ExperimentRunnerTests
                 throw new RpcException(new Status(StatusCode.Unavailable, "private detail"));
             }
 
-            return Task.FromResult(new EvaluateDocumentResponse
-            {
-                Score = request.MaxScore * (n == 4 ? .4 : .6), MaxScore = request.MaxScore,
-                RiskIndicator = 0.2, RequiresTeacherReview = n == 4, MethodVersion = "fixture"
-            });
+            return Task.FromResult(Response(request, n == 4 ? .4 : .6));
         });
         var attempts = new List<EvaluationAttempt>();
-        await foreach (var attempt in runner.RunAsync(data, "open-answer-v1", 2))
-        {
-            attempts.Add(attempt);
-        }
+        for (int repetition = 1; repetition <= 2; repetition++)
+            for (int i = 0; i < data.Submissions.Count; i++)
+                attempts.Add(await runner.EvaluatePageInputAsync(data.Dataset.Cases[i], data.Submissions[i], Input(data.Submissions[i]), repetition));
 
         Assert.Equal(8, attempts.Count);
         Assert.Equal(AttemptStatus.RpcFailure, attempts[5].Status);
@@ -190,8 +200,8 @@ public sealed class ExperimentRunnerTests
         Assert.Equal(10, teacher.Rmse!.Value, 8);
         Assert.Equal(1, teacher.Within10Points);
         Assert.Equal(0.25, teacher.FailureRate);
-        Assert.Equal(0.5, teacher.ReviewRate);
-        Assert.Equal(0.5, teacher.AutomaticCoverage);
+        Assert.Equal(1, teacher.ReviewRate);
+        Assert.Equal(0, teacher.AutomaticCoverage);
         Assert.Equal(20, teacher.MeanRepeatedScoreRange!.Value, 8);
         Assert.Null(metrics.Single(m => m.ReferenceKind == ReferenceKind.Unlabeled && m.WorkType is null).Mae);
         Assert.Equal(40, metrics.Single(m => m.ReferenceKind == ReferenceKind.Synthetic && m.WorkType is null).Mae!.Value, 8);
@@ -209,10 +219,8 @@ public sealed class ExperimentRunnerTests
             return Task.FromResult(new EvaluateDocumentResponse { MaxScore = 10, RiskIndicator = 1 });
         });
         var attempts = new List<EvaluationAttempt>();
-        await foreach (var a in runner.RunAsync(data, "open-answer-v1", 1))
-        {
-            attempts.Add(a);
-        }
+        for (int i = 0; i < data.Submissions.Count; i++)
+            attempts.Add(await runner.EvaluatePageInputAsync(data.Dataset.Cases[i], data.Submissions[i], Input(data.Submissions[i]), 1));
 
         Assert.Equal(1, calls);
         Assert.Equal(AttemptStatus.ExtractionUnavailable, attempts[0].Status);

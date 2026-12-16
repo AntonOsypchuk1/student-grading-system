@@ -1,43 +1,12 @@
 using Grpc.Core;
 using Moq;
-using SGS.Application.Mappings;
 using SGS.SemanticAnalysis.Client;
 using Contracts = SemanticAnalysis.Service.Protos;
-using DomainRequests = SGS.Domain.Structures.PromptRequests;
 
 namespace SGS.ServicesTests.Analysis;
 
 public sealed class SemanticAnalysisClientTests
 {
-    [Fact]
-    public async Task Compatibility_calls_preserve_academic_mapping_and_cancellation()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var token = cancellation.Token;
-        var grpc = new Mock<Contracts.SemanticAnalysisService.SemanticAnalysisServiceClient>(MockBehavior.Strict);
-        grpc.Setup(c => c.EvaluateCriteriaAsync(
-                It.Is<Contracts.EvaluateCriteriaRequest>(r => r.DocumentText == "submission"),
-                It.IsAny<Metadata>(), It.IsAny<DateTime?>(), token))
-            .Returns(Call(new Contracts.EvaluateCriteriaResponse
-            {
-                CriteriaResults = { new Contracts.CriterionResultResponse { Id = "a", Score = 42 } }
-            }));
-        grpc.Setup(c => c.GenerateSummaryAsync(
-                It.Is<Contracts.GenerateSummaryRequest>(r => r.Score == 42 && r.MaxScore == 100),
-                It.IsAny<Metadata>(), It.IsAny<DateTime?>(), token))
-            .Returns(Call(new Contracts.GenerateSummaryResponse { Summary = "summary" }));
-        ISemanticAnalysisClient client = new SemanticAnalysisClient(grpc.Object);
-
-        var criteria = (await client.EvaluateCriteriaAsync(
-            new DomainRequests.EvaluateCriteriaRequest { DocumentText = "submission" }.ToGrpc(), token)).ToDomain();
-        var summary = (await client.GenerateSummaryAsync(
-            new DomainRequests.GenerateSummaryRequest { EvaluationResult = "details", Score = 42 }.ToGrpc(), token)).ToDomain();
-
-        Assert.Equal(42d, Assert.Single(criteria.CriteriaResults).Score);
-        Assert.Equal("summary", summary.Summary);
-        grpc.VerifyAll();
-    }
-
     [Fact]
     public async Task Evaluation_calls_forward_requests_and_preserve_absent_scores()
     {

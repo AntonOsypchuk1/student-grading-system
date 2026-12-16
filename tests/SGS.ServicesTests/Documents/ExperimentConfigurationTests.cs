@@ -18,7 +18,6 @@ public sealed class ExperimentConfigurationTests : IDisposable
                 "PreparedPath": "data/prepared.json",
                 "OutputDirectory": "runs/baseline",
                 "ServiceUrl": "http://localhost:5042",
-                "Pipeline": "open-answer-v1",
                 "ModelLabel": "test-model",
                 "Repetitions": 3,
                 "Chunking": { "MaxEstimatedTokens": 256, "OverlapEstimatedTokens": 32 },
@@ -54,7 +53,7 @@ public sealed class ExperimentConfigurationTests : IDisposable
             SGS_OCR_LANGUAGES=ukr
             """);
 
-        var settings = ExperimentConfiguration.Load(["run"], _applicationDirectory, new Dictionary<string, string?>
+        var settings = ExperimentConfiguration.Load(["compare-input"], _applicationDirectory, new Dictionary<string, string?>
         {
             ["SGS_EXPERIMENT_API_KEY"] = "legacy-key",
             ["Experiment__ApiKey"] = "environment-key",
@@ -68,25 +67,17 @@ public sealed class ExperimentConfigurationTests : IDisposable
         Assert.Equal("ukr", settings.Ocr.Languages);
         Assert.Equal("test-model", settings.ModelLabel);
         Assert.Equal(384, settings.Chunking.MaxEstimatedTokens);
-        Assert.Equal("local=key#literal", ExperimentConfiguration.Load(["run"], _applicationDirectory,
+        Assert.Equal("local=key#literal", ExperimentConfiguration.Load(["compare-input"], _applicationDirectory,
             new Dictionary<string, string?>()).ApiKey);
     }
 
     [Fact]
-    public void Legacy_positional_arguments_use_current_working_directory_and_take_precedence()
+    public void Prepare_positional_arguments_use_current_working_directory()
     {
-        var settings = ExperimentConfiguration.Load(
-            ["run", "old/input.json", "old/output", "http://localhost:1234", "legacy-pipeline", "legacy-model", "2"],
-            _applicationDirectory, new Dictionary<string, string?>
-            {
-                ["SGS_EXPERIMENT_API_KEY"] = "test",
-                ["Experiment__Repetitions"] = "9"
-            });
-
-        Assert.Equal(Path.GetFullPath("old/input.json"), settings.PreparedPath);
-        Assert.Equal(Path.GetFullPath("old/output"), settings.OutputDirectory);
-        Assert.Equal("legacy-pipeline", settings.Pipeline);
-        Assert.Equal(2, settings.Repetitions);
+        var result = ExperimentConfiguration.Load(["prepare", "old/input.json", "old/prepared.json", "native"], _applicationDirectory);
+        Assert.Equal(Path.GetFullPath("old/input.json"), result.DatasetPath);
+        Assert.Equal(Path.GetFullPath("old/prepared.json"), result.PreparedPath);
+        Assert.Equal("native", result.ExtractionMode);
     }
 
     [Fact]
@@ -101,7 +92,7 @@ public sealed class ExperimentConfigurationTests : IDisposable
     [Fact]
     public void Invalid_configuration_fails_before_running()
     {
-        Assert.Throws<ArgumentException>(() => ExperimentConfiguration.Load(["run"], _applicationDirectory,
+        Assert.Throws<ArgumentException>(() => ExperimentConfiguration.Load(["compare-input"], _applicationDirectory,
             new Dictionary<string, string?>()));
         Assert.Throws<ArgumentOutOfRangeException>(() => ExperimentConfiguration.Load(["prepare"], _applicationDirectory,
             new Dictionary<string, string?> { ["Experiment__Chunking__OverlapEstimatedTokens"] = "256" }));
@@ -114,18 +105,12 @@ public sealed class ExperimentConfigurationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("lexical-section-v1")]
-    [InlineData("semantic-dense-v1")]
-    [InlineData("full-document-v1")]
-    public void Retired_retrieval_configuration_cannot_silently_change_run_semantics(string mode)
+    [InlineData("run")]
+    [InlineData("compare")]
+    public void Retired_commands_are_rejected_before_running(string command)
     {
-        var error = Assert.Throws<ArgumentException>(() => ExperimentConfiguration.Load(["run"], _applicationDirectory,
-            new Dictionary<string, string?>
-            {
-                ["Experiment__ApiKey"] = "test",
-                ["Experiment__RetrievalMode"] = mode
-            }));
-        Assert.Contains("Retrieval experiments are retired", error.Message);
+        Assert.False(ExperimentConfiguration.IsSupportedCommand([command]));
+        Assert.Throws<ArgumentException>(() => ExperimentConfiguration.Load([command], _applicationDirectory));
     }
 
     [Theory]
