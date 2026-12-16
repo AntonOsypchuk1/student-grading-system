@@ -54,7 +54,7 @@ services:
       Auth__ApiKey: ${SGS_DOCUMENT_API_KEY:?Document service key is required}
       DocumentStorage__RootPath: /var/lib/sgs/documents
       DocumentOcr__TessDataPath: tessdata
-      DocumentOcr__Languages: eng
+      DocumentOcr__Languages: ${SGS_DOCUMENT_OCR_LANGUAGES:-eng}
       DocumentDiagramRecognition__Enabled: ${SGS_DOCUMENT_DIAGRAM_RECOGNITION_ENABLED:-false}
     volumes:
       - documents-data:/var/lib/sgs/documents
