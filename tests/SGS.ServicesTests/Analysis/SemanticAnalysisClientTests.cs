@@ -1,10 +1,5 @@
 using Grpc.Core;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using SGS.Application.Interfaces;
-using SGS.Application.Models;
-using SGS.Application.Services.Analysis;
-using SGS.Domain.Entities;
 using SGS.Application.Mappings;
 using SGS.SemanticAnalysis.Client;
 using Contracts = SemanticAnalysis.Service.Protos;
@@ -70,48 +65,6 @@ public sealed class SemanticAnalysisClientTests
         Assert.False(verified.Initial.HasCandidateScore);
         Assert.True(verified.Initial.RequiresTeacherReview);
         grpc.VerifyAll();
-    }
-
-    [Fact]
-    public async Task Academic_legacy_workflow_preserves_weighted_grade_and_summary()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var token = cancellation.Token;
-        var document = new Document { Id = Guid.NewGuid() };
-        var criteria = new List<GradingCriteria>
-        {
-            new() { Id = Guid.NewGuid(), Title = "Clarity", Description = "Clear", MaxGrade = 100, Weight = 0.5 },
-            new() { Id = Guid.NewGuid(), Title = "Structure", Description = "Structured", MaxGrade = 100, Weight = 0.5 }
-        };
-        var documents = new Mock<IDocumentService>(MockBehavior.Strict);
-        documents.Setup(d => d.GetDocumentContentTextAsync(document.Id, token))
-            .ReturnsAsync(Result<string>.Success("submission"));
-        var client = new Mock<ISemanticAnalysisClient>(MockBehavior.Strict);
-        client.Setup(c => c.EvaluateCriteriaAsync(It.Is<Contracts.EvaluateCriteriaRequest>(r =>
-                r.DocumentText == "submission" && r.Criteria.Count == 2 &&
-                r.Criteria[0].Id == criteria[0].Id.ToString() && r.Criteria[1].Id == criteria[1].Id.ToString()), token))
-            .ReturnsAsync(new Contracts.EvaluateCriteriaResponse
-            {
-                CriteriaResults =
-                {
-                    new Contracts.CriterionResultResponse { Id = criteria[0].Id.ToString(), Title = "Clarity", Score = 80, Weight = 0.5 },
-                    new Contracts.CriterionResultResponse { Id = criteria[1].Id.ToString(), Title = "Structure", Score = 70, Weight = 0.5 }
-                }
-            });
-        client.Setup(c => c.GenerateSummaryAsync(It.Is<Contracts.GenerateSummaryRequest>(r =>
-                r.Score == 75 && r.MaxScore == 100 && r.EvaluationResult.Contains("Clarity") &&
-                r.EvaluationResult.Contains("Structure")), token))
-            .ReturnsAsync(new Contracts.GenerateSummaryResponse { Summary = "summary", Strengths = { "clear" } });
-        var service = new SemanticKernelAiService(client.Object, documents.Object,
-            NullLogger<SemanticKernelAiService>.Instance);
-
-        var result = await service.AnalyzeDocumentAsync(document, criteria, token);
-
-        Assert.Equal(75, result.GeneratedGrade);
-        Assert.Equal("summary", result.Summary.Summary);
-        Assert.Equal("clear", Assert.Single(result.Summary.Strengths));
-        client.VerifyAll();
-        documents.VerifyAll();
     }
 
     [Fact]

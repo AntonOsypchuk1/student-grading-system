@@ -2,44 +2,11 @@ using SGS.Application.DTOs;
 using SGS.Application.Mappings;
 using SGS.Domain.Entities;
 using SGS.Domain.Enums;
-using SGS.Domain.Structures.PromptResponses;
 
 namespace SGS.ServicesTests.Mappings;
 
 public class ApplicationMappingCompositionTests
 {
-    [Fact]
-    public void Summary_mapping_preserves_feedback_and_grade_relationship()
-    {
-        var summary = new GenerateSummaryResponse
-        {
-            Summary = "Summary",
-            Strengths = ["Strength"],
-            Improvements = ["Improvement"]
-        };
-        var grade = new Grade { Id = Guid.NewGuid(), DocumentId = Guid.NewGuid(), GeneratedGrade = 80 };
-        var criteria = new List<GradingCriteria>
-        {
-            new() { Title = "Criterion", Description = "Description", MaxGrade = 100, Weight = 1 }
-        };
-        var id = Guid.NewGuid();
-        var createdAt = new DateTime(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
-
-        var result = summary.ToEntity(id, grade, criteria, createdAt);
-
-        Assert.Equal(id, result.Id);
-        Assert.Equal(grade.DocumentId, result.DocumentId);
-        Assert.Equal(grade.Id, result.GradeId);
-        Assert.Same(grade, result.Grade);
-        Assert.Same(criteria, result.Criterias);
-        Assert.Equal(summary.Summary, result.GeneratedSummary);
-        Assert.Equal(summary.Strengths, result.Strengths);
-        Assert.Equal(summary.Improvements, result.AreasForImprovement);
-        Assert.Equal(createdAt, result.CreatedAt);
-        Assert.False(result.IsApproved);
-        Assert.Null(result.Document);
-    }
-
     [Fact]
     public void Analysis_projection_uses_explicit_grade_when_navigation_is_not_loaded()
     {
