@@ -56,11 +56,16 @@ services:
       DocumentOcr__TessDataPath: tessdata
       DocumentOcr__Languages: ${SGS_DOCUMENT_OCR_LANGUAGES:-eng}
       DocumentDiagramRecognition__Enabled: ${SGS_DOCUMENT_DIAGRAM_RECOGNITION_ENABLED:-false}
+      DocumentVisualEvidence__Enabled: ${SGS_DOCUMENT_VISUAL_RECOGNITION_ENABLED:-false}
+      DocumentVisualEvidence__Model: ${SGS_DOCUMENT_VISUAL_RECOGNITION_MODEL:-openai/gpt-4.1-mini}
+      DocumentVisualEvidence__Provider: ${SGS_DOCUMENT_VISUAL_RECOGNITION_PROVIDER:-openai}
+      DocumentVisualEvidence__MaxRequestsPerDocument: ${SGS_DOCUMENT_VISUAL_RECOGNITION_MAX_REQUESTS:-8}
+      DocumentVisualEvidence__ApiKey: ${SGS_DOCUMENT_VISUAL_RECOGNITION_API_KEY:-${SGS_OPENROUTER_API_KEY:-}}
     volumes:
       - documents-data:/var/lib/sgs/documents
       - ./deployment/local/document-processing.crt:/run/sgs-tls/document-processing.crt:ro
       - ./deployment/local/document-processing.key:/run/sgs-tls/document-processing.key:ro
-    networks: [documents]
+    networks: [documents, document-vision-egress]
     healthcheck: &grpc-health
       test: [CMD, curl, --noproxy, "*", --fail, --silent, --show-error, --max-time, '3', 'http://127.0.0.1:8080/health/ready']
       interval: 10s
@@ -174,6 +179,8 @@ networks:
     internal: true
   documents:
     internal: true
+  # Dedicated outbound network for optional visual recognition; no published ports.
+  document-vision-egress:
   # SemanticAnalysis needs outbound connectivity to the configured model provider.
   semantic:
 
