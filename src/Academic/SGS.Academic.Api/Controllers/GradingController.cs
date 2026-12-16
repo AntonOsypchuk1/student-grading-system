@@ -14,36 +14,9 @@ namespace SGS.API.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class GradingController(
     IGradingService gradingService,
-    IAnalysisService analysisService, LegacyGradingGuard atomicGuard, TeacherAssignmentAccess access,
+    IAnalysisService analysisService, TeacherAssignmentAccess access,
     SubmissionAccess submissionAccess) : BaseApiController
 {
-    [Authorize(Policy = "RequireTeacherRole")]
-    [HttpPost("analyze/{docId:guid}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> AnalyzeDocument([FromRoute] Guid docId)
-    {
-        if (!this.IsValidGuid(docId, out var errorResult))
-        {
-            return errorResult;
-        }
-
-        if (!TryGetUserId(out var actor)) return Unauthorized();
-        if (!await submissionAccess.CanManageDocumentAsync(actor, docId, HttpContext.RequestAborted)) return NotFound();
-        var result = await atomicGuard.RunAnalysisAsync(docId,
-            () => analysisService.AnalyzeDocumentAsync(docId), HttpContext.RequestAborted);
-        if (result is null)
-        {
-            return Conflict(new { error = "Use the existing atomic evaluation for this document." });
-        }
-
-        return HandleCreatedResult(result, nameof(GetAnalysisResult), new { id = result.Data?.Id });
-    }
-
     [HttpGet("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -122,51 +95,6 @@ public class GradingController(
         if (!await access.CanManageCourseAsync(actor, courseId, HttpContext.RequestAborted)) return Forbid();
         // Use the scoped gradebook implementation, not the obsolete group read path.
         var result = await gradingService.GetCourseGradebookAsync(courseId, groupId, HttpContext.RequestAborted);
-        return HandleResult(result);
-    }
-    
-    [Authorize(Policy = "RequireTeacherRole")]
-    [HttpPut("edit")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> EditGrade([FromBody] EditGradeCommand command)
-    {
-        if (!TryGetUserId(out var actor)) return Unauthorized();
-        if (!await submissionAccess.CanManageGradeAsync(actor, command.GradeId, HttpContext.RequestAborted)) return NotFound();
-        if (await atomicGuard.IsAtomicGradeAsync(command.GradeId, HttpContext.RequestAborted))
-        {
-            return Conflict(new { error = "An atomic review grade cannot be edited by the legacy endpoint." });
-        }
-
-        var result = await gradingService.EditGradeAsync(command);
-        return HandleResult(result);
-    }
-
-    [Authorize(Policy = "RequireTeacherRole")]
-    [HttpPut("finalize/{gradeId:guid}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> FinalizeGrade(Guid gradeId)
-    {
-        if (!this.IsValidGuid(gradeId, out var errorResult))
-        {
-            return errorResult;
-        }
-
-        if (!TryGetUserId(out var actor)) return Unauthorized();
-        if (!await submissionAccess.CanManageGradeAsync(actor, gradeId, HttpContext.RequestAborted)) return NotFound();
-        if (await atomicGuard.IsAtomicGradeAsync(gradeId, HttpContext.RequestAborted))
-        {
-            return Conflict(new { error = "An atomic review grade is already finalized." });
-        }
-
-        var result = await gradingService.FinalizeGradeAsync(gradeId);
         return HandleResult(result);
     }
 }

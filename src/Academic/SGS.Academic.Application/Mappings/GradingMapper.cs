@@ -1,7 +1,6 @@
 using Riok.Mapperly.Abstractions;
 using SGS.Application.DTOs;
 using SGS.Domain.Entities;
-using SGS.Domain.Structures.PromptResponses;
 
 namespace SGS.Application.Mappings;
 
@@ -9,17 +8,6 @@ namespace SGS.Application.Mappings;
 public static partial class GradingMapper
 {
     public static partial GradeDto ToDto(this Grade source);
-
-    public static AnalysisResults ToEntity(this GenerateSummaryResponse source, Guid id, Grade grade,
-        ICollection<GradingCriteria> criteria, DateTime createdAt) =>
-        MapSummary(source, id, grade.DocumentId, grade.Id, grade, criteria, createdAt);
-
-    [MapProperty(nameof(GenerateSummaryResponse.Summary), nameof(AnalysisResults.GeneratedSummary))]
-    [MapProperty(nameof(GenerateSummaryResponse.Improvements), nameof(AnalysisResults.AreasForImprovement))]
-    [MapperIgnoreTarget(nameof(AnalysisResults.Document))]
-    [MapperIgnoreTarget(nameof(AnalysisResults.IsApproved))]
-    private static partial AnalysisResults MapSummary(GenerateSummaryResponse source, Guid id, Guid documentId,
-        Guid gradeId, Grade grade, ICollection<GradingCriteria> criterias, DateTime createdAt);
 
     public static AnalysisResultDto ToDto(this AnalysisResults source) =>
         MapAnalysis(source, source.Grade, source.GradeId);

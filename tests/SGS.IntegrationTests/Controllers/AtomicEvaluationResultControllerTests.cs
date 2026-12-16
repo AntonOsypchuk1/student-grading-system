@@ -64,7 +64,7 @@ public sealed class AtomicEvaluationResultControllerTests(CustomWebApplicationFa
     }
 
     [Fact]
-    public async Task PublicationRequiresCourseTeacherAndReviewableJobAndBlocksLegacyAnalysis()
+    public async Task PublicationRequiresCourseTeacherAndReviewableJobAndLegacyAnalysisIsRetired()
     {
         using var client = factory.CreateClient();
         var (owned, unrelated) = await SeedJobsAsync();
@@ -88,7 +88,7 @@ public sealed class AtomicEvaluationResultControllerTests(CustomWebApplicationFa
         using var unpublished = await client.GetAsync(review);
         Assert.Equal(HttpStatusCode.NotFound, unpublished.StatusCode);
         using var legacy = await client.PostAsync($"/api/grading/analyze/{owned.DocumentId}", null);
-        Assert.Equal(HttpStatusCode.Conflict, legacy.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, legacy.StatusCode);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.False(await db.Grades.AnyAsync(g => g.DocumentId == owned.DocumentId));
@@ -157,9 +157,9 @@ public sealed class AtomicEvaluationResultControllerTests(CustomWebApplicationFa
         {
             GradeId = review.GradeId, EditedGrade = 100, IsFinalized = false
         });
-        Assert.Equal(HttpStatusCode.Conflict, edit.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
         using var finalize = await client.PutAsync($"/api/grading/finalize/{review.GradeId}", null);
-        Assert.Equal(HttpStatusCode.Conflict, finalize.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, finalize.StatusCode);
         using var readScope = factory.Services.CreateScope();
         var readDb = readScope.ServiceProvider.GetRequiredService<AppDbContext>();
         var grade = await readDb.Grades.SingleAsync(g => g.DocumentId == owned.DocumentId);

@@ -13,48 +13,6 @@ public class GradingService(
     ILogger<GradingService> logger)
     : BaseService(unitOfWork, logger), IGradingService
 {
-    public async Task<Result<AnalysisResultDto?>> EditGradeAsync(EditGradeCommand command,
-        CancellationToken cancellationToken = default)
-    {
-        return await ExecuteInTransactionAsync(async () =>
-        {
-            Logger.LogInformation("Editing grade with ID: {GradeId}", command.GradeId);
-
-            try
-            {
-                var grade = await UnitOfWork.Grades.GetByIdAsync(command.GradeId, cancellationToken);
-                if (grade == null)
-                {
-                    Logger.LogWarning("Grade not found with ID: {GradeId}", command.GradeId);
-                    throw new Exception("Grade not found.");
-                }
-
-                grade.EditedGrade = command.EditedGrade;
-                grade.IsFinalized = command.IsFinalized;
-                UnitOfWork.Grades.Update(grade);
-                await UnitOfWork.SaveChangesAsync(cancellationToken);
-                Logger.LogInformation("Updated grade ID: {GradeId} with edited grade: {EditedGrade}",
-                    grade.Id, grade.EditedGrade);
-
-                var analysisResults =
-                    await UnitOfWork.AnalysisResults.GetByDocumentIdAsync(grade.DocumentId, cancellationToken);
-                var analysisResult = analysisResults?.FirstOrDefault();
-                if (analysisResult == null)
-                {
-                    Logger.LogWarning("Analysis result not found for document ID: {DocumentId}", grade.DocumentId);
-                    throw new Exception("Analysis result not found.");
-                }
-
-                return Result<AnalysisResultDto?>.Success(analysisResult.ToDto());
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Error editing grade with ID: {GradeId}", command.GradeId);
-                return Result<AnalysisResultDto?>.Failure($"Failed to edit grade: {ex.Message}");
-            }
-        }, cancellationToken);
-    }
-
     public async Task<Result<IEnumerable<GradingResultDto>>> GetGradingResultsByAssignmentAsync(Guid assignmentId,
         CancellationToken cancellationToken = default)
     {
@@ -212,41 +170,4 @@ public class GradingService(
         }).ToList();
     }
 
-    public async Task<Result<AnalysisResultDto?>> FinalizeGradeAsync(Guid gradeId,
-        CancellationToken cancellationToken = default)
-    {
-        return await ExecuteInTransactionAsync(async () =>
-        {
-            Logger.LogInformation("Finalizing grade with ID: {GradeId}", gradeId);
-
-            try
-            {
-                var grade = await UnitOfWork.Grades.GetByIdAsync(gradeId, cancellationToken);
-                if (grade is null)
-                {
-                    Logger.LogWarning("Grade not found with ID: {GradeId}", gradeId);
-                    throw new Exception("Grade not found.");
-                }
-
-                grade.IsFinalized = true;
-                UnitOfWork.Grades.Update(grade);
-                Logger.LogInformation("Grade finalized with ID: {GradeId}", gradeId);
-
-                var analysisResults = (List<AnalysisResults>?)await UnitOfWork.AnalysisResults
-                    .GetByDocumentIdAsync(grade.DocumentId, cancellationToken);
-                if (analysisResults is null || analysisResults.Count == 0)
-                {
-                    Logger.LogWarning("No analysis results found for document ID: {DocumentId}", grade.DocumentId);
-                    throw new Exception("Associated analysis result not found.");
-                }
-
-                return Result<AnalysisResultDto?>.Success(analysisResults.First().ToDto());
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Error finalizing grade with ID: {GradeId}", gradeId);
-                return Result<AnalysisResultDto?>.Failure($"Failed to finalize grade: {ex.Message}");
-            }
-        }, cancellationToken);
-    }
 }

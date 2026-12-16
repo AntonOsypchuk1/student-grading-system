@@ -29,7 +29,6 @@ public static class ApplicationModule
         services.AddScoped<AtomicEvaluationJobService>();
         services.AddScoped<AtomicEvaluationResultService>();
         services.AddScoped<AtomicGradeReviewService>();
-        services.AddScoped<LegacyGradingGuard>();
         services.AddScoped<AtomicEvaluationProcessor>();
         if (registerDocumentProcessingClient)
         {
@@ -55,7 +54,6 @@ public static class ApplicationModule
         services.AddScoped<IGradingCriteriaService, GradingCriteriaService>();
         services.AddScoped<IGradingService, GradingService>();
         services.AddScoped<IAnalysisService, AnalysisService>();
-        services.AddScoped<IAiService, SemanticKernelAiService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IStudentsGroupService, StudentsGroupService>();
 

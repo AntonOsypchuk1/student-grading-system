@@ -1,6 +1,5 @@
-import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
+import {useQuery} from "@tanstack/react-query";
 import * as gradingApi from "../api/apiEndpoints/GradingAndAnalysisApi";
-import {EditGradeCommand} from "../types/AnalysisTypes.ts";
 
 interface UseGradingProps {
   docId?: string;
@@ -11,8 +10,6 @@ interface UseGradingProps {
 }
 
 export const useGrading = (props: UseGradingProps) => {
-  const queryClient = useQueryClient();
-
   const getAnalysisResultsQuery = useQuery({
     queryKey: ["analysisResults", props?.docId],
     queryFn: async () => {
@@ -48,33 +45,9 @@ export const useGrading = (props: UseGradingProps) => {
     enabled: !!props.courseId && (!!props.groupId || !!props.teacherGradebook),
   });
 
-  const editGradeMutation = useMutation({
-    mutationFn: (data: EditGradeCommand) => gradingApi.editGrade(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: ["grades"]});
-    },
-  });
-
-  const finalizeGradeMutation = useMutation({
-    mutationFn: (gradeId: string) => gradingApi.finalizeGrade(gradeId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: ["grades"]});
-    },
-  });
-
-  const analyzeDocumentMutation = useMutation({
-    mutationFn: (docId: string) => gradingApi.analyzeDocument(docId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: ["analysisResults"]});
-    },
-  });
-
   return {
-    analyzeDocumentMutation,
     getAnalysisResultsQuery,
     getGradingResultByCourseAndGroupQuery,
     getGradingResultsByAssignmentQuery,
-    editGradeMutation,
-    finalizeGradeMutation,
   };
 };
