@@ -7,7 +7,12 @@ internal static class PromptTemplateLoader
     public static async Task<LoadedPromptTemplate> LoadAsync(string contentRootPath, PromptDefinition definition,
         CancellationToken cancellationToken)
     {
-        string path = Path.Combine(contentRootPath, "Prompts", definition.Name + ".prompt.yaml");
+        string directory = Path.Combine(contentRootPath, "Prompts");
+        if (!definition.IsAtomic)
+        {
+            directory = Path.Combine(directory, "Legacy");
+        }
+        string path = Path.Combine(directory, definition.Name + ".prompt.yaml");
         byte[] bytes = await File.ReadAllBytesAsync(path, cancellationToken);
 
         // Preserve BOM-aware decoding; the hash must identify the original file bytes.

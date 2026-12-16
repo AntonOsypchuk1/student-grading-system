@@ -8,7 +8,7 @@ internal sealed record PromptDefinition(string Name, bool IsAtomic)
 
     public static PromptDefinition Resolve(string prompt) => prompt switch
     {
-        "EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric" or "GenerateSummary"
+        "EvaluateRubric" or "RepairRubricEvidence" or "EvaluateGroundedRubric"
             => new(prompt, false),
         "EvaluateAtomicRubric" or "VerifyAtomicRubric" or "VerifyAtomicRubricCompact"
             => new(prompt, true),

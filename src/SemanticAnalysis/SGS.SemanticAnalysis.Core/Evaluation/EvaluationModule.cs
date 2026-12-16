@@ -13,15 +13,20 @@ namespace SemanticAnalysis.Service.Evaluation;
 
 public static class EvaluationModule
 {
-    public static IServiceCollection AddEvaluation(this IServiceCollection services)
+    public static IServiceCollection AddEvaluation(this IServiceCollection services, bool includeLegacyStrategies = false)
     {
         services.AddPromptInfrastructure();
         services.AddScoped<PageModelCall>();
-        services.AddScoped<LlmRubricEvidenceProvider>();
-        services.AddScoped<IGradingEvidenceProvider>(sp => sp.GetRequiredService<LlmRubricEvidenceProvider>());
-        services.AddScoped<IGradingEvidenceProvider, LexicalConceptEvidenceProvider>();
-        services.AddScoped<IGradingEvidenceProvider, CriterionWiseLlmEvidenceProvider>();
-        services.AddScoped<IGradingEvidenceProvider, GroundedRubricEvidenceProvider>();
+        // Historical strategies are available only for explicitly requested research runs.
+        if (includeLegacyStrategies)
+        {
+            services.AddScoped<LlmRubricEvidenceProvider>();
+            services.AddScoped<IGradingEvidenceProvider>(sp => sp.GetRequiredService<LlmRubricEvidenceProvider>());
+            services.AddScoped<IGradingEvidenceProvider, LexicalConceptEvidenceProvider>();
+            services.AddScoped<IGradingEvidenceProvider, CriterionWiseLlmEvidenceProvider>();
+            services.AddScoped<IGradingEvidenceProvider, GroundedRubricEvidenceProvider>();
+            services.AddScoped<IGradeFusionStrategy, AdaptiveGradeFusion>();
+        }
         services.AddScoped<IGradingEvidenceProvider, PageRubricEvidenceProvider>();
         services.AddScoped<AtomicEvidenceProvider>();
         services.AddScoped<AtomicRubricScorer>();
@@ -29,9 +34,11 @@ public static class EvaluationModule
         services.AddScoped<AdaptiveVerificationPolicy>();
         services.AddScoped<AtomicEvidenceVerifier>();
         services.AddScoped<AdaptiveEvaluationPipeline>();
-        services.AddScoped<IGradeFusionStrategy, AdaptiveGradeFusion>();
         services.AddScoped<IRiskEstimator, HeuristicRiskEstimator>();
-        foreach (string method in GradingStrategies.All)
+        IReadOnlyList<string> methods = includeLegacyStrategies
+            ? GradingStrategies.All
+            : [GradingStrategies.PageEvidence];
+        foreach (string method in methods)
         {
             services.AddScoped<IEvaluationPipeline>(sp => new OpenAnswerEvaluationPipeline(
                 sp.GetServices<IGradingEvidenceProvider>(),

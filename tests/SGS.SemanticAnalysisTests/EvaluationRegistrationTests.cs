@@ -12,6 +12,17 @@ namespace SGS.SemanticAnalysisTests;
 public sealed class EvaluationRegistrationTests
 {
     [Fact]
+    public void DefaultHostRegistersOnlyPageBaseline()
+    {
+        using var factory = Factory(includeLegacyStrategies: false);
+        using var scope = factory.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        Assert.Equal(GradingStrategies.PageSource, Assert.Single(services.GetServices<IGradingEvidenceProvider>()).Source);
+        Assert.Equal(GradingStrategies.PageEvidence, Assert.Single(services.GetServices<IEvaluationPipeline>()).Name);
+        Assert.Null(services.GetService<LlmRubricEvidenceProvider>());
+    }
+
+    [Fact]
     public void RegisteredProvidersPreserveOrderAndScopedIdentity()
     {
         using var factory = Factory();
@@ -56,10 +67,11 @@ public sealed class EvaluationRegistrationTests
             Assert.Single(criterion.Evidence).Source));
     }
 
-    private static WebApplicationFactory<Program> Factory() =>
+    private static WebApplicationFactory<Program> Factory(bool includeLegacyStrategies = true) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Auth:ApiKey", "test-only-key");
+            builder.UseSetting("Research:EnableLegacyEvaluation", includeLegacyStrategies ? "true" : "false");
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IStructuredPromptRunner>();

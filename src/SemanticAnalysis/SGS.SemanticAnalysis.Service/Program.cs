@@ -12,7 +12,8 @@ builder.Services.AddOptions<EvaluationInputSettings>()
     .Validate(settings => settings.MaxQuestionCharacters > 0 && settings.MaxDocumentCharacters > 0 &&
         settings.MaxCriteria > 0 && settings.MaxAtomicItems > 0, "Evaluation input limits must be positive.")
     .ValidateOnStart();
-builder.Services.AddEvaluation();
+builder.Services.AddEvaluation(
+    includeLegacyStrategies: builder.Configuration.GetValue<bool>("Research:EnableLegacyEvaluation"));
 builder.Services.AddSemanticValidation();
 var app = builder.Build();
 app.MapGrpcService<SemanticAnalysisService>();

@@ -90,10 +90,11 @@ public sealed class GrpcEvaluationTests
         Assert.Equal(10, scores["uk-negation"]);
     }
 
-    private static WebApplicationFactory<Program> Factory(IStructuredPromptRunner runner)
+    private static WebApplicationFactory<Program> Factory(IStructuredPromptRunner runner, bool includeLegacyStrategies = true)
         => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Auth:ApiKey", "test-only-key");
+            builder.UseSetting("Research:EnableLegacyEvaluation", includeLegacyStrategies ? "true" : "false");
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IStructuredPromptRunner>();
@@ -154,27 +155,38 @@ public sealed class GrpcEvaluationTests
     }
 
     [Fact]
-    public async Task LegacyCriteriaRpcKeepsItsScoreScale()
+    public async Task DefaultHostRejectsLegacyStrategy()
     {
-        using var factory = Factory(new FakePromptRunner(80));
-        var response = await Client(factory).EvaluateCriteriaAsync(new EvaluateCriteriaRequest
-        {
-            DocumentText = "Some student answer.", Criteria = { new CriterionInfoRequest
-            { Id = "x", Description = "Explain the mechanism.", Title = "Meaning", MaxGrade = 10, Weight = 1 } }
-        }, Headers());
-        Assert.Equal(80, response.CriteriaResults.Single().Score);
-        Assert.Equal("Meaning", response.CriteriaResults.Single().Title);
+        using var factory = Factory(new FakePromptRunner(10), includeLegacyStrategies: false);
+        var request = Request();
+        request.Pipeline = "llm-only-v1";
+        var error = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client(factory).EvaluateDocumentAsync(request, Headers()));
+        Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
     }
 
     [Fact]
-    public async Task LegacySummaryRpcReturnsSummaryAndFeedback()
+    public async Task LegacyCriteriaRpcIsRetiredEvenWhenResearchIsEnabled()
+    {
+        using var factory = Factory(new FakePromptRunner(80));
+        var error = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client(factory).EvaluateCriteriaAsync(new EvaluateCriteriaRequest
+            {
+                DocumentText = "Some student answer.", Criteria = { new CriterionInfoRequest
+                { Id = "x", Description = "Explain the mechanism.", Title = "Meaning", MaxGrade = 10, Weight = 1 } }
+            }, Headers()));
+        Assert.Equal(StatusCode.Unimplemented, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task LegacySummaryRpcIsRetiredEvenWhenResearchIsEnabled()
     {
         using var factory = Factory(new FakePromptRunner(10));
-        var response = await Client(factory).GenerateSummaryAsync(new GenerateSummaryRequest
-        {
-            EvaluationResult = "Clear mechanism explanation.", Score = 8, MaxScore = 10
-        }, Headers());
-        Assert.Equal("Deterministic summary.", response.Summary);
-        Assert.Single(response.Strengths);
+        var error = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client(factory).GenerateSummaryAsync(new GenerateSummaryRequest
+            {
+                EvaluationResult = "Clear mechanism explanation.", Score = 8, MaxScore = 10
+            }, Headers()));
+        Assert.Equal(StatusCode.Unimplemented, error.StatusCode);
     }
 }

@@ -8,7 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../SGS.SemanticAnalysis.Core/SGS.SemanticAnalysis.Core.csproj" />
     <ProjectReference Include="../SGS.SemanticAnalysis.Contracts/SGS.SemanticAnalysis.Contracts.csproj" />
-    <Content Include="Prompts/*.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Prompts/**/*.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Riok.Mapperly" ExcludeAssets="runtime" PrivateAssets="all" />

@@ -68,7 +68,7 @@ public sealed class CompatibilityRequestValidatorTests
     }
 
     [Fact]
-    public async Task InvalidCompatibilityRequests_PreserveGrpcStatusAndDetail()
+    public async Task CompatibilityRequests_ReturnUnimplemented()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.UseSetting("Auth:ApiKey", "test-only-key"));
@@ -79,12 +79,10 @@ public sealed class CompatibilityRequestValidatorTests
 
         var criteriaError = await Assert.ThrowsAsync<RpcException>(async () =>
             await client.EvaluateCriteriaAsync(new EvaluateCriteriaRequest(), headers));
-        Assert.Equal(StatusCode.InvalidArgument, criteriaError.StatusCode);
-        Assert.Equal("Document and unique rubric criteria are required.", criteriaError.Status.Detail);
+        Assert.Equal(StatusCode.Unimplemented, criteriaError.StatusCode);
 
         var summaryError = await Assert.ThrowsAsync<RpcException>(async () =>
             await client.GenerateSummaryAsync(new GenerateSummaryRequest(), headers));
-        Assert.Equal(StatusCode.InvalidArgument, summaryError.StatusCode);
-        Assert.Equal("Summary input needs valid evaluation results and score/scale.", summaryError.Status.Detail);
+        Assert.Equal(StatusCode.Unimplemented, summaryError.StatusCode);
     }
 }

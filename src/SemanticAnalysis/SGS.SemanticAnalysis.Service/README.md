@@ -1,6 +1,8 @@
 # Standalone document evaluation
 
-Scope: extracted text → rubric evidence + literal concept coverage → adaptive fusion → review indicator. Existing `EvaluateCriteria` and `GenerateSummary` RPCs remain compatibility adapters.
+Production scope: atomic evidence judgments, deterministic scoring and adaptive verification. `EvaluateAtomicDocument` is the live grading RPC; `EvaluateDocument` remains available for the E0 page-evidence baseline. `EvaluateCriteria` and `GenerateSummary` are retired and return `Unimplemented`.
+
+The historical criterion and lexical strategies below are disabled by default. To reproduce older research runs, explicitly set `Research__EnableLegacyEvaluation=true` in the semantic service environment (or the corresponding appsettings entry). This does not re-enable the retired compatibility RPCs. Keep this setting disabled for production.
 
 ```mermaid
 flowchart TD
@@ -17,9 +19,9 @@ flowchart TD
 - `SGS.SemanticAnalysis.Core` owns evaluation, verification, scoring, risk, internal validators, prompt runners and model integrations.
 - `SGS.SemanticAnalysis.Service` owns hosting, RPC authentication, mappings, transport validation and configuration. It registers validators from both assemblies.
 - `SGS.SemanticAnalysis.Contracts` owns protobuf generation; Core still uses its model-call diagnostics types for compatibility.
-- `SGS.SemanticAnalysis.Client` exposes `ISemanticAnalysisClient` with typed methods for all four RPCs. It depends on Contracts, not Academic or the host. Academic Application owns its legacy request/response mappings and continues using the compatibility RPCs until the atomic workflow is integrated.
+- `SGS.SemanticAnalysis.Client` exposes `ISemanticAnalysisClient` with typed methods for all four RPCs. It depends on Contracts, not Academic or the host. Academic uses the atomic RPC. The legacy client and contract members remain only for compatibility with historical callers.
 - Academic API registers the client through `AddSemanticAnalysisClient`, using the existing endpoint and API-key configuration. The research CLI retains its explicit endpoint validation, deadlines and authentication policy.
-- The seven YAML prompt files remain in the service's `Prompts/` directory and are copied to output and publish as before. The Core loader uses the host-provided `IHostEnvironment.ContentRootPath`.
+- The three active atomic YAML prompts remain in `Prompts/`. Four historical templates are preserved unchanged in `Prompts/Legacy/` for research provenance. The legacy summary template is not callable. The Core loader uses the host-provided `IHostEnvironment.ContentRootPath`.
 
 Run from the repository root:
 
@@ -30,7 +32,7 @@ dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SGS.Seman
 
 Configure `Auth__ApiKey`, the provider pools, and optionally `SemanticKernelSettings__Language=ua`. Select a provider with `SemanticKernelSettings__Provider=AzureOpenAI`, `OpenAI`, or `OpenRouter`. Configure the selected provider's `Model`, `Endpoint`, and `ApiKey` under `SemanticKernelSettings__AzureOpenAI__*`, `SemanticKernelSettings__OpenAI__*`, or `SemanticKernelSettings__OpenRouter__*`. Authenticate gRPC calls with `x-api-key`. The existing launch profile supplies the local ports; use TLS for remote hosting.
 
-Import `src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/Protos/semantic_analysis.proto` in Postman and invoke `EvaluateDocument`:
+For historical research only (enable the research setting above), import `src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/Protos/semantic_analysis.proto` in Postman and invoke `EvaluateDocument`:
 
 ```json
 {
