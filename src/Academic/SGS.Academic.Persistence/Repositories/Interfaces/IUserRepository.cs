@@ -8,5 +8,5 @@ public interface IUserRepository : IBaseRepository<User>
 {
     Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<IEnumerable<User>> GetByRoleAsync(UserRole role, CancellationToken cancellationToken = default);
-    Task AddUserAsync(User user, CancellationToken cancellationToken = default);
+    Task AddUserAsync(User user, Guid? groupId, CancellationToken cancellationToken = default);
 }

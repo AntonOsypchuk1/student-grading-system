@@ -68,6 +68,16 @@ public class GroupController(
     //     return HandleResult(result);
     // }
 
+    [AllowAnonymous]
+    [HttpGet("registration")]
+    public async Task<IActionResult> GetRegistrationGroups(CancellationToken cancellationToken)
+    {
+        var result = await groupService.GetAllGroupsAsync(cancellationToken);
+        if (!result.IsSuccess || result.Data is null) return Problem();
+
+        return Ok(result.Data.OrderBy(group => group.Name).Select(group => new { group.Id, group.Name }));
+    }
+
     // [Authorize(Roles = "Admin")]
     [HttpGet("all")]
     [ProducesResponseType(StatusCodes.Status200OK)]

@@ -56,13 +56,21 @@ public class AuthService(
                 throw new Exception("Invalid role provided.");
             }
 
+            if (command.GroupId is Guid groupId && (role != UserRole.Student ||
+                await UnitOfWork.StudentsGroups.GetByIdAsync(groupId, cancellationToken) is null))
+            {
+                return Result<UserDto>.Failure("Invalid student group.");
+            }
+
             var user = command.ToEntity();
             user.Id = Guid.NewGuid();
             user.PasswordHash = PasswordHelper.HashPassword(command.Password);
             user.Role = role;
 
-            await UnitOfWork.Users.AddUserAsync(user, cancellationToken);
-            return Result<UserDto>.Success(user.ToDto());
+            await UnitOfWork.Users.AddUserAsync(user, command.GroupId, cancellationToken);
+            var dto = user.ToDto();
+            dto.GroupId = command.GroupId;
+            return Result<UserDto>.Success(dto);
         }, cancellationToken);
     }
 }

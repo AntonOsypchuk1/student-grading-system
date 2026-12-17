@@ -3,6 +3,7 @@ import {compactButton} from '../../styles/compactButton.ts';
 
 interface FormSubmitButtonProps {
   isSubmitting: boolean;
+  disabled?: boolean;
   text: string;
   loadingText: string;
   variant?: "primary" | "success";
@@ -58,12 +59,13 @@ const LoadingSpinner = styled.svg`
 
 export function FormSubmitButton({
                                    isSubmitting,
+                                   disabled,
                                    text,
                                    loadingText,
                                    variant = "primary",
                                  }: FormSubmitButtonProps) {
   return (
-    <StyledButton type="submit" disabled={isSubmitting} variant={variant}>
+    <StyledButton type="submit" disabled={isSubmitting || disabled} variant={variant}>
       {isSubmitting && (
         <LoadingSpinner
           xmlns="http://www.w3.org/2000/svg"
