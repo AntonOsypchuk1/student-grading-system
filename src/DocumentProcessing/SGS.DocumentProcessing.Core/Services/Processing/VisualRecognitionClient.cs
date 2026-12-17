@@ -5,7 +5,7 @@ using SGS.DocumentProcessing.Models;
 
 namespace SGS.DocumentProcessing.Services.Processing;
 
-public sealed class VisualRecognitionClient(HttpClient client, string model, string provider)
+public sealed class VisualRecognitionClient(HttpClient client, string model, string provider, string language = "en")
 {
     public const string PrecisionProfile = "visual-recognition-precision-v2";
     private static readonly JsonSerializerOptions EvidenceJson = new(JsonSerializerDefaults.Web)
@@ -34,6 +34,15 @@ public sealed class VisualRecognitionClient(HttpClient client, string model, str
         For unreadable images return empty observations and relationships and explain the limitation. Use empty arrays when appropriate.
         """;
 
+    public static string PromptForLanguage(string? language) => language?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "en" or "en-us" or "en-gb" => PrecisionPrompt,
+        "uk" or "ua" or "uk-ua" => PrecisionPrompt +
+            "\nWrite generated observations, limitations, unresolved descriptions and reasons in Ukrainian. " +
+            "Use Ukrainian for descriptions of unlabeled connectors only. Preserve literal labels, endpoints, commands, identifiers, numerical values and units exactly as shown. Keep JSON keys and enum values unchanged.",
+        _ => throw new ArgumentException("Visual recognition language must be en or uk.", nameof(language))
+    };
+
     public async Task<VisualRecognitionResult> RecognizeAsync(string contentType, byte[] bytes, CancellationToken cancellationToken)
     {
         var body = new
@@ -47,7 +56,7 @@ public sealed class VisualRecognitionClient(HttpClient client, string model, str
             provider = new { only = new[] { provider }, allow_fallbacks = false, require_parameters = true, data_collection = "deny" },
             messages = new object[]
             {
-                new { role = "system", content = PrecisionPrompt },
+                new { role = "system", content = PromptForLanguage(language) },
                 new { role = "user", content = new object[]
                 {
                     new { type = "text", text = "Describe the visible evidence in this image." },

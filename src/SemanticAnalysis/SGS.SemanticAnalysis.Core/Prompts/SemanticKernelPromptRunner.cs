@@ -8,6 +8,7 @@ using OpenAI.Chat;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Prompts.Transport;
+using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Prompts;
 
@@ -38,7 +39,7 @@ public sealed partial class SemanticKernelPromptRunner(
         var arguments = new KernelArguments(runtime.ExecutionSettings)
         {
             ["InputJson"] = JsonSerializer.Serialize(input, JsonOptions),
-            ["Language"] = kernels.Language is "ua" or "uk" ? "Ukrainian" : "English"
+            ["Language"] = EvaluationLanguage.Normalize(kernels.Language) == "uk" ? "Ukrainian" : "English"
         };
 
         // Atomic evaluation has exactly one application-level invocation per prompt.

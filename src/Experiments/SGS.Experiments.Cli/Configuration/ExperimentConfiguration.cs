@@ -68,6 +68,7 @@ public static class ExperimentConfiguration
                 break;
         }
 
+        settings.Language = SGS.Grading.EvaluationLanguage.Normalize(settings.Language);
         Validate(settings, args[0]);
         return settings;
     }

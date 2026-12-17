@@ -69,7 +69,7 @@ public sealed class PageRubricEvidenceProvider(
             ["provider"] = new { only = new[] { provider }, allow_fallbacks = false, require_parameters = true },
             ["messages"] = new object[]
             {
-                new { role = "system", content = PageInputContract.PromptFor(request.DocumentText) },
+                new { role = "system", content = PageInputContract.PromptFor(request.DocumentText, settings.Value.Language) },
                 new { role = "user", content }
             }
         };

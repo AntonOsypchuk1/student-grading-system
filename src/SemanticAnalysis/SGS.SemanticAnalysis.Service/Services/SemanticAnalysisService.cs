@@ -6,6 +6,7 @@ using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Protos;
 using SemanticAnalysis.Service.Settings;
 using Microsoft.Extensions.Options;
+using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Services;
 
@@ -21,6 +22,7 @@ public sealed class SemanticAnalysisService(
     public override Task<AtomicDocumentResponse> EvaluateAtomicDocument(AtomicDocumentRequest request, ServerCallContext context)
         => HandleAsync(async () =>
         {
+            EnsureExpectedLanguage(request.ExpectedLanguage);
             var rubric = AtomicDocumentMapper.ToRubric(request.Rubric);
             atomicCalls.Configure(request.ExpectedModel, request.ExpectedProvider, request.ExpectedMaxTokens, modelSettings.Value);
             var result = await atomicPipeline.EvaluateAsync(request.Question, request.DocumentText, rubric,
@@ -31,10 +33,20 @@ public sealed class SemanticAnalysisService(
     public override Task<EvaluateDocumentResponse> EvaluateDocument(EvaluateDocumentRequest request, ServerCallContext context)
         => HandleAsync(async () =>
         {
+            EnsureExpectedLanguage(request.ExpectedLanguage);
             var input = request.ToEvaluationRequest();
             var result = await pagePipeline.EvaluateAsync(input, context.CancellationToken);
             return result.ToResponse(pageModelCall.Value);
         }, context);
+
+    private void EnsureExpectedLanguage(string expected)
+    {
+        string configured = EvaluationLanguage.Normalize(modelSettings.Value.Language);
+        if (!string.IsNullOrEmpty(expected) && EvaluationLanguage.Normalize(expected) != configured)
+        {
+            throw new ArgumentException("Expected explanation language does not match the semantic service configuration.");
+        }
+    }
 
     private async Task<T> HandleAsync<T>(Func<Task<T>> action, ServerCallContext context)
     {

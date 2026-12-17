@@ -14,6 +14,7 @@ public sealed class ExperimentSettings
     public string OutputDirectory { get; set; } = "";
     public string ExtractionMode { get; set; } = "ocr";
     public string ServiceUrl { get; set; } = "";
+    public string Language { get; set; } = "en";
     public string ModelLabel { get; set; } = "";
     public string ModelProvider { get; set; } = SGS.Grading.PageInputContract.Provider;
     public int ModelMaxTokens { get; set; } = SGS.Grading.PageInputContract.MaxTokens;

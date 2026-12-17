@@ -18,12 +18,12 @@ public sealed class ApprovedVisualEvidenceProvider : IVisualEvidenceProvider, ID
 
     // The caller owns the authenticated HttpClient and must disable redirects and retries.
     public ApprovedVisualEvidenceProvider(HttpClient client, string model, string provider,
-        IEnumerable<string> approvedHashes, int maximumRequests)
+        IEnumerable<string> approvedHashes, int maximumRequests, string language = "en")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumRequests);
-        _client = new VisualRecognitionClient(client, model, provider);
+        _client = new VisualRecognitionClient(client, model, provider, language);
         _provider = provider;
         _approvedHashes = approvedHashes.ToHashSet(StringComparer.OrdinalIgnoreCase);
         _maximumRequests = maximumRequests;

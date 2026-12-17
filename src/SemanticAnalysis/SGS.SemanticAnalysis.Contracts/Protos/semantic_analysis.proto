@@ -24,6 +24,7 @@ message EvaluateDocumentRequest {
   string expected_model = 9;
   string expected_provider = 10;
   int32 expected_max_tokens = 11;
+  string expected_language = 12; // Optional expected explanation language (en or uk).
 }
 message EvaluationCriterion {
   string id = 1;
@@ -99,6 +100,7 @@ message AtomicDocumentRequest {
   int32 expected_max_tokens = 8;
   bool compact_verification_context = 9; // Opt-in citation-seeded verification with full-context fallback.
   optional uint32 criterion_review_budget = 10; // Advisory criterion count per document; absent disables plan.
+  string expected_language = 11; // Optional expected explanation language (en or uk).
 }
 message AtomicRubricInput {
   string assignment_id = 1;

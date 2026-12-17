@@ -30,6 +30,13 @@ public static class PageInputContract
 
     public const string StructuredPrompt = Prompt + "\n" + StructuredEvidenceFormat.Guidance;
 
-    public static string PromptFor(string documentText) =>
-        StructuredEvidenceFormat.IsStructured(documentText) ? StructuredPrompt : Prompt;
+    public static string PromptFor(string documentText, string language = "en") =>
+        LocalizePrompt(StructuredEvidenceFormat.IsStructured(documentText) ? StructuredPrompt : Prompt, language);
+
+    // English stays byte-for-byte compatible with the original benchmark.
+    public static string LocalizePrompt(string prompt, string language) =>
+        EvaluationLanguage.Normalize(language) == "uk"
+            ? prompt.Replace("a brief English explanation", "a brief Ukrainian explanation", StringComparison.Ordinal)
+                + "\nWrite explanations and observations in Ukrainian. Preserve literal evidence, identifiers and values as shown."
+            : prompt;
 }

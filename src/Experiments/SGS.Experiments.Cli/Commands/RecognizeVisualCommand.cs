@@ -20,6 +20,7 @@ internal static class RecognizeVisualCommand
             throw new ArgumentException("Specify an exact model, provider and a request budget of 1–12.");
         }
 
+        string language = SGS.Grading.EvaluationLanguage.Normalize(Environment.GetEnvironmentVariable("SGS_EXPERIMENT_VISUAL_LANGUAGE"));
         var inputs = await VisualApprovalPreflight.LoadAsync(inventoryPath, approvalPath, budget, cancellationToken);
         string key = Environment.GetEnvironmentVariable("OPENROUTER_API_KEY") ?? "";
         if (string.IsNullOrWhiteSpace(key))
@@ -32,18 +33,18 @@ internal static class RecognizeVisualCommand
         await ExperimentArtifactWriter.WriteNewJsonAsync(Path.Combine(outputDirectory, "run.json"), new
         {
             profile = VisualRecognitionClient.PrecisionProfile,
-            model, provider, temperature = 0,
+            model, provider, language, temperature = 0,
             maxOutputTokens = VisualRecognitionClient.MaxOutputTokens, authorizedMaximumRequests = budget,
             plannedRequests = inputs.Count, inventorySha256 = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(inventoryPath, cancellationToken)),
             approvalSha256 = DatasetPreparer.Sha256(await File.ReadAllBytesAsync(approvalPath, cancellationToken)),
-            promptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(VisualRecognitionClient.PrecisionPrompt)),
+            promptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(VisualRecognitionClient.PromptForLanguage(language))),
             assets = inputs.Select(input => input.Asset.Sha256), startedUtc = DateTimeOffset.UtcNow
         }, cancellationToken, createDirectory: false);
 
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
         using var recognizer = new ApprovedVisualEvidenceProvider(client, model, provider,
-            inputs.Select(input => input.Asset.Sha256), budget);
+            inputs.Select(input => input.Asset.Sha256), budget, language);
         using var writer = ExperimentArtifactWriter.CreateJsonLines(Path.Combine(outputDirectory, "results.jsonl"));
         int completed = 0;
         foreach (var input in inputs)

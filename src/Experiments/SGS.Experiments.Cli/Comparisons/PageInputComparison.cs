@@ -158,7 +158,9 @@ public static class PageInputComparison
             revision = settings.Revision, originalPreparedSha256 = DatasetPreparer.Sha256(snapshotBytes),
             freshPreparedSha256 = freshHash, manifestSha256 = fresh.ManifestSha256,
             pipeline = GradingStrategies.PageEvidence, model = PageInputContract.Model, provider = PageInputContract.Provider,
-            promptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.Prompt)),
+            language = settings.Language,
+            promptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.LocalizePrompt(PageInputContract.Prompt, settings.Language))),
+            structuredPromptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.LocalizePrompt(PageInputContract.StructuredPrompt, settings.Language))),
             temperature = 0, maxTokens = PageInputContract.MaxTokens, nativePdfEngine = "native",
             repetitions = settings.Repetitions, timeoutSeconds = settings.TimeoutSeconds, delayBetweenRequestsMs = settings.DelayBetweenRequestsMs,
             plannedModelRequests = 2 * pdfs.Count * settings.Repetitions, retryPolicy = "none",
@@ -177,7 +179,7 @@ public static class PageInputComparison
         }, token, createDirectory: false);
 
         // One authenticated gRPC endpoint, shared evaluation runner and model provider; pair order alternates.
-        using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
+        using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds, settings.Language);
         var runner = new ExperimentRunner(client.EvaluateDocumentAsync);
         var attempts = new List<EvaluationAttempt>();
         await using (var writer = ExperimentArtifactWriter.CreateJsonLines(Path.Combine(output, "results.jsonl")))

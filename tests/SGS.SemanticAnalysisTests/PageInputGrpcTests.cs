@@ -72,6 +72,41 @@ public sealed class PageInputGrpcTests
     }
 
     [Fact]
+    public async Task Ukrainian_configuration_localizes_both_page_explanations_and_observations()
+    {
+        using var handler = new RecordingHandler(ValidOutput);
+        using var factory = Factory(handler, language: "uk");
+        using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var client = new GrpcService.SemanticAnalysisServiceClient(channel);
+        var request = Request(false);
+        request.ExpectedLanguage = "uk";
+        var response = await client.EvaluateDocumentAsync(request, Headers());
+        Assert.True(response.HasScore);
+        var systemPrompt = Assert.Single(handler.Bodies).GetProperty("messages")[0].GetProperty("content").GetString();
+        Assert.Contains("a brief Ukrainian explanation", systemPrompt);
+        Assert.Contains("observations in Ukrainian", systemPrompt);
+        Assert.DoesNotContain("a brief English explanation", systemPrompt);
+        Assert.Equal(PageInputContract.Prompt, PageInputContract.LocalizePrompt(PageInputContract.Prompt, "en"));
+    }
+
+    [Fact]
+    public async Task Both_rpcs_reject_language_mismatch_before_provider_calls()
+    {
+        using var handler = new RecordingHandler(ValidOutput);
+        using var factory = Factory(handler, language: "uk");
+        using var channel = GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var client = new GrpcService.SemanticAnalysisServiceClient(channel);
+        var request = Request(false);
+        request.ExpectedLanguage = "en";
+        var pageError = await Assert.ThrowsAsync<RpcException>(async () => await client.EvaluateDocumentAsync(request, Headers()));
+        Assert.Equal(StatusCode.InvalidArgument, pageError.StatusCode);
+        var atomicError = await Assert.ThrowsAsync<RpcException>(async () =>
+            await client.EvaluateAtomicDocumentAsync(new AtomicDocumentRequest { ExpectedLanguage = "en" }, Headers()));
+        Assert.Equal(StatusCode.InvalidArgument, atomicError.StatusCode);
+        Assert.Empty(handler.Bodies);
+    }
+
+    [Fact]
     public async Task Citation_failure_retains_candidate_grade_but_forces_review()
     {
         using var handler = new RecordingHandler(ValidOutput.Replace("\"page\":2", "\"page\":99"));
@@ -194,11 +229,12 @@ public sealed class PageInputGrpcTests
     };
 
     private static Metadata Headers() => new() { { "x-api-key", "test-only-key" } };
-    private static WebApplicationFactory<Program> Factory(RecordingHandler handler, string model = PageInputContract.Model, int maxTokens = PageInputContract.MaxTokens) =>
+    private static WebApplicationFactory<Program> Factory(RecordingHandler handler, string model = PageInputContract.Model, int maxTokens = PageInputContract.MaxTokens, string language = "en") =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Auth:ApiKey", "test-only-key");
             builder.UseSetting("SemanticKernelSettings:Provider", "OpenRouter");
+            builder.UseSetting("SemanticKernelSettings:Language", language);
             builder.UseSetting("SemanticKernelSettings:OpenRouter:Model", model);
             builder.UseSetting("SemanticKernelSettings:OpenRouter:ApiKey", "test-only-model-key");
             builder.UseSetting("SemanticKernelSettings:OpenRouter:Endpoint", "https://openrouter.ai/api/v1");

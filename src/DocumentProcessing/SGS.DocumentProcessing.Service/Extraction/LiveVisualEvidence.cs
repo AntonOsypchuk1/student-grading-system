@@ -18,6 +18,7 @@ internal sealed class LiveVisualEvidence
     private readonly string _model;
     private readonly string _provider;
     private readonly string _apiKey;
+    private readonly string _language;
     private readonly int _maxRequests;
     private readonly DocumentImageExtractor _images = new(normalizeSoftMasks: true);
 
@@ -27,6 +28,7 @@ internal sealed class LiveVisualEvidence
         _model = settings["Model"] ?? "openai/gpt-4.1-mini";
         _provider = settings["Provider"] ?? "openai";
         _apiKey = settings["ApiKey"] ?? "";
+        _language = settings["Language"] ?? "en";
         _maxRequests = settings.GetValue("MaxRequestsPerDocument", 8);
 
         if (string.IsNullOrWhiteSpace(_model) || !_model.Contains('/') ||
@@ -41,7 +43,7 @@ internal sealed class LiveVisualEvidence
         Fingerprint = DiskDocumentStore.HashText(JsonSerializer.Serialize(new
         {
             Profile = VisualRecognitionClient.PrecisionProfile,
-            PromptHash = DiskDocumentStore.HashText(VisualRecognitionClient.PrecisionPrompt),
+            PromptHash = DiskDocumentStore.HashText(VisualRecognitionClient.PromptForLanguage(_language)),
             VisualRecognitionClient.MaxOutputTokens,
             Model = _model,
             Provider = _provider,
@@ -72,7 +74,7 @@ internal sealed class LiveVisualEvidence
         };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
         using var provider = new ApprovedVisualEvidenceProvider(client, _model, _provider,
-            approvedHashes, _maxRequests);
+            approvedHashes, _maxRequests, _language);
 
         var document = await new VisualEvidenceEnricher(provider).EnrichAsync(
             result.Document with { Images = images }, token);
