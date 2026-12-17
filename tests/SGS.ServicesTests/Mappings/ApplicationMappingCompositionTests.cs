@@ -70,7 +70,6 @@ public class ApplicationMappingCompositionTests
         var originalId = assignment.Id;
         var originalCourseId = assignment.CourseId;
         var originalDueDate = assignment.DueDate;
-        var originalCriteria = assignment.GradingCriteria;
         var originalGroups = assignment.AssignmentGroups;
         var originalGroupId = Assert.Single(originalGroups).GroupId;
         var command = new UpdateAssignmentCommand
@@ -84,7 +83,6 @@ public class ApplicationMappingCompositionTests
         Assert.Equal(originalId, assignment.Id);
         Assert.Equal(originalCourseId, assignment.CourseId);
         Assert.Equal(originalDueDate, assignment.DueDate);
-        Assert.Same(originalCriteria, assignment.GradingCriteria);
         Assert.Same(originalGroups, assignment.AssignmentGroups);
         Assert.Equal(originalGroupId, Assert.Single(assignment.AssignmentGroups).GroupId);
         Assert.Equal(command.Title, assignment.Title);

@@ -547,10 +547,6 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         Assert.Equal(44, grade.EditedGrade);
         Assert.True(grade.IsFinalized);
         Assert.Equal(grade.Id, review.GradeId);
-        var compatibility = await _db.AnalysisResults.SingleAsync();
-        Assert.Equal(grade.Id, compatibility.GradeId);
-        Assert.True(compatibility.IsApproved);
-        Assert.Empty(compatibility.Criterias);
         _db.ChangeTracker.Clear();
         var stored = await _db.AtomicEvaluationJobs.AsNoTracking().SingleAsync();
         Assert.Equal(AtomicEvaluationStatus.Finalized, stored.Status);

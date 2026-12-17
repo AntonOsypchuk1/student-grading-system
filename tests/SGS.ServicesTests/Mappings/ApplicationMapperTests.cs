@@ -88,7 +88,6 @@ public class ApplicationMapperTests
         Assert.Equal(command.DueDate, dto.DueDate);
         Assert.Null(dto.Course);
         Assert.Null(dto.Group);
-        Assert.Empty(assignment.GradingCriteria);
     }
 
     [Fact]

@@ -14,7 +14,6 @@ public static class TestDataSeeder
     public static readonly Guid GuidCourse2 = Guid.Parse("00000000-0000-0000-0000-000000000005");
     public static readonly Guid GuidAssignment = Guid.Parse("00000000-0000-0000-0000-000000000006");
     public static readonly Guid GuidDocument = Guid.Parse("00000000-0000-0000-0000-000000000007");
-    public static readonly Guid GuidCriteria = Guid.Parse("00000000-0000-0000-0000-000000000008");
 
     // Static properties for entity references
     public static User TeacherUser { get; private set; }
@@ -24,7 +23,6 @@ public static class TestDataSeeder
     public static Course Course2 { get; private set; }
     public static Assignment Assignment { get; private set; }
     public static Document Document { get; private set; }
-    public static GradingCriteria Criteria { get; private set; }
 
     // Track if the seeder has been initialized
     private static bool IsInitialized;
@@ -145,18 +143,6 @@ public static class TestDataSeeder
         };
         context.Documents.Add(Document);
         context.SaveChanges();
-
-        // Create grading criteria by teacher
-        Criteria = new GradingCriteria
-        {
-            Id = GuidCriteria,
-            Title = "Solution Correctness",
-            Description = "Correctness of the solution and mathematical approach",
-            Weight = 0.8,
-            AssignmentId = Assignment.Id
-        };
-        context.GradingCriteria.Add(Criteria);
-        context.SaveChanges();
     }
 
     private static void LoadEntityReferences(AppDbContext context)
@@ -169,7 +155,6 @@ public static class TestDataSeeder
         Course2 = context.Courses.FirstOrDefault(c => c.Id == GuidCourse2);
         Assignment = context.Assignments.FirstOrDefault(a => a.Id == GuidAssignment);
         Document = context.Documents.FirstOrDefault(d => d.Id == GuidDocument);
-        Criteria = context.GradingCriteria.FirstOrDefault(c => c.Id == GuidCriteria);
     }
 
     /// <summary>

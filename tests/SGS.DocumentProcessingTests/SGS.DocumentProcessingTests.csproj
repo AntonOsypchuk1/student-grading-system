@@ -20,4 +20,7 @@
     <ProjectReference Include="../../src/DocumentProcessing/SGS.DocumentProcessing.Contracts/SGS.DocumentProcessing.Contracts.csproj" />
     <None Include="../SGS.ServicesTests/Documents/Fixtures/lab1.pdf" Link="Fixtures/lab1.pdf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Folder Include="TestResults\" />
+  </ItemGroup>
 </Project>

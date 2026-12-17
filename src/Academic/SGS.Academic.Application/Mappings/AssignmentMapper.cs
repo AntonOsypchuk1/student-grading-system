@@ -11,7 +11,6 @@ public static partial class AssignmentMapper
     [MapperIgnoreTarget(nameof(Assignment.AssignmentGroups))]
     [MapperIgnoreTarget(nameof(Assignment.Course))]
     [MapperIgnoreTarget(nameof(Assignment.Documents))]
-    [MapperIgnoreTarget(nameof(Assignment.GradingCriteria))]
     private static partial Assignment MapCreate(CreateAssignmentCommand source);
 
     public static Assignment ToEntity(this CreateAssignmentCommand source)
@@ -28,7 +27,6 @@ public static partial class AssignmentMapper
     [MapperIgnoreTarget(nameof(Assignment.AssignmentGroups))]
     [MapperIgnoreTarget(nameof(Assignment.Course))]
     [MapperIgnoreTarget(nameof(Assignment.Documents))]
-    [MapperIgnoreTarget(nameof(Assignment.GradingCriteria))]
     public static partial void ApplyUpdate(this UpdateAssignmentCommand source, Assignment target);
 
     public static AssignmentDto ToDto(this Assignment source)

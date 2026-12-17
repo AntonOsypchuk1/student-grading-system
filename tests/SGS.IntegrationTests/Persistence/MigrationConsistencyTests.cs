@@ -15,6 +15,15 @@ public sealed class MigrationConsistencyTests
             .Options;
         using var db = new AppDbContext(options);
 
+        var tables = db.Model.GetEntityTypes().Select(entity => entity.GetTableName()).ToHashSet();
+        Assert.DoesNotContain("GradingCriteria", tables);
+        Assert.DoesNotContain("AnalysisResults", tables);
+        Assert.Contains("Grades", tables);
+        Assert.Contains("AtomicGradeReviews", tables);
+        Assert.Contains("AtomicEvaluationJobs", tables);
+        Assert.Contains("AtomicEvaluationBatches", tables);
+        Assert.Contains("AtomicRubricVersions", tables);
+
         Assert.NotEmpty(db.Database.GetMigrations());
         Assert.False(db.Database.HasPendingModelChanges(),
             "The PostgreSQL model differs from the migration snapshot. Scaffold and review a migration before merging.");

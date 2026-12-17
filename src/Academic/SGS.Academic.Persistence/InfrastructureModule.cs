@@ -27,9 +27,7 @@ public static class InfrastructureModule
         services.AddScoped<IDocumentRepository, DocumentRepository>();
         services.AddScoped<IAssignmentRepository, AssignmentRepository>();
         services.AddScoped<ICourseRepository, CourseRepository>();
-        services.AddScoped<IAnalysisResultsRepository, AnalysisResultsRepository>();
         services.AddScoped<IGradeRepository, GradeRepository>();
-        services.AddScoped<IGradingCriteriaRepository, GradingCriteriaRepository>();
         services.AddScoped<IStudentsGroupRepository, StudentsGroupRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 

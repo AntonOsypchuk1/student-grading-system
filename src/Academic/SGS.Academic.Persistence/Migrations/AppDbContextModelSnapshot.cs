@@ -53,46 +53,6 @@ namespace SGS.DbContext.Migrations
                     b.ToTable("CourseTeacher", (string)null);
                 });
 
-            modelBuilder.Entity("SGS.Domain.Entities.AnalysisResults", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.PrimitiveCollection<List<string>>("AreasForImprovement")
-                        .IsRequired()
-                        .HasColumnType("text[]");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("DocumentId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("GeneratedSummary")
-                        .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.Property<Guid>("GradeId")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("IsApproved")
-                        .HasColumnType("boolean");
-
-                    b.PrimitiveCollection<List<string>>("Strengths")
-                        .IsRequired()
-                        .HasColumnType("text[]");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("DocumentId");
-
-                    b.HasIndex("GradeId");
-
-                    b.ToTable("AnalysisResults");
-                });
-
             modelBuilder.Entity("SGS.Domain.Entities.Assignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -434,41 +394,6 @@ namespace SGS.DbContext.Migrations
                     b.ToTable("Grades");
                 });
 
-            modelBuilder.Entity("SGS.Domain.Entities.GradingCriteria", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("AnalysisResultsId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("AssignmentId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<double>("MaxGrade")
-                        .HasColumnType("double precision");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<double>("Weight")
-                        .HasColumnType("double precision");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AnalysisResultsId");
-
-                    b.HasIndex("AssignmentId");
-
-                    b.ToTable("GradingCriteria");
-                });
-
             modelBuilder.Entity("SGS.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -621,25 +546,6 @@ namespace SGS.DbContext.Migrations
                         .HasForeignKey("TeachersId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("SGS.Domain.Entities.AnalysisResults", b =>
-                {
-                    b.HasOne("SGS.Domain.Entities.Document", "Document")
-                        .WithMany()
-                        .HasForeignKey("DocumentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("SGS.Domain.Entities.Grade", "Grade")
-                        .WithMany()
-                        .HasForeignKey("GradeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Document");
-
-                    b.Navigation("Grade");
                 });
 
             modelBuilder.Entity("SGS.Domain.Entities.Assignment", b =>
@@ -799,21 +705,6 @@ namespace SGS.DbContext.Migrations
                     b.Navigation("Document");
                 });
 
-            modelBuilder.Entity("SGS.Domain.Entities.GradingCriteria", b =>
-                {
-                    b.HasOne("SGS.Domain.Entities.AnalysisResults", null)
-                        .WithMany("Criterias")
-                        .HasForeignKey("AnalysisResultsId");
-
-                    b.HasOne("SGS.Domain.Entities.Assignment", "Assignment")
-                        .WithMany("GradingCriteria")
-                        .HasForeignKey("AssignmentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Assignment");
-                });
-
             modelBuilder.Entity("SGS.Domain.Entities.Student", b =>
                 {
                     b.HasOne("SGS.Domain.Entities.StudentsGroup", "Group")
@@ -842,18 +733,11 @@ namespace SGS.DbContext.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("SGS.Domain.Entities.AnalysisResults", b =>
-                {
-                    b.Navigation("Criterias");
-                });
-
             modelBuilder.Entity("SGS.Domain.Entities.Assignment", b =>
                 {
                     b.Navigation("AssignmentGroups");
 
                     b.Navigation("Documents");
-
-                    b.Navigation("GradingCriteria");
                 });
 
             modelBuilder.Entity("SGS.Domain.Entities.Course", b =>
