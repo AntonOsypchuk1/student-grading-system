@@ -45,8 +45,7 @@ public static partial class AssignmentMapper
             GroupId = groupIds.Length == 1 ? groupIds[0] : null,
             CourseId = source.CourseId,
             Course = source.Course?.ToBasicDto()!,
-            Group = groupIds.Length == 1 ? source.AssignmentGroups.Single().Group?.ToBasicDto() : null,
-            GradingCriteria = source.GradingCriteria.Select(GradingCriteriaMapper.ToDto).ToList()
+            Group = groupIds.Length == 1 ? source.AssignmentGroups.Single().Group?.ToBasicDto() : null
         };
     }
 }

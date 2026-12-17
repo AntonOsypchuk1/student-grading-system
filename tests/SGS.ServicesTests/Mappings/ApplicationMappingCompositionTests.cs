@@ -76,7 +76,7 @@ public class ApplicationMappingCompositionTests
         var command = new UpdateAssignmentCommand
         {
             Id = Guid.NewGuid(), GroupId = Guid.NewGuid(), Title = "Updated", Description = "Updated description",
-            MaxAttempts = 3, DueDate = originalDueDate.AddDays(1), GradingCriteria = []
+            MaxAttempts = 3, DueDate = originalDueDate.AddDays(1)
         };
 
         command.ApplyUpdate(assignment);

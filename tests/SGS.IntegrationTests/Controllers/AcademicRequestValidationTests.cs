@@ -34,7 +34,7 @@ public sealed class AcademicRequestValidationTests(CustomWebApplicationFactory<P
         await AuthenticateAsTeacher(_client);
         var request = new UpdateAssignmentCommand
         {
-            Title = "A", Description = "Short", MaxAttempts = 11, GradingCriteria = []
+            Title = "A", Description = "Short", MaxAttempts = 11
         };
 
         var response = await _client.PutAsJsonAsync($"/api/assignments/update/{TestDataSeeder.GuidAssignment}", request);

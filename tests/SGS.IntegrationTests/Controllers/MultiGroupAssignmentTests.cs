@@ -29,7 +29,6 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         Assert.NotNull(assignment);
         Assert.Null(assignment.GroupId);
         Assert.Equal(command.GroupIds!.OrderBy(id => id), assignment.GroupIds.OrderBy(id => id));
-        Assert.Empty(assignment.GradingCriteria);
 
         foreach (Guid groupId in command.GroupIds!)
         {
@@ -145,7 +144,6 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         var current = await client.GetFromJsonAsync<AssignmentDto>($"{BaseUrl}/{assignment.Id}");
         Assert.Equal(update.Title, current!.Title);
         Assert.Equal(new[] { data.SecondGroupId, data.ThirdGroupId }.OrderBy(id => id), current.GroupIds.OrderBy(id => id));
-        Assert.Empty(current.GradingCriteria);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(2, await db.AssignmentGroups.CountAsync(g => g.AssignmentId == assignment.Id));

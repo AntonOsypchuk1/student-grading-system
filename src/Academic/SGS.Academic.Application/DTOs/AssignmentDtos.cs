@@ -10,7 +10,6 @@ public class CreateAssignmentCommand
     public string Description { get; set; } = string.Empty;
     public int MaxAttempts { get; set; }
     public DateTime DueDate { get; set; }
-    public ICollection<CreateGradingCriteriaCommand>? GradingCriteria { get; set; }
 }
 
 public class UpdateAssignmentCommand
@@ -25,8 +24,6 @@ public class UpdateAssignmentCommand
     public required string Description { get; set; }
     public int MaxAttempts { get; set; }
     public DateTime DueDate { get; set; }
-
-    public List<UpdateGradingCriteriaCommand>? GradingCriteria { get; set; }
 }
 
 
@@ -44,6 +41,4 @@ public class AssignmentDto
 
     public CourseBasicDto Course { get; set; } = null!;
     public StudentsGroupBasicDto? Group { get; set; }
-    public ICollection<GradingCriteriaDto> GradingCriteria { get; set; } = [];
-
 }

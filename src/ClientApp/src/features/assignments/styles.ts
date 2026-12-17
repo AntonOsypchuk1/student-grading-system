@@ -23,11 +23,6 @@ export const FieldGroup = styled.div`
     gap: 0.5rem;
 `;
 
-export const CriteriaGroup = styled.div`
-    display: flex;
-    justify-content: space-between;
-`;
-
 export const Error = styled.span`
     color: ${props => props.theme.colors.danger};
     font-size: 0.875rem;

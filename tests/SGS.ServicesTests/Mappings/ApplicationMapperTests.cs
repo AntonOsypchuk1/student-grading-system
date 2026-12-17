@@ -77,8 +77,7 @@ public class ApplicationMapperTests
             Title = "Task",
             Description = "Description",
             MaxAttempts = 2,
-            DueDate = new DateTime(2026, 12, 12),
-            GradingCriteria = [new CreateGradingCriteriaCommand()]
+            DueDate = new DateTime(2026, 12, 12)
         };
 
         var assignment = command.ToEntity();
@@ -90,31 +89,6 @@ public class ApplicationMapperTests
         Assert.Null(dto.Course);
         Assert.Null(dto.Group);
         Assert.Empty(assignment.GradingCriteria);
-        Assert.Empty(dto.GradingCriteria);
-    }
-
-    [Fact]
-    public void Criterion_mapping_preserves_weights_and_default_values()
-    {
-        var command = new CreateGradingCriteriaCommand
-        {
-            AssignmentId = Guid.NewGuid(),
-            Title = "Correctness",
-            Description = "Correct answer",
-            Weight = 0.6,
-            MaxGrade = 10
-        };
-        var dto = command.ToEntity().ToDto();
-        Assert.Equal(command.AssignmentId, dto.AssignmentId);
-        Assert.Equal(command.Title, dto.Title);
-        Assert.Equal(command.Weight, dto.Weight);
-        Assert.Equal(command.MaxGrade, dto.MaxGrade);
-
-        var update = new UpdateGradingCriteriaCommand { Id = Guid.NewGuid() };
-        var criterion = update.ToEntity();
-        Assert.Equal(update.Id, criterion.Id);
-        Assert.Equal(0d, criterion.Weight);
-        Assert.Equal(0d, criterion.MaxGrade);
     }
 
     [Fact]

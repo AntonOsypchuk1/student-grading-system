@@ -50,7 +50,6 @@ public static class ApplicationModule
         services.AddScoped<SubmissionAccess>();
         services.AddScoped<AtomicRubricVersionService>();
         services.AddScoped<ICourseService, CourseService>();
-        services.AddScoped<IGradingCriteriaService, GradingCriteriaService>();
         services.AddScoped<IGradingService, GradingService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IStudentsGroupService, StudentsGroupService>();
