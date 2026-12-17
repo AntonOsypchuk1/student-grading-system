@@ -111,7 +111,6 @@ function RepeatableRequirement({maxExecutions, onAdd, onCancel}: {
           <input inputMode="decimal" value={pointsPerExecution} onChange={event => setPointsPerExecution(event.target.value)}/>
         </Field>
       </Row>
-      <Hint>Від 2 до {maxExecutions} виконань. Кожне виконання потребує окремого доказу.</Hint>
       <strong aria-live="polite">Разом: {validCount && Number.isSafeInteger(total) ? `${points(total)} б.` : '—'}</strong>
       <Row>
         <Action type="button" $secondary onClick={onCancel}>Скасувати</Action>
