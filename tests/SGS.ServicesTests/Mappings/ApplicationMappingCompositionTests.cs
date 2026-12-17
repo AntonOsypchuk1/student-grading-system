@@ -8,28 +8,6 @@ namespace SGS.ServicesTests.Mappings;
 public class ApplicationMappingCompositionTests
 {
     [Fact]
-    public void Analysis_projection_uses_explicit_grade_when_navigation_is_not_loaded()
-    {
-        var analysis = new AnalysisResults
-        {
-            Id = Guid.NewGuid(),
-            GradeId = Guid.NewGuid(),
-            Strengths = ["Strength"],
-            AreasForImprovement = ["Improvement"]
-        };
-        var grade = new Grade { Id = Guid.NewGuid(), GeneratedGrade = 80, EditedGrade = 90 };
-
-        var result = analysis.ToDto(grade);
-
-        Assert.Equal(grade.Id, result.GradeId);
-        Assert.Equal(80, result.Grade!.GeneratedGrade);
-        Assert.Equal(90, result.Grade.EditedGrade);
-        Assert.Equal(analysis.Strengths, result.Strengths);
-        Assert.NotSame(analysis.Strengths, result.Strengths);
-        Assert.Null(analysis.Grade);
-    }
-
-    [Fact]
     public void Grading_projection_preserves_missing_submission_and_grade_values()
     {
         var student = new Student

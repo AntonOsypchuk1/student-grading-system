@@ -265,7 +265,7 @@ function ReviewWorkspace({teacherId,assignmentId,documentId,result,model,publish
         cache.invalidateQueries({queryKey:['documentsByAssignment',assignmentId]}),
         cache.invalidateQueries({queryKey:['documents']}),cache.invalidateQueries({queryKey:['document',documentId]}),
         cache.invalidateQueries({queryKey:['documentByUser']}),cache.invalidateQueries({queryKey:['grades']}),
-        cache.invalidateQueries({queryKey:['analysisResults']})]);
+        cache.invalidateQueries({queryKey:['assignmentGrades',assignmentId]})]);
     }catch(cause){
       setBlocked(true);
       const code=axios.isAxiosError(cause)?cause.response?.status:undefined;

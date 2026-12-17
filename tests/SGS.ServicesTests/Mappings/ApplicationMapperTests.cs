@@ -141,21 +141,4 @@ public class ApplicationMapperTests
         Assert.Null(dto.IsFinalized);
     }
 
-    [Fact]
-    public void Analysis_mapping_preserves_optional_grade_and_copies_feedback()
-    {
-        var analysis = new AnalysisResults { Strengths = ["Good"], AreasForImprovement = ["Improve"] };
-        var dto = analysis.ToDto();
-        Assert.Null(dto.Grade);
-        Assert.Equal(analysis.Strengths, dto.Strengths);
-        Assert.NotSame(analysis.Strengths, dto.Strengths);
-
-        analysis.Grade = new Grade { Id = Guid.NewGuid(), GeneratedGrade = 85, EditedGrade = 90, IsFinalized = true };
-        analysis.GradeId = analysis.Grade.Id;
-        dto = analysis.ToDto();
-        Assert.Equal(analysis.GradeId, dto.GradeId);
-        Assert.Equal(85, dto.Grade!.GeneratedGrade);
-        Assert.Equal(90, dto.Grade.EditedGrade);
-        Assert.True(dto.Grade.IsFinalized);
-    }
 }

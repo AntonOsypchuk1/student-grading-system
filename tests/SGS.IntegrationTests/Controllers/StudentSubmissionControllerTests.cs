@@ -15,7 +15,7 @@ namespace SGS.IntegrationTests.Controllers;
 public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory<Program> factory) : BaseControllerTests
 {
     [Fact]
-    public async Task StudentCannotReadAnotherUsersSubmissionOrLegacyGradeEndpoints()
+    public async Task StudentCannotReadAnotherUsersSubmissionOrTeacherGrades()
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -34,7 +34,6 @@ public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/documents/{foreign.Id}")).StatusCode);
         var legacy = await client.GetFromJsonAsync<DocumentDto[]>($"/api/documents/assignment/{assignment.Id}");
         Assert.Equal(own.Id, Assert.Single(legacy!).Id);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/grading/by-document/{own.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/grading/assignments/{assignment.Id}")).StatusCode);
         using var upload = new MultipartFormDataContent();
         upload.Add(new StringContent(TestDataSeeder.GuidTeacher.ToString()), "UserId");
@@ -44,6 +43,8 @@ public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory
         await AuthenticateAsTeacher(client);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/student/submissions")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/documents/{own.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/grading/by-document/{own.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/grading/{Guid.NewGuid()}")).StatusCode);
     }
 
     [Fact]

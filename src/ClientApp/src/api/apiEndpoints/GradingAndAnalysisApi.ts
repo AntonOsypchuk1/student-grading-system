@@ -1,18 +1,8 @@
 import api from "../api.ts";
-import {AnalysisResultDto, CourseGradingDto, GradingResultDto} from "../../types/AnalysisTypes.ts";
-
-export const getAnalysisResults = async (docId: string): Promise<AnalysisResultDto> => {
-  const response = await api.get<AnalysisResultDto>(`/grading/by-document/${docId}`);
-  return response.data;
-};
+import {CourseGradingDto, GradingResultDto} from "../../types/AnalysisTypes.ts";
 
 export const getGradingResultsByAssignment = async (assignmentId: string): Promise<GradingResultDto[]> => {
   const response = await api.get<GradingResultDto[]>(`/grading/assignments/${assignmentId}`);
-  return response.data;
-};
-
-export const getGradingResultByCourseAndGroup = async (courseId: string, groupId: string): Promise<CourseGradingDto> => {
-  const response = await api.get<CourseGradingDto>(`/grading/course/${courseId}&groupId=${groupId}`);
   return response.data;
 };
 

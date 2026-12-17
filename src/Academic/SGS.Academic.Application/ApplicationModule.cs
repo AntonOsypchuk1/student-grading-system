@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SGS.Application.Interfaces;
-using SGS.Application.Services.Analysis;
 using SGS.Application.Services.Assignment;
 using SGS.Application.Services.Auth;
 using SGS.Application.Services.Course;
@@ -53,7 +52,6 @@ public static class ApplicationModule
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IGradingCriteriaService, GradingCriteriaService>();
         services.AddScoped<IGradingService, GradingService>();
-        services.AddScoped<IAnalysisService, AnalysisService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IStudentsGroupService, StudentsGroupService>();
 

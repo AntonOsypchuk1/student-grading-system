@@ -47,8 +47,10 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         Assert.Equal(new[] { data.FirstStudentId, data.SecondStudentId }.OrderBy(id => id),
             byAssignment!.Select(r => r.StudentId).OrderBy(id => id));
         var gradebook = await client.GetFromJsonAsync<CourseGradingDto>(
-            $"/api/grading/course/{data.CourseId}&groupId={data.SecondGroupId}");
+            $"/api/grading/course/{data.CourseId}?groupId={data.SecondGroupId}");
         Assert.Equal(data.SecondStudentId, Assert.Single(Assert.Single(gradebook!.AssignmentResults).Results).StudentId);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
+            $"/api/grading/course/{data.CourseId}&groupId={data.SecondGroupId}")).StatusCode);
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

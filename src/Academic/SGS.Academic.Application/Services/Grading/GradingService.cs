@@ -49,63 +49,6 @@ public class GradingService(
         }
     }
 
-    public async Task<Result<CourseGradingDto>> GetGradingResultsByCourseAndGroupAsync(
-        Guid courseId, Guid groupId, CancellationToken cancellationToken = default)
-    {
-        Logger.LogInformation("Retrieving grading results for course ID: {CourseId} and group ID: {GroupId}",
-            courseId, groupId);
-
-        try
-        {
-            var course = await UnitOfWork.Courses.GetByIdAsync(courseId, cancellationToken);
-            if (course == null)
-            {
-                Logger.LogWarning("Course not found with ID: {CourseId}", courseId);
-                throw new Exception("Course not found.");
-            }
-
-            var group = await UnitOfWork.StudentsGroups.GetByIdAsync(groupId, cancellationToken);
-            if (group == null)
-            {
-                Logger.LogWarning("Group not found with ID: {GroupId}", groupId);
-                throw new Exception("Group not found.");
-            }
-
-            var assignments =
-                await UnitOfWork.Assignments.GetByGroupIdAndCourseIdAsync(groupId, courseId, cancellationToken);
-
-            var courseGradingDto = course.ToGradingDto(group, courseId, groupId);
-
-            foreach (var assignment in assignments)
-            {
-                // A shared assignment appears in multiple gradebooks, but this response is group-scoped.
-                try
-                {
-                    var results = await BuildResultsAsync(assignment.Id, group.Students, cancellationToken);
-                    courseGradingDto.AssignmentResults.Add(assignment.ToGradingDto(results));
-                }
-                catch (Exception ex)
-                {
-                    Logger.LogWarning(ex, "Failed to retrieve grading results for assignment ID: {AssignmentId}",
-                        assignment.Id);
-                }
-            }
-
-            Logger.LogInformation(
-                "Successfully retrieved course grading data for course ID: {CourseId} and group ID: {GroupId}",
-                courseId, groupId);
-
-            return Result<CourseGradingDto>.Success(courseGradingDto);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Error retrieving grading results for course ID: {CourseId} and group ID: {GroupId}",
-                courseId, groupId);
-            return Result<CourseGradingDto>.Failure(
-                $"Failed to retrieve course grading results: {ex.Message}");
-        }
-    }
-
     public async Task<Result<CourseGradingDto?>> GetCourseGradebookAsync(Guid courseId, Guid? groupId,
         CancellationToken cancellationToken = default)
     {
