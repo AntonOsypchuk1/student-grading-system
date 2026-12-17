@@ -47,7 +47,22 @@ Academic зберігає завдання, рубрики й оцінки. Docu
 
 ## Локальний запуск
 
-Передумови: Docker із Compose v2, POSIX-сумісна оболонка, OpenSSL та curl. Використовуйте нову базу даних і приватне сховище документів або наявну сумісну пару бази та сховища з віддаленим зберіганням файлів. Сервіс DocumentProcessing розрахований на `linux/amd64`.
+Потрібні Docker із Compose v2, OpenSSL та curl. Використовуйте нову базу даних і приватне сховище документів або наявну сумісну пару бази та сховища з віддаленим зберіганням файлів. Сервіс DocumentProcessing розрахований на `linux/amd64`. Виконуйте команди з кореня репозиторію.
+
+### Windows (PowerShell 5.1 або новіша версія)
+
+Запустіть Docker Desktop у режимі Linux-контейнерів. Скрипт шукає `openssl.exe` у `PATH`, а потім у стандартному каталозі Git for Windows (`C:\Program Files\Git\usr\bin`).
+
+```powershell
+# Виконайте лише перед першим запуском
+.\deployment\init-local.ps1
+
+docker compose --env-file deployment/local/compose.env config --quiet
+docker compose --env-file deployment/local/compose.env up --build -d
+docker compose --env-file deployment/local/compose.env ps
+```
+
+### Linux і macOS (POSIX-сумісна оболонка)
 
 ```sh
 # Лише для першого запуску; не перезаписуйте наявні секрети.
@@ -57,11 +72,23 @@ docker compose --env-file deployment/local/compose.env up --build -d
 docker compose --env-file deployment/local/compose.env ps
 ```
 
+### Доступ і зупинка на обох платформах
+
 Додайте `deployment/local/ca.crt` до довірених кореневих сертифікатів на своєму комп’ютері. Коли вивід `ps` покаже, що `client-app` має стан `healthy`, відкрийте <https://localhost:8443>. Якщо ви змінили `SGS_HTTPS_PORT`, використовуйте налаштований порт. Лише шлюз доступний з хоста через loopback. Для зупинки використовуйте `docker compose --env-file deployment/local/compose.env down` без параметра `-v`.
+
+### Режим розробки
+
+Щоб запустити сервіси в середовищі `Development`, замість команд вище виконайте один із наведених нижче скриптів. Він автоматично створить `deployment/local`, якщо каталог відсутній, додасть відсутні файли `appsettings.Development.json` і запустить Compose з параметрами `up -d --build --wait`. Наявні налаштування збережуться.
+
+| Дія | Windows (PowerShell) | Linux і macOS |
+| --- | --- | --- |
+| Запуск | `.\deployment\dev-backend.ps1` | `sh deployment/dev-backend.sh` |
+| Стан | `.\deployment\dev-backend.ps1 ps` | `sh deployment/dev-backend.sh ps` |
+| Зупинка | `.\deployment\dev-backend.ps1 down` | `sh deployment/dev-backend.sh down` |
 
 ### Локальні змінні середовища
 
-Під час першого запуску `deployment/init-local.sh` створює `deployment/local/compose.env` і TLS-сертифікати. Редагуйте цей файл локально та передавайте його через `--env-file` у командах Compose. Файл виключено з Git. Для повторного запуску використовуйте наявний файл із паролем PostgreSQL, секретом JWT і ключами внутрішніх сервісів. Порт вебінтерфейсу задає `SGS_HTTPS_PORT` (типово `8443`).
+Під час першого запуску `deployment/init-local.ps1` або `deployment/init-local.sh` створює `deployment/local/compose.env` і TLS-сертифікати. Редагуйте цей файл локально та передавайте його через `--env-file` у командах Compose. Файл виключено з Git. Для повторного запуску використовуйте наявний файл із паролем PostgreSQL, секретом JWT і ключами внутрішніх сервісів. Порт вебінтерфейсу задає `SGS_HTTPS_PORT` (типово `8443`).
 
 Для запуску інтерфейсу без запитів до моделей залиште ключі провайдерів порожніми та `SGS_ATOMIC_EVALUATION_ENABLED=false` (типове значення).
 
