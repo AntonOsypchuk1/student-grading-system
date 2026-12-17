@@ -29,13 +29,24 @@ export function latestByAssignment(submissions: readonly StudentSubmission[]): M
   }
   return result;
 }
+export function latestPublishedByAssignment(submissions: readonly StudentSubmission[]): Map<string, StudentSubmission> {
+  const published = submissions.filter(submission => publishedGrade(submission) !== null);
+  const ordered = sortSubmissions(published.map(submission => ({
+    id: submission.id, uploadedAt: submission.publishedAtUtc ?? submission.uploadedAt, submission,
+  })));
+  const result = new Map<string, StudentSubmission>();
+  for (const {submission} of ordered) {
+    if (!result.has(submission.assignmentId)) result.set(submission.assignmentId, submission);
+  }
+  return result;
+}
 export function canOpenSubmission(submission: StudentSubmission, latestId?: string): boolean {
   return submission.id === latestId || publishedGrade(submission) !== null;
 }
 
 export function selectedSubmission(submissions: readonly StudentSubmission[], requestedId: string | null): StudentSubmission | undefined {
   const sorted = sortSubmissions(submissions);
-  if (requestedId === null) return sorted[0];
+  if (requestedId === null) return latestPublishedByAssignment(sorted).values().next().value ?? sorted[0];
 
   const selected = sorted.find(submission => submission.id === requestedId);
   return selected && canOpenSubmission(selected, sorted[0]?.id) ? selected : undefined;

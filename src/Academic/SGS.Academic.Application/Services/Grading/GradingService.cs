@@ -1,15 +1,17 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SGS.Application.DTOs;
 using SGS.Application.Interfaces;
 using SGS.Application.Mappings;
 using SGS.Application.Models;
 using SGS.Domain.Entities;
+using SGS.DbContext.Data;
 using SGS.DbContext.Repositories.UnitOfWork;
 
 namespace SGS.Application.Services.Grading;
 
 public class GradingService(
-    IUnitOfWork unitOfWork,
+    IUnitOfWork unitOfWork, AppDbContext db,
     ILogger<GradingService> logger)
     : BaseService(unitOfWork, logger), IGradingService
 {
@@ -97,18 +99,29 @@ public class GradingService(
         var roster = students.ToList();
         if (roster.Count == 0) return [];
 
-        var latestDocuments = (await UnitOfWork.Documents.GetDocumentsByAssignmentIdAsync(assignmentId, cancellationToken))
+        var documents = (await UnitOfWork.Documents.GetDocumentsByAssignmentIdAsync(assignmentId, cancellationToken))
             .OrderByDescending(document => document.UploadedAt)
             .ThenByDescending(document => document.Id)
-            .DistinctBy(document => document.UserId)
-            .ToDictionary(document => document.UserId);
+            .ToLookup(document => document.UserId);
         var grades = (await UnitOfWork.Grades.GetByAssignmentIdAsync(assignmentId, cancellationToken))
             .ToLookup(grade => grade.DocumentId);
 
+        var finalizedGradeIds = grades.SelectMany(group => group).Where(grade => grade.IsFinalized)
+            .Select(grade => grade.Id).ToArray();
+        var publicationTimes = await db.AtomicGradeReviews.AsNoTracking()
+            .Where(review => finalizedGradeIds.Contains(review.GradeId))
+            .ToDictionaryAsync(review => review.GradeId, review => review.PublishedAtUtc, cancellationToken);
+
         return roster.Select(student =>
         {
-            var document = latestDocuments.GetValueOrDefault(student.UserId);
-            var grade = document is null ? null : grades[document.Id].FirstOrDefault();
+            var attempts = documents[student.UserId];
+            var published = attempts.SelectMany(document => grades[document.Id]
+                    .Where(grade => grade.IsFinalized && (grade.EditedGrade ?? grade.GeneratedGrade) is >= 0 and <= 100)
+                    .Select(grade => (Document: document, Grade: grade)))
+                .OrderByDescending(attempt => publicationTimes.GetValueOrDefault(attempt.Grade.Id, attempt.Document.UploadedAt))
+                .FirstOrDefault();
+            var document = published.Document ?? attempts.FirstOrDefault();
+            var grade = published.Grade ?? (document is null ? null : grades[document.Id].FirstOrDefault());
             return student.ToGradingResult(assignmentId, document, grade, grade?.Id ?? Guid.NewGuid());
         }).ToList();
     }

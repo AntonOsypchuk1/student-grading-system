@@ -64,6 +64,8 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         });
         await db.SaveChangesAsync();
 
+        await TestDataSeeder.CreateTestDocumentAsync(db, assignment.Id, data.FirstUserId, "ungraded.pdf");
+
         var groups = await client.GetFromJsonAsync<GroupDto[]>($"/api/groups/course/{data.CourseId}");
         var member = Assert.Single(groups!.Single(group => group.Id == data.FirstGroupId).Students);
         Assert.Equal(data.FirstStudentId, member.Id);
@@ -74,7 +76,9 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         Assert.Equal(2, allGroups!.Students.Count);
         var results = Assert.Single(allGroups.AssignmentResults).Results;
         Assert.Equal(2, results.Count);
-        Assert.Equal(0, results.Single(result => result.StudentId == data.FirstStudentId).EditedGrade);
+        var published = results.Single(result => result.StudentId == data.FirstStudentId);
+        Assert.Equal(document.Id, published.DocumentId);
+        Assert.Equal(0, published.EditedGrade);
         Assert.Null(results.Single(result => result.StudentId == data.SecondStudentId).SubmissionDate);
 
         using var firstGroupOnly = await client.PostAsJsonAsync($"{BaseUrl}/create",

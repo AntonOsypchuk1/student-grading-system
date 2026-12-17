@@ -83,13 +83,13 @@ const AssignmentGrades = () => {
               }
             </Td>
             <Td>
-              {(result.editedGrade ?? result.generatedGrade) == null
+              {!result.isFinalized || (result.editedGrade ?? result.generatedGrade) == null
                 ? 'Не оцінено'
                 : `${result.editedGrade ?? result.generatedGrade} / 100`}
             </Td>
             <Td>
               <GradeStatus $isFinalized={result.isFinalized ?? false}>
-                {result.isFinalized ? 'Виставити' : 'В очікуванні'}
+                {result.isFinalized ? 'Виставлено' : 'В очікуванні'}
               </GradeStatus>
             </Td>
             <Td>

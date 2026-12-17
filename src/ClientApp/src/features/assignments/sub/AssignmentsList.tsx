@@ -103,6 +103,7 @@ interface AssignmentsListProps {
   showTeacherStatus?: boolean;
   groups?: StudentsGroupDto[];
   student?: {
+    published?: ReadonlyMap<string, StudentSubmission>;
     latest?: ReadonlyMap<string, StudentSubmission>;
     statusUnavailable?: boolean;
     courseTitles?: ReadonlyMap<string, string>;
@@ -125,6 +126,8 @@ export function AssignmentsList({assignments, showTeacherStatus = false, groups 
         const path = `/assignments/${assignment.id}`;
         if (student) {
           const submission = student.latest?.get(assignment.id);
+          const graded = student.published?.get(assignment.id);
+          const review = graded ?? submission;
           const courseTitle = student.courseTitles?.get(assignment.courseId);
           const pastDue = Date.parse(assignment.dueDate) < Date.now();
           return (
@@ -144,9 +147,9 @@ export function AssignmentsList({assignments, showTeacherStatus = false, groups 
                 ) : (
                   <span>{student.statusUnavailable ? 'Статус недоступний' : 'Завантаження статусу…'}</span>
                 )}
-                {publishedGrade(submission) !== null && <span>Оцінка: <StudentGrade submission={submission}/></span>}
-                {submission ? (
-                  <SubmissionLink to={`${path}/submission?document=${submission.id}`}>Переглянути подання</SubmissionLink>
+                {publishedGrade(graded) !== null && <span>Оцінка: <StudentGrade submission={graded}/></span>}
+                {review ? (
+                  <SubmissionLink to={`${path}/submission?document=${review.id}`}>Переглянути подання</SubmissionLink>
                 ) : student.latest && !pastDue ? (
                   <SubmissionLink to={path}>Здати роботу</SubmissionLink>
                 ) : null}

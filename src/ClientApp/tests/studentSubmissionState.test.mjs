@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {latestByAssignment, publishedGrade, publishedGradeBand, selectedSubmission, sortSubmissions, publishedAssessment, resultMatches, isProcessing} from '../src/features/assignments/student/studentSubmissionState.ts';
+import {latestByAssignment, latestPublishedByAssignment, publishedGrade, publishedGradeBand, selectedSubmission, sortSubmissions, publishedAssessment, resultMatches, isProcessing} from '../src/features/assignments/student/studentSubmissionState.ts';
 
 const submission = (overrides={}) => ({id:'d1',assignmentId:'a1',fileName:'work.pdf',uploadedAt:'2026-12-01T10:00:00Z',status:'submitted',publishedGrade:null,...overrides});
 const approved = (s, score=s.publishedGrade) => ({submission:s,assessment:{kind:'atomic',approvedScore:score,maxScore:100,publishedGrade:score,publishedAtUtc:'2026-12-02T00:00:00Z',rubricVersionId:'v1',rubricPublishedAtUtc:'2026-12-01T00:00:00Z',criteria:[]}});
@@ -32,7 +32,7 @@ test('student history retains attempts but only opens the latest and published r
   const history = [replaced, reviewed, latest];
 
   assert.deepEqual(sortSubmissions(history).map(attempt=>attempt.id), ['d3','d2','d1']);
-  assert.equal(selectedSubmission(history,null),latest);
+  assert.equal(selectedSubmission(history,null),reviewed);
   assert.equal(selectedSubmission(history,'d1'),reviewed);
   assert.equal(selectedSubmission(history,'d2'),undefined);
 });
@@ -68,4 +68,16 @@ test('a stale or inconsistent result does not become visible',()=>{
 test('only active processing enables frequent polling',()=>{
   for(const status of ['submitted','review','published','unfinished','unavailable']) assert.equal(isProcessing(submission({status})),false);
   assert.equal(isProcessing(submission({status:'processing'})),true);
+});
+
+test('assignment grade follows teacher publication order across attempts',()=>{
+  const lastPublished = submission({status:'published',publishedGrade:0,publishedAtUtc:'2026-12-06T00:00:00Z'});
+  const newerUpload = submission({id:'d2',uploadedAt:'2026-12-02T00:00:00Z',status:'published',
+    publishedGrade:90,publishedAtUtc:'2026-12-05T00:00:00Z'});
+  const pending = submission({id:'d3',uploadedAt:'2026-12-07T00:00:00Z',status:'review'});
+  const attempts = [pending,newerUpload,lastPublished];
+
+  assert.equal(latestByAssignment(attempts).get('a1'),pending);
+  assert.equal(latestPublishedByAssignment(attempts).get('a1'),lastPublished);
+  assert.equal(selectedSubmission(attempts,null),lastPublished);
 });

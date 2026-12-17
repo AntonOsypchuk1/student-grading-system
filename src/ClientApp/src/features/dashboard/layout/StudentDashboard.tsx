@@ -5,7 +5,7 @@ import {useAssignments} from "../../../hooks/useAssignments.ts";
 import {useGroups} from "../../../hooks/useGroups.ts";
 import {Calendar} from "../sub/Calendar.tsx";
 import {useStudentSubmissions} from "../../../hooks/useStudentSubmissions.ts";
-import {latestByAssignment,publishedGrade} from "../../assignments/student/studentSubmissionState.ts";
+import {latestByAssignment,latestPublishedByAssignment} from "../../assignments/student/studentSubmissionState.ts";
 import {AssignmentsList} from "../../assignments/sub/AssignmentsList.tsx";
 import {
   DashboardContainer,
@@ -42,8 +42,9 @@ export default function StudentDashboard() {
     assignment => !submittedAssignmentsMap.has(assignment.id)
   ) || [];
 
+  const published = latestPublishedByAssignment(submissions.data ?? []);
   const gradedAssignments = assignments?.filter(
-    assignment => publishedGrade(submittedAssignmentsMap.get(assignment.id)) !== null
+    assignment => published.has(assignment.id)
   ) || [];
 
   const now = Date.now();
@@ -54,6 +55,7 @@ export default function StudentDashboard() {
     .map(assignment => assignment.id));
   const student = {
     latest: submittedAssignmentsMap,
+    published,
     courseTitles: new Map(courses?.map(course => [course.id, course.title])),
     upcomingDeadlineIds,
   };
