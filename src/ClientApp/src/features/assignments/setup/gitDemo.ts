@@ -1,16 +1,6 @@
-// Student-facing wording adapted from ex08 in exhaust-validation-v1.json.
-export const assignmentExample = {
-  title: 'Командна робота з Git',
-  description: [
-    'Працюйте в команді з чотирьох учасників.',
-    '',
-    '1. Створіть спільний Git-репозиторій і README з даними учасників.',
-    '2. Працюйте в окремих гілках та додайте HTML-файл для кожного учасника.',
-    '3. Об’єднайте зміни й додайте до спільного `index.html` посилання на ці файли.',
-    '4. Створіть і розв’яжіть конфлікт змін одного рядка. Покажіть результат і фінальний стан `main`.',
-    '5. Опублікуйте результат у віддаленому репозиторії та додайте докази командної роботи.',
-  ].join('\n'),
-};
+import demoExample from './demoExample.json';
+
+export const assignmentExample = demoExample.assignment;
 
 export const courseExample = {
   title: 'Основи командної роботи з Git',
