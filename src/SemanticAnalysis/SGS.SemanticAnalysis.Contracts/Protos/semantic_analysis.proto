@@ -4,99 +4,10 @@ option csharp_namespace = "SemanticAnalysis.Service.Protos";
 
 package semanticanalysis.v1;
 
-// Service for semantic analysis operations: evaluating criteria and generating summaries
+// Live atomic evaluation and the page-evidence research baseline
 service SemanticAnalysisService {
   rpc EvaluateDocument(EvaluateDocumentRequest) returns (EvaluateDocumentResponse);
   rpc EvaluateAtomicDocument(AtomicDocumentRequest) returns (AtomicDocumentResponse);
-  // Evaluates a document against multiple criteria
-  rpc EvaluateCriteria(EvaluateCriteriaRequest) returns (EvaluateCriteriaResponse);
-
-  // Generates a comprehensive summary based on evaluation results
-  rpc GenerateSummary(GenerateSummaryRequest) returns (GenerateSummaryResponse);
-}
-
-// ==================== Evaluate Criteria Messages ====================
-
-// Request to evaluate a document against multiple criteria
-message EvaluateCriteriaRequest {
-  // The full text of the student's document
-  string document_text = 1;
-
-  // Collection of criteria to evaluate against
-  repeated CriterionInfoRequest criteria = 2;
-}
-
-message CriterionInfoRequest {
-  // Unique identifier for the criterion
-  string id = 1;
-
-  // Title of the criterion
-  string title = 2;
-
-  // Detailed description of the criterion requirements
-  string description = 3;
-
-  // Maximum possible grade for this criterion
-  double max_grade = 4;
-
-  // Weight of this criterion in the overall assessment (0-1)
-  double weight = 5;
-}
-
-// Response from evaluating a document against multiple criteria
-message EvaluateCriteriaResponse {
-  // Collection of individual criterion evaluation results
-  repeated CriterionResultResponse criteria_results = 1;
-}
-
-// Result of evaluating a single criterion
-message CriterionResultResponse {
-  // ID matching the criterion from the request
-  string id = 1;
-
-  // Title of the criterion
-  string title = 2;
-
-  // Numeric score assigned (0-100)
-  double score = 3;
-
-  // Weight of this criterion (copied from request)
-  double weight = 4;
-
-  // Detailed justification for the score
-  string justification = 5;
-
-  // Specific strengths identified in the submission for this criterion
-  repeated string strengths = 6;
-
-  // Areas needing improvement for this criterion
-  repeated string improvements = 7;
-}
-
-// ==================== Generate Summary Messages ====================
-
-// Request to generate a summary based on evaluation results
-message GenerateSummaryRequest {
-  // Combined results from all criteria evaluations
-  string evaluation_result = 1;
-
-  // Overall calculated score
-  double score = 2;
-
-  // The maximum possible score (typically 100)
-  double max_score = 3;
-}
-
-// Response containing the generated summary
-message GenerateSummaryResponse {
-  // Comprehensive summary of the evaluation
-  string summary = 1;
-
-  // Key strengths highlighted in the summary
-  repeated string strengths = 2;
-
-  // Key areas for improvement highlighted in the summary
-  repeated string improvements = 3;
 }
 
 // Versioned, standalone evaluation; document_text is already-extracted plain text.
@@ -105,7 +16,7 @@ message EvaluateDocumentRequest {
   string question = 2;
   repeated EvaluationCriterion criteria = 3;
   optional double max_score = 4; // Defaults to 100 when omitted.
-  string pipeline = 5; // Empty selects open-answer-v1.
+  string pipeline = 5; // Empty selects llm-page-evidence-v1.
   bool partial_extraction = 6; // Extraction was incomplete; informs review in newer strategies.
   bytes pdf_content = 7; // Native PDF; mutually exclusive with document_text for page-evidence strategy.
   int32 page_count = 8; // Physical PDF pages, supplied for both arms.
@@ -113,6 +24,7 @@ message EvaluateDocumentRequest {
   string expected_model = 9;
   string expected_provider = 10;
   int32 expected_max_tokens = 11;
+  string expected_language = 12; // Optional expected explanation language (en or uk).
 }
 message EvaluationCriterion {
   string id = 1;
@@ -188,6 +100,7 @@ message AtomicDocumentRequest {
   int32 expected_max_tokens = 8;
   bool compact_verification_context = 9; // Opt-in citation-seeded verification with full-context fallback.
   optional uint32 criterion_review_budget = 10; // Advisory criterion count per document; absent disables plan.
+  string expected_language = 11; // Optional expected explanation language (en or uk).
 }
 message AtomicRubricInput {
   string assignment_id = 1;

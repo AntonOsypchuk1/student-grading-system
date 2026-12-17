@@ -12,11 +12,9 @@ public sealed class ExperimentSettings
     public int MaxModelRequests { get; set; }
     public bool CompactVerificationContext { get; set; }
     public string OutputDirectory { get; set; } = "";
-    public string ComparisonSourceDirectory { get; set; } = "";
-    public string ComparisonOutputPath { get; set; } = "";
     public string ExtractionMode { get; set; } = "ocr";
     public string ServiceUrl { get; set; } = "";
-    public string Pipeline { get; set; } = "";
+    public string Language { get; set; } = "en";
     public string ModelLabel { get; set; } = "";
     public string ModelProvider { get; set; } = SGS.Grading.PageInputContract.Provider;
     public int ModelMaxTokens { get; set; } = SGS.Grading.PageInputContract.MaxTokens;

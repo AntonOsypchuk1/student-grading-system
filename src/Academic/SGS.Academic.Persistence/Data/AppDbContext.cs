@@ -15,8 +15,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
     public DbSet<AssignmentGroup> AssignmentGroups { get; set; }
     public DbSet<Document> Documents { get; set; }
     public DbSet<Grade> Grades { get; set; }
-    public DbSet<GradingCriteria> GradingCriteria { get; set; }
-    public DbSet<AnalysisResults> AnalysisResults { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<AtomicRubricVersion> AtomicRubricVersions { get; set; }
     public DbSet<AtomicEvaluationJob> AtomicEvaluationJobs { get; set; }
@@ -110,14 +108,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
             entity.HasKey(g => g.Id);
         });
 
-        modelBuilder.Entity<GradingCriteria>(entity =>
-        {
-            entity.HasKey(gc => gc.Id);
-            entity.HasOne<Assignment>(gc => gc.Assignment)
-                .WithMany(a => a.GradingCriteria)
-                .HasForeignKey(gc => gc.AssignmentId);
-        });
-
         modelBuilder.Entity<AtomicEvaluationJob>(entity =>
         {
             entity.HasKey(j => j.Id);
@@ -184,11 +174,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : Microsoft.En
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<User>().WithMany().HasForeignKey(v => v.PublishedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
-        });
-
-        modelBuilder.Entity<AnalysisResults>(entity =>
-        {
-            entity.HasKey(ar => ar.Id);
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>

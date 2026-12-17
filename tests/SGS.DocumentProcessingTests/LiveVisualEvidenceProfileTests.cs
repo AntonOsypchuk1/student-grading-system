@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using SGS.DocumentProcessing.Service.Extraction;
+using SGS.DocumentProcessing.Services.Processing;
 
 namespace SGS.DocumentProcessingTests;
 
@@ -22,6 +23,18 @@ public sealed class LiveVisualEvidenceProfileTests
     }
 
     [Fact]
+    public void Ukrainian_prompt_changes_snapshot_identity_and_preserves_english_profile()
+    {
+        Assert.NotEqual(Create(true).Id, Create(true, language: "uk").Id);
+        Assert.Equal(Create(true, language: "uk").Id, Create(true, language: "ua").Id);
+        Assert.Equal(Create(true).Id, Create(true, language: "en").Id);
+        Assert.Equal(VisualRecognitionClient.PrecisionPrompt, VisualRecognitionClient.PromptForLanguage("en"));
+        Assert.Contains("in Ukrainian", VisualRecognitionClient.PromptForLanguage("uk"));
+        Assert.Contains("Preserve literal labels", VisualRecognitionClient.PromptForLanguage("uk"));
+        Assert.Throws<ArgumentException>(() => Create(true, language: "invalid"));
+    }
+
+    [Fact]
     public void Enabled_recognition_requires_credentials_and_bounded_budget()
     {
         Assert.Throws<InvalidOperationException>(() => Create(true, key: ""));
@@ -38,11 +51,12 @@ public sealed class LiveVisualEvidenceProfileTests
 
     private static ExtractionProfile Create(bool enabled, int budget = 8,
         string model = "openai/gpt-4.1-mini", string provider = "openai",
-        string key = "test-key", string? cachePath = null) => new(
+        string key = "test-key", string? cachePath = null, string language = "en") => new(
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["DocumentVisualEvidence:Enabled"] = enabled.ToString(),
             ["DocumentVisualEvidence:Model"] = model,
+            ["DocumentVisualEvidence:Language"] = language,
             ["DocumentVisualEvidence:Provider"] = provider,
             ["DocumentVisualEvidence:MaxRequestsPerDocument"] = budget.ToString(),
             ["DocumentVisualEvidence:ApiKey"] = key,

@@ -10,6 +10,7 @@ export interface RegisterUserCommand {
   email: string;
   password: string;
   role: "Student" | "Teacher";
+  groupId?: string;
 }
 
 export interface AuthResponseDto {

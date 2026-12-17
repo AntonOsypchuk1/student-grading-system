@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Google.Protobuf;
 using Grpc.Core;
@@ -7,7 +6,6 @@ using SemanticAnalysis.Service.Protos;
 using SGS.DocumentProcessing.Models;
 using SGS.Experiments.Mappings;
 using SGS.Grading;
-using SGS.Experiments.Datasets;
 using SGS.Experiments.Models;
 
 namespace SGS.Experiments.Execution;
@@ -15,87 +13,33 @@ namespace SGS.Experiments.Execution;
 public sealed class ExperimentRunner(
     Func<EvaluateDocumentRequest, CancellationToken, Task<EvaluateDocumentResponse>> evaluate)
 {
-    public async IAsyncEnumerable<EvaluationAttempt> RunAsync(PreparedDataset prepared, string pipeline, int repetitions,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default, int delayBetweenRequestsMs = 0)
-    {
-        DatasetPreparer.Validate(prepared.Dataset);
-        
-        if (string.IsNullOrWhiteSpace(pipeline) || repetitions < 1)
-        {
-            throw new ArgumentException("A pipeline and positive repetition count are required.");
-        }
-        if (delayBetweenRequestsMs is < 0 or > 60000)
-        {
-            throw new ArgumentOutOfRangeException(nameof(delayBetweenRequestsMs));
-        }
-
-        if (prepared.Submissions.Count != prepared.Dataset.Cases.Count ||
-            prepared.Submissions.Select(s => s.CaseId).Distinct(StringComparer.Ordinal).Count() != prepared.Submissions.Count ||
-            !prepared.Dataset.Cases.Select(c => c.Id).ToHashSet(StringComparer.Ordinal)
-                .SetEquals(prepared.Submissions.Select(s => s.CaseId)))
-        {
-            throw new InvalidDataException("Prepared submissions must match dataset case IDs exactly.");
-        }
-        
-        var submissions = prepared.Submissions.ToDictionary(s => s.CaseId, StringComparer.Ordinal);
-        bool firstAttempt = true;
-        
-        // Interleave cases by repetition instead of running all repetitions per case consecutively.
-        for (int repetition = 1; repetition <= repetitions; repetition++)
-        {
-            foreach (var c in prepared.Dataset.Cases)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!firstAttempt && delayBetweenRequestsMs > 0)
-                {
-                    await Task.Delay(delayBetweenRequestsMs, cancellationToken);
-                }
-
-                firstAttempt = false;
-                yield return await EvaluateOneAsync(c, submissions[c.Id], pipeline, repetition, cancellationToken);
-            }
-        }
-    }
-
-    public Task<EvaluationAttempt> EvaluatePageInputAsync(BenchmarkCase c, PreparedCase submission,
+    public async Task<EvaluationAttempt> EvaluatePageInputAsync(BenchmarkCase c, PreparedCase submission,
         PageComparisonInput input, int repetition, CancellationToken cancellationToken = default)
-    {
-        return EvaluateOneAsync(c, submission, GradingStrategies.PageEvidence, repetition, cancellationToken, input);
-    }
-
-    private async Task<EvaluationAttempt> EvaluateOneAsync(BenchmarkCase c, PreparedCase submission,
-        string pipeline, int repetition, CancellationToken cancellationToken, PageComparisonInput? pageInput = null)
     {
         EvaluationAttempt Failed(AttemptStatus status, string reason, double? elapsed = null, JsonElement? response = null) =>
             new(c.Id, c.WorkType, c.Reference.Kind, repetition, status, submission.Status, c.MaxScore,
                 c.Reference.Score, null, true, null, elapsed, null, reason, response,
                 CriterionComparisonBuilder.Build(c, []))
-            { InputMode = pageInput?.Mode, PageCount = pageInput?.PageCount };
+            { InputMode = input.Mode, PageCount = input.PageCount };
 
-        bool nativePdf = pageInput?.Mode == PageInputContract.NativePdf;
-        string documentText = pageInput?.Text ?? submission.Text;
-        if (pageInput?.Failure is not null)
+        bool nativePdf = input.Mode == PageInputContract.NativePdf;
+        string documentText = input.Text;
+        if (input.Failure is not null)
         {
-            return Failed(AttemptStatus.ExtractionUnavailable, pageInput.Failure);
+            return Failed(AttemptStatus.ExtractionUnavailable, input.Failure);
         }
-
         if (!nativePdf && (submission.Status == ExtractionStatus.Unreadable || string.IsNullOrWhiteSpace(documentText)))
         {
             return Failed(AttemptStatus.ExtractionUnavailable, "Submission has no usable extracted text.");
         }
-        
         if (documentText.Length > 100_000)
         {
             return Failed(AttemptStatus.InputTooLong, "Document context RPC limit exceeded; input was not truncated.");
         }
 
-        var request = c.ToGrpcRequest(documentText, pipeline,
-            !nativePdf && submission.Status == ExtractionStatus.Partial, pageInput);
-
-        // Reference grades and provenance never enter the service request.
+        var request = c.ToGrpcRequest(input, !nativePdf && submission.Status == ExtractionStatus.Partial);
         var watch = Stopwatch.StartNew();
         EvaluateDocumentResponse response;
-        
         try
         {
             response = await evaluate(request, cancellationToken);
@@ -110,49 +54,38 @@ public sealed class ExperimentRunner(
         }
         cancellationToken.ThrowIfCancellationRequested();
         watch.Stop();
-        
+
         using var json = JsonDocument.Parse(JsonFormatter.Default.Format(response));
         var raw = json.RootElement.Clone();
-        
         if (!response.HasScore)
         {
             return Failed(AttemptStatus.NoScore, "Evaluator returned no grade.", watch.Elapsed.TotalMilliseconds, raw)
                 with { RiskIndicator = double.IsFinite(response.RiskIndicator) && response.RiskIndicator is >= 0 and <= 1
                     ? response.RiskIndicator : null, MethodVersion = response.MethodVersion };
         }
-        
         if (response.MaxScore != c.MaxScore || !double.IsFinite(response.Score) || response.Score < 0 ||
             response.Score > c.MaxScore || !double.IsFinite(response.RiskIndicator) || response.RiskIndicator is < 0 or > 1)
         {
             return Failed(AttemptStatus.InvalidResponse, "Invalid response score, scale or risk indicator.",
                 watch.Elapsed.TotalMilliseconds, raw);
         }
-        
-        bool requiresReview = response.RequiresTeacherReview;
-        IReadOnlyList<string> uncertainZeroCriterionIds = [];
-        if (pageInput is not null)
+        if (!CriterionResponseValidator.IsValidResponse(c, response) ||
+            !response.RequiresTeacherReview || response.ModelCall?.TransportComparable != true ||
+            response.Criteria.SelectMany(row => row.Evidence).SelectMany(e => e.PageObservations)
+                .Any(p => p.Page < 1 || p.Page > input.PageCount || string.IsNullOrWhiteSpace(p.Observation)))
         {
-            if (!CriterionResponseValidator.IsValidResponse(c, pipeline, response, documentText) ||
-                !response.RequiresTeacherReview || response.ModelCall?.TransportComparable != true ||
-                response.Criteria.SelectMany(row => row.Evidence).SelectMany(e => e.PageObservations)
-                    .Any(p => p.Page < 1 || p.Page > pageInput.PageCount || string.IsNullOrWhiteSpace(p.Observation)))
-            {
-                return Failed(AttemptStatus.InvalidResponse, "Invalid page-evidence response or model routing.", watch.Elapsed.TotalMilliseconds, raw);
-            }
-
-            if (!nativePdf && submission.Status == ExtractionStatus.Partial)
-            {
-                uncertainZeroCriterionIds = response.Criteria.Where(row => row.NormalizedScore == 0).Select(row => row.Id).ToArray();
-            }
+            return Failed(AttemptStatus.InvalidResponse, "Invalid page-evidence response or model routing.", watch.Elapsed.TotalMilliseconds, raw);
         }
 
+        IReadOnlyList<string> uncertainZeroCriterionIds = !nativePdf && submission.Status == ExtractionStatus.Partial
+            ? response.Criteria.Where(row => row.NormalizedScore == 0).Select(row => row.Id).ToArray() : [];
         return new(c.Id, c.WorkType, c.Reference.Kind, repetition, AttemptStatus.Scored, submission.Status, c.MaxScore,
-            c.Reference.Score, response.Score, requiresReview, response.RiskIndicator,
+            c.Reference.Score, response.Score, response.RequiresTeacherReview, response.RiskIndicator,
             watch.Elapsed.TotalMilliseconds, response.MethodVersion, null, raw,
             CriterionComparisonBuilder.Build(c, response.Criteria.Select(r => (r.Id, r.NormalizedScore))))
         {
-            InputMode = pageInput?.Mode,
-            PageCount = pageInput?.PageCount,
+            InputMode = input.Mode,
+            PageCount = input.PageCount,
             UncertainZeroCriterionIds = uncertainZeroCriterionIds
         };
     }

@@ -4,6 +4,9 @@ using System.Net.Http.Json;
 using SGS.API.DTOs;
 using SGS.Application.DTOs;
 using SGS.IntegrationTests.Controllers.Bases;
+using Microsoft.Extensions.DependencyInjection;
+using SGS.DbContext.Data;
+using System.Text.Json;
 
 namespace SGS.IntegrationTests.Controllers;
 
@@ -102,6 +105,31 @@ public class AuthControllerTests(CustomWebApplicationFactory<Program> factory) :
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_WithPublicGroupOption_PersistsMembership()
+    {
+        var groups = await _client.GetFromJsonAsync<JsonElement[]>("/api/groups/registration");
+        var option = Assert.Single(groups!.Take(1));
+        Assert.Equal(2, option.EnumerateObject().Count());
+        Assert.False(string.IsNullOrWhiteSpace(option.GetProperty("name").GetString()));
+        var groupId = option.GetProperty("id").GetGuid();
+        var command = new RegisterUserCommand
+        {
+            Email = "groupstudent@test.com", FullName = "Group Student", Login = "groupstudent",
+            Password = "Password123!", Role = "Student", GroupId = Guid.NewGuid()
+        };
+        var invalid = await _client.PostAsJsonAsync($"{BaseUrl}/register", command);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        command.GroupId = groupId;
+        var response = await _client.PostAsJsonAsync($"{BaseUrl}/register", command);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var user = await response.Content.ReadFromJsonAsync<UserDto>();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(groupId, db.Students.Single(s => s.UserId == user!.Id).GroupId);
     }
 
     [Fact]

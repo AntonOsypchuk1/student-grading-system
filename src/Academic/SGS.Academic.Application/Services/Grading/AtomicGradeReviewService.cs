@@ -101,18 +101,9 @@ public sealed class AtomicGradeReviewService(AppDbContext db, TeacherAssignmentA
             var review = new AtomicGradeReview(job.Id, grade.Id, teacherId, candidate,
                 approved, maxScore, published, JsonSerializer.Serialize(decisions, JsonOptions), command.Note);
             db.Grades.Add(grade);
-            // Compatibility with the existing result lookup. This is a system status message,
-            // not a fabricated model summary; the detailed evidence stays in the atomic result.
-            db.AnalysisResults.Add(new AnalysisResults
-            {
-                Id = Guid.NewGuid(), DocumentId = job.DocumentId, GradeId = grade.Id,
-                GeneratedSummary = manual ? "Graded manually by the teacher using the published rubric."
-                    : "Atomic evaluation reviewed and finalized by a teacher. See the atomic evaluation for the detailed judgments.",
-                CreatedAt = review.PublishedAtUtc, IsApproved = true
-            });
             db.AtomicGradeReviews.Add(review);
             job.MarkFinalized(manual);
-            // One SaveChanges transaction: the grade, audit record, compatibility result and
+            // One SaveChanges transaction: the grade, audit record and
             // finalized job status either all commit or none do. No model or extraction RPC.
             try
             {

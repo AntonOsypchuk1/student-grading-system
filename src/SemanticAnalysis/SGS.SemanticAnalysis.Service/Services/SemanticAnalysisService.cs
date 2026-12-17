@@ -1,35 +1,28 @@
-using FluentValidation;
 using Grpc.Core;
-using SemanticAnalysis.Service.Evaluation;
 using SemanticAnalysis.Service.Evaluation.Pipelines;
 using SemanticAnalysis.Service.Evaluation.Providers;
 using SemanticAnalysis.Service.Mappings;
-using SemanticAnalysis.Service.Prompts.Abstractions;
-using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Prompts.Transport;
 using SemanticAnalysis.Service.Protos;
 using SemanticAnalysis.Service.Settings;
-using SemanticAnalysis.Service.Validation;
 using Microsoft.Extensions.Options;
+using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Services;
 
 public sealed class SemanticAnalysisService(
-    EvaluationDispatcher dispatcher,
-    IStructuredPromptRunner prompts,
-    LlmRubricEvidenceProvider rubricProvider,
+    PageEvaluationPipeline pagePipeline,
     ILogger<SemanticAnalysisService> logger,
     PageModelCall pageModelCall,
     AdaptiveEvaluationPipeline atomicPipeline,
     AtomicModelCalls atomicCalls,
-    IOptions<SemanticKernelSettings> modelSettings,
-    IValidator<EvaluateCriteriaRequest> criteriaValidator,
-    IValidator<GenerateSummaryRequest> summaryValidator)
+    IOptions<SemanticKernelSettings> modelSettings)
     : Protos.SemanticAnalysisService.SemanticAnalysisServiceBase
 {
     public override Task<AtomicDocumentResponse> EvaluateAtomicDocument(AtomicDocumentRequest request, ServerCallContext context)
         => HandleAsync(async () =>
         {
+            EnsureExpectedLanguage(request.ExpectedLanguage);
             var rubric = AtomicDocumentMapper.ToRubric(request.Rubric);
             atomicCalls.Configure(request.ExpectedModel, request.ExpectedProvider, request.ExpectedMaxTokens, modelSettings.Value);
             var result = await atomicPipeline.EvaluateAsync(request.Question, request.DocumentText, rubric,
@@ -40,43 +33,20 @@ public sealed class SemanticAnalysisService(
     public override Task<EvaluateDocumentResponse> EvaluateDocument(EvaluateDocumentRequest request, ServerCallContext context)
         => HandleAsync(async () =>
         {
+            EnsureExpectedLanguage(request.ExpectedLanguage);
             var input = request.ToEvaluationRequest();
-            var result = await dispatcher.EvaluateAsync(input, context.CancellationToken);
+            var result = await pagePipeline.EvaluateAsync(input, context.CancellationToken);
             return result.ToResponse(pageModelCall.Value);
         }, context);
 
-    // Compatibility adapters: the current SGS backend still consumes these RPCs.
-    public override Task<EvaluateCriteriaResponse> EvaluateCriteria(EvaluateCriteriaRequest request, ServerCallContext context)
-        => HandleAsync(async () =>
+    private void EnsureExpectedLanguage(string expected)
+    {
+        string configured = EvaluationLanguage.Normalize(modelSettings.Value.Language);
+        if (!string.IsNullOrEmpty(expected) && EvaluationLanguage.Normalize(expected) != configured)
         {
-            await criteriaValidator.ValidateRequestAsync(request, context.CancellationToken);
-
-            var input = request.ToEvaluationRequest();
-            var evidence = await rubricProvider.CollectAsync(input, context.CancellationToken);
-            return evidence.ToResponse(request);
-        }, context);
-
-    public override Task<GenerateSummaryResponse> GenerateSummary(GenerateSummaryRequest request, ServerCallContext context)
-        => HandleAsync(async () =>
-        {
-            await summaryValidator.ValidateRequestAsync(request, context.CancellationToken);
-
-            var output = await prompts.RunAsync<SummaryOutput>(
-                "GenerateSummary",
-                new { request.EvaluationResult, request.Score, request.MaxScore },
-                context.CancellationToken);
-
-            if (string.IsNullOrWhiteSpace(output.Value.Summary)
-                || output.Value.Strengths is null
-                || output.Value.Improvements is null
-                || output.Value.Strengths.Any(x => x is null)
-                || output.Value.Improvements.Any(x => x is null))
-            {
-                throw new InvalidDataException("Invalid summary output.");
-            }
-
-            return output.Value.ToResponse();
-        }, context);
+            throw new ArgumentException("Expected explanation language does not match the semantic service configuration.");
+        }
+    }
 
     private async Task<T> HandleAsync<T>(Func<Task<T>> action, ServerCallContext context)
     {

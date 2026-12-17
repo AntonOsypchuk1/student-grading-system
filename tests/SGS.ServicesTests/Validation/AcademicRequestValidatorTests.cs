@@ -66,8 +66,7 @@ public sealed class AcademicRequestValidatorTests
         {
             Title = new string('a', titleLength),
             Description = new string('b', descriptionLength),
-            MaxAttempts = maxAttempts,
-            GradingCriteria = []
+            MaxAttempts = maxAttempts
         };
 
         // Default DueDate and IDs were not rejected by the previous annotations.
@@ -79,7 +78,7 @@ public sealed class AcademicRequestValidatorTests
     {
         var command = new UpdateAssignmentCommand
         {
-            Title = "   ", Description = "Short", MaxAttempts = 0, GradingCriteria = []
+            Title = "   ", Description = "Short", MaxAttempts = 0
         };
         var result = _assignmentValidator.Validate(command);
 

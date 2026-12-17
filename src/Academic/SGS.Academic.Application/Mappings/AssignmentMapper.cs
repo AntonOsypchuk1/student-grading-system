@@ -11,7 +11,6 @@ public static partial class AssignmentMapper
     [MapperIgnoreTarget(nameof(Assignment.AssignmentGroups))]
     [MapperIgnoreTarget(nameof(Assignment.Course))]
     [MapperIgnoreTarget(nameof(Assignment.Documents))]
-    [MapperIgnoreTarget(nameof(Assignment.GradingCriteria))]
     private static partial Assignment MapCreate(CreateAssignmentCommand source);
 
     public static Assignment ToEntity(this CreateAssignmentCommand source)
@@ -28,7 +27,6 @@ public static partial class AssignmentMapper
     [MapperIgnoreTarget(nameof(Assignment.AssignmentGroups))]
     [MapperIgnoreTarget(nameof(Assignment.Course))]
     [MapperIgnoreTarget(nameof(Assignment.Documents))]
-    [MapperIgnoreTarget(nameof(Assignment.GradingCriteria))]
     public static partial void ApplyUpdate(this UpdateAssignmentCommand source, Assignment target);
 
     public static AssignmentDto ToDto(this Assignment source)
@@ -45,8 +43,7 @@ public static partial class AssignmentMapper
             GroupId = groupIds.Length == 1 ? groupIds[0] : null,
             CourseId = source.CourseId,
             Course = source.Course?.ToBasicDto()!,
-            Group = groupIds.Length == 1 ? source.AssignmentGroups.Single().Group?.ToBasicDto() : null,
-            GradingCriteria = source.GradingCriteria.Select(GradingCriteriaMapper.ToDto).ToList()
+            Group = groupIds.Length == 1 ? source.AssignmentGroups.Single().Group?.ToBasicDto() : null
         };
     }
 }

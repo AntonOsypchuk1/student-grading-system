@@ -11,8 +11,9 @@ public sealed class ExperimentGrpcClient : IDisposable
     private readonly SemanticAnalysisService.SemanticAnalysisServiceClient _client;
     private readonly string _apiKey;
     private readonly int _timeoutSeconds;
+    private readonly string? _language;
 
-    public ExperimentGrpcClient(Uri endpoint, string apiKey, int timeoutSeconds)
+    public ExperimentGrpcClient(Uri endpoint, string apiKey, int timeoutSeconds, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         if (!IsAllowedEndpoint(endpoint))
@@ -24,6 +25,7 @@ public sealed class ExperimentGrpcClient : IDisposable
         _client = new SemanticAnalysisService.SemanticAnalysisServiceClient(_channel);
         _apiKey = apiKey;
         _timeoutSeconds = timeoutSeconds;
+        _language = language is null ? null : SGS.Grading.EvaluationLanguage.Normalize(language);
     }
 
     public static bool TryValidateEndpoint(string serviceUrl, [NotNullWhen(true)] out Uri? endpoint)
@@ -39,12 +41,18 @@ public sealed class ExperimentGrpcClient : IDisposable
     }
 
     public async Task<EvaluateDocumentResponse> EvaluateDocumentAsync(EvaluateDocumentRequest request,
-        CancellationToken cancellationToken) =>
-        await _client.EvaluateDocumentAsync(request, CreateCallOptions(cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (_language is not null) request.ExpectedLanguage = _language;
+        return await _client.EvaluateDocumentAsync(request, CreateCallOptions(cancellationToken));
+    }
 
     public async Task<AtomicDocumentResponse> EvaluateAtomicDocumentAsync(AtomicDocumentRequest request,
-        CancellationToken cancellationToken) =>
-        await _client.EvaluateAtomicDocumentAsync(request, CreateCallOptions(cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (_language is not null) request.ExpectedLanguage = _language;
+        return await _client.EvaluateAtomicDocumentAsync(request, CreateCallOptions(cancellationToken));
+    }
 
     private CallOptions CreateCallOptions(CancellationToken cancellationToken) => new(
         headers: new Metadata { { "x-api-key", _apiKey } },

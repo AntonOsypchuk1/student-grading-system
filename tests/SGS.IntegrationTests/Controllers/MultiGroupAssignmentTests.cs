@@ -29,7 +29,6 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         Assert.NotNull(assignment);
         Assert.Null(assignment.GroupId);
         Assert.Equal(command.GroupIds!.OrderBy(id => id), assignment.GroupIds.OrderBy(id => id));
-        Assert.Empty(assignment.GradingCriteria);
 
         foreach (Guid groupId in command.GroupIds!)
         {
@@ -47,8 +46,10 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         Assert.Equal(new[] { data.FirstStudentId, data.SecondStudentId }.OrderBy(id => id),
             byAssignment!.Select(r => r.StudentId).OrderBy(id => id));
         var gradebook = await client.GetFromJsonAsync<CourseGradingDto>(
-            $"/api/grading/course/{data.CourseId}&groupId={data.SecondGroupId}");
+            $"/api/grading/course/{data.CourseId}?groupId={data.SecondGroupId}");
         Assert.Equal(data.SecondStudentId, Assert.Single(Assert.Single(gradebook!.AssignmentResults).Results).StudentId);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
+            $"/api/grading/course/{data.CourseId}&groupId={data.SecondGroupId}")).StatusCode);
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -63,6 +64,8 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         });
         await db.SaveChangesAsync();
 
+        await TestDataSeeder.CreateTestDocumentAsync(db, assignment.Id, data.FirstUserId, "ungraded.pdf");
+
         var groups = await client.GetFromJsonAsync<GroupDto[]>($"/api/groups/course/{data.CourseId}");
         var member = Assert.Single(groups!.Single(group => group.Id == data.FirstGroupId).Students);
         Assert.Equal(data.FirstStudentId, member.Id);
@@ -73,7 +76,9 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         Assert.Equal(2, allGroups!.Students.Count);
         var results = Assert.Single(allGroups.AssignmentResults).Results;
         Assert.Equal(2, results.Count);
-        Assert.Equal(0, results.Single(result => result.StudentId == data.FirstStudentId).EditedGrade);
+        var published = results.Single(result => result.StudentId == data.FirstStudentId);
+        Assert.Equal(document.Id, published.DocumentId);
+        Assert.Equal(0, published.EditedGrade);
         Assert.Null(results.Single(result => result.StudentId == data.SecondStudentId).SubmissionDate);
 
         using var firstGroupOnly = await client.PostAsJsonAsync($"{BaseUrl}/create",
@@ -143,7 +148,6 @@ public sealed class MultiGroupAssignmentTests(CustomWebApplicationFactory<Progra
         var current = await client.GetFromJsonAsync<AssignmentDto>($"{BaseUrl}/{assignment.Id}");
         Assert.Equal(update.Title, current!.Title);
         Assert.Equal(new[] { data.SecondGroupId, data.ThirdGroupId }.OrderBy(id => id), current.GroupIds.OrderBy(id => id));
-        Assert.Empty(current.GradingCriteria);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(2, await db.AssignmentGroups.CountAsync(g => g.AssignmentId == assignment.Id));

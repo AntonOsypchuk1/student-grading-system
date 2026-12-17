@@ -80,8 +80,6 @@ public class AssignmentService(
 
                 command.ApplyUpdate(assignment);
                 assignment.DueDate = DateTime.SpecifyKind(command.DueDate, DateTimeKind.Utc);
-                if (command.GradingCriteria is not null)
-                    assignment.GradingCriteria = command.GradingCriteria.Select(GradingCriteriaMapper.ToEntity).ToList();
 
                 // GetByIdAsync returns a tracked aggregate. New/deleted join rows are detected on SaveChanges.
                 foreach (var link in removed)

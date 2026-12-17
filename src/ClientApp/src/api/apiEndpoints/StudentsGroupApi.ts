@@ -6,6 +6,11 @@ export const assignStudentToGroup = async (groupId: string, studentId: string): 
   return response.data;
 };
 
+export const getRegistrationGroups = async () => {
+  const response = await api.get<Pick<StudentsGroupDto, 'id' | 'name'>[]>('/groups/registration');
+  return response.data;
+};
+
 export const getAllGroups = async (): Promise<StudentsGroupDto[]> => {
   const response = await api.get<StudentsGroupDto[]>("/groups/all");
   return response.data;

@@ -1,9 +1,3 @@
-import {
-  CreateGradingCriteriaCommand,
-  GradingCriteriaDto,
-  UpdateGradingCriteriaCommand
-} from "./GradingCriteriaTypes.ts";
-
 export interface CreateAssignmentCommand {
   groupId?: string;
   groupIds?: string[];
@@ -12,7 +6,6 @@ export interface CreateAssignmentCommand {
   description: string;
   maxAttempts: number;
   dueDate: string;
-  gradingCriteria?: CreateGradingCriteriaCommand[];
 }
 
 export interface AssignmentDto {
@@ -24,7 +17,6 @@ export interface AssignmentDto {
   groupId: string | null;
   groupIds?: string[];
   courseId: string;
-  gradingCriteria: GradingCriteriaDto[] | undefined;
 }
 
 export interface UpdateAssignmentCommand {
@@ -35,7 +27,6 @@ export interface UpdateAssignmentCommand {
   description: string;
   maxAttempts: number;
   dueDate: string;
-  gradingCriteria?: UpdateGradingCriteriaCommand[];
 }
 
 export const assignmentGroupIds = (assignment: AssignmentDto): string[] =>

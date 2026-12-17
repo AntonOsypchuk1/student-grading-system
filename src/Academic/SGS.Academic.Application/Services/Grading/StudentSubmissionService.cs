@@ -76,17 +76,17 @@ public sealed class StudentSubmissionService(AppDbContext db)
                 if (!byId.TryGetValue(i.Id, out var d) || d.CriterionId != c.Id || !Near(d.ItemPoints, i.Points) ||
                     !double.IsFinite(d.ApprovedWeightedCredit) || d.ApprovedWeightedCredit < 0 ||
                     (d.ApprovedWeightedCredit > possible && !Near(d.ApprovedWeightedCredit, possible))) throw Invalid();
-                return new StudentRequirementResultDto(i.Id, i.Requirement, d.ApprovedWeightedCredit, possible);
+                return new StudentRequirementResultDto(i.Id, i.Requirement, d.ApprovedWeightedCredit, possible, d.Note);
             }).ToArray();
             return new StudentCriterionResultDto(c.Id, c.Title, items.Sum(i => i.ApprovedPoints), max, items);
         }).ToArray();
         if (!Near(criteria.Sum(c => c.ApprovedPoints), review.ApprovedScore)) throw Invalid();
         return new("atomic", review.ApprovedScore, review.MaxScore, review.PublishedGrade, review.PublishedAtUtc,
-            version.Id, version.PublishedAtUtc, criteria);
+            version.Id, version.PublishedAtUtc, criteria, review.Note);
     }
 
     private sealed record JobInfo(Guid Id, Guid DocumentId, Guid AssignmentId, Guid RubricVersionId, AtomicEvaluationStatus Status);
-    private sealed record ReviewInfo(Guid JobId, Guid GradeId, int PublishedGrade, double ApprovedScore, double MaxScore);
+    private sealed record ReviewInfo(Guid JobId, Guid GradeId, int PublishedGrade, double ApprovedScore, double MaxScore, DateTime PublishedAtUtc);
     private sealed record Row(SGS.Domain.Entities.Document Document, JobInfo? Job, Grade? Grade, ReviewInfo? Review, bool Ambiguous);
 
     private async Task<Row[]> LoadAsync(Guid userId, Guid? assignmentId, Guid? documentId, CancellationToken token)
@@ -101,7 +101,7 @@ public sealed class StudentSubmissionService(AppDbContext db)
             .Select(j => new JobInfo(j.Id, j.DocumentId, j.AssignmentId, j.RubricVersionId, j.Status)).ToArrayAsync(token);
         var jobIds = jobs.Select(j => j.Id).ToArray();
         var reviews = await db.AtomicGradeReviews.AsNoTracking().Where(r => jobIds.Contains(r.JobId))
-            .Select(r => new ReviewInfo(r.JobId, r.GradeId, r.PublishedGrade, r.ApprovedScore, r.MaxScore)).ToArrayAsync(token);
+            .Select(r => new ReviewInfo(r.JobId, r.GradeId, r.PublishedGrade, r.ApprovedScore, r.MaxScore, r.PublishedAtUtc)).ToArrayAsync(token);
         // Provisional legacy grades are never read into the public projection.
         var grades = await db.Grades.AsNoTracking().Where(g => ids.Contains(g.DocumentId) && g.IsFinalized).ToArrayAsync(token);
         var jobMap = jobs.ToLookup(j => j.DocumentId);
@@ -149,7 +149,7 @@ public sealed class StudentSubmissionService(AppDbContext db)
             _ => "unavailable"
         };
         return new(document.Id, document.AssignmentId, document.FileName, document.UploadedAt, status,
-            status == "published" ? published : null);
+            status == "published" ? published : null, status == "published" ? review?.PublishedAtUtc : null);
     }
 
     private static bool Near(double a, double b) => double.IsFinite(a) && double.IsFinite(b) &&

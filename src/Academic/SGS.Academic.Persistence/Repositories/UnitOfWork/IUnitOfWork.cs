@@ -4,12 +4,10 @@ namespace SGS.DbContext.Repositories.UnitOfWork;
 
 public interface IUnitOfWork : IDisposable, IAsyncDisposable
 {
-    IAnalysisResultsRepository AnalysisResults { get; }
     IAssignmentRepository Assignments { get; }
     ICourseRepository Courses { get; }
     IDocumentRepository Documents { get; }
     IGradeRepository Grades { get; }
-    IGradingCriteriaRepository GradingCriteria { get; }
     IRefreshTokenRepository RefreshTokens { get; }
     IStudentsGroupRepository StudentsGroups { get; }
     IUserRepository Users { get; }

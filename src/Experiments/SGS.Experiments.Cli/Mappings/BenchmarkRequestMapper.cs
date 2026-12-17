@@ -1,22 +1,22 @@
-using Google.Protobuf;
 using SemanticAnalysis.Service.Protos;
 using SGS.Experiments.Models;
+using SGS.Grading;
 
 namespace SGS.Experiments.Mappings;
 
 public static class BenchmarkRequestMapper
 {
     // Allowlist the evaluation payload: reference grades and provenance must not reach the evaluator.
-    public static EvaluateDocumentRequest ToGrpcRequest(this BenchmarkCase source, string documentText,
-        string pipeline, bool partialExtraction, PageComparisonInput? pageInput = null) => new()
+    public static EvaluateDocumentRequest ToGrpcRequest(this BenchmarkCase source,
+        PageComparisonInput input, bool partialExtraction) => new()
     {
-        DocumentText = documentText,
+        DocumentText = input.Text,
         Question = source.Question,
         MaxScore = source.MaxScore,
-        Pipeline = pipeline,
+        Pipeline = GradingStrategies.PageEvidence,
         PartialExtraction = partialExtraction,
-        PageCount = pageInput?.PageCount ?? 0,
-        PdfContent = pageInput?.Pdf ?? ByteString.Empty,
+        PageCount = input.PageCount,
+        PdfContent = input.Pdf,
         Criteria = { source.Criteria.Select(MapCriterion) }
     };
 

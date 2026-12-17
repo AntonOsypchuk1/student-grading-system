@@ -2,66 +2,11 @@ using SGS.Application.DTOs;
 using SGS.Application.Mappings;
 using SGS.Domain.Entities;
 using SGS.Domain.Enums;
-using SGS.Domain.Structures.PromptResponses;
 
 namespace SGS.ServicesTests.Mappings;
 
 public class ApplicationMappingCompositionTests
 {
-    [Fact]
-    public void Summary_mapping_preserves_feedback_and_grade_relationship()
-    {
-        var summary = new GenerateSummaryResponse
-        {
-            Summary = "Summary",
-            Strengths = ["Strength"],
-            Improvements = ["Improvement"]
-        };
-        var grade = new Grade { Id = Guid.NewGuid(), DocumentId = Guid.NewGuid(), GeneratedGrade = 80 };
-        var criteria = new List<GradingCriteria>
-        {
-            new() { Title = "Criterion", Description = "Description", MaxGrade = 100, Weight = 1 }
-        };
-        var id = Guid.NewGuid();
-        var createdAt = new DateTime(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
-
-        var result = summary.ToEntity(id, grade, criteria, createdAt);
-
-        Assert.Equal(id, result.Id);
-        Assert.Equal(grade.DocumentId, result.DocumentId);
-        Assert.Equal(grade.Id, result.GradeId);
-        Assert.Same(grade, result.Grade);
-        Assert.Same(criteria, result.Criterias);
-        Assert.Equal(summary.Summary, result.GeneratedSummary);
-        Assert.Equal(summary.Strengths, result.Strengths);
-        Assert.Equal(summary.Improvements, result.AreasForImprovement);
-        Assert.Equal(createdAt, result.CreatedAt);
-        Assert.False(result.IsApproved);
-        Assert.Null(result.Document);
-    }
-
-    [Fact]
-    public void Analysis_projection_uses_explicit_grade_when_navigation_is_not_loaded()
-    {
-        var analysis = new AnalysisResults
-        {
-            Id = Guid.NewGuid(),
-            GradeId = Guid.NewGuid(),
-            Strengths = ["Strength"],
-            AreasForImprovement = ["Improvement"]
-        };
-        var grade = new Grade { Id = Guid.NewGuid(), GeneratedGrade = 80, EditedGrade = 90 };
-
-        var result = analysis.ToDto(grade);
-
-        Assert.Equal(grade.Id, result.GradeId);
-        Assert.Equal(80, result.Grade!.GeneratedGrade);
-        Assert.Equal(90, result.Grade.EditedGrade);
-        Assert.Equal(analysis.Strengths, result.Strengths);
-        Assert.NotSame(analysis.Strengths, result.Strengths);
-        Assert.Null(analysis.Grade);
-    }
-
     [Fact]
     public void Grading_projection_preserves_missing_submission_and_grade_values()
     {
@@ -125,13 +70,12 @@ public class ApplicationMappingCompositionTests
         var originalId = assignment.Id;
         var originalCourseId = assignment.CourseId;
         var originalDueDate = assignment.DueDate;
-        var originalCriteria = assignment.GradingCriteria;
         var originalGroups = assignment.AssignmentGroups;
         var originalGroupId = Assert.Single(originalGroups).GroupId;
         var command = new UpdateAssignmentCommand
         {
             Id = Guid.NewGuid(), GroupId = Guid.NewGuid(), Title = "Updated", Description = "Updated description",
-            MaxAttempts = 3, DueDate = originalDueDate.AddDays(1), GradingCriteria = []
+            MaxAttempts = 3, DueDate = originalDueDate.AddDays(1)
         };
 
         command.ApplyUpdate(assignment);
@@ -139,7 +83,6 @@ public class ApplicationMappingCompositionTests
         Assert.Equal(originalId, assignment.Id);
         Assert.Equal(originalCourseId, assignment.CourseId);
         Assert.Equal(originalDueDate, assignment.DueDate);
-        Assert.Same(originalCriteria, assignment.GradingCriteria);
         Assert.Same(originalGroups, assignment.AssignmentGroups);
         Assert.Equal(originalGroupId, Assert.Single(assignment.AssignmentGroups).GroupId);
         Assert.Equal(command.Title, assignment.Title);

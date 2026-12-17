@@ -12,7 +12,6 @@ public class AssignmentRepository(AppDbContext context)
     public override Task<Assignment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return Context.Assignments
-            .Include(a => a.GradingCriteria)
             .Include(a => a.AssignmentGroups).ThenInclude(g => g.Group)
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
     }

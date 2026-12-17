@@ -23,7 +23,7 @@ public class UserRepository(AppDbContext context)
             .ToListAsync(cancellationToken);
     }
     
-    public async Task AddUserAsync(User user, CancellationToken cancellationToken = default)
+    public async Task AddUserAsync(User user, Guid? groupId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(user.Email))
         {
@@ -47,6 +47,7 @@ public class UserRepository(AppDbContext context)
             case UserRole.Student:
                 var student = new Student
                 {
+                    GroupId = groupId,
                     Id = Guid.NewGuid(),
                     UserId = user.Id,
                     User = user

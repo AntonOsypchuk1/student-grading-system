@@ -1,6 +1,5 @@
 using Riok.Mapperly.Abstractions;
 using SemanticAnalysis.Service.Evaluation.Models;
-using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Protos;
 
 namespace SemanticAnalysis.Service.Mappings;
@@ -33,27 +32,6 @@ internal static partial class EvaluationResponseMapper
 
         return response;
     }
-
-    public static EvaluateCriteriaResponse ToResponse(this EvidenceBatch source, EvaluateCriteriaRequest request) => new()
-    {
-        CriteriaResults = { source.Items.Select(e => MapLegacyCriterion(e, request.Criteria.Single(c => c.Id == e.CriterionId))) }
-    };
-
-    public static GenerateSummaryResponse ToResponse(this SummaryOutput source) => new()
-    {
-        Summary = source.Summary,
-        Strengths = { source.Strengths },
-        Improvements = { source.Improvements }
-    };
-
-    private static CriterionResultResponse MapLegacyCriterion(Evidence source, CriterionInfoRequest criterion) => new()
-    {
-        Id = source.CriterionId,
-        Title = criterion.Title,
-        Score = source.NormalizedScore * 100,
-        Weight = criterion.Weight,
-        Justification = source.Explanation
-    };
 
     private static HybridCriterionResult MapCriterion(CriterionEvaluation source)
     {

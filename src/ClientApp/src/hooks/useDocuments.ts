@@ -78,12 +78,11 @@ export const useDocuments = (props: UseDocumentProps) => {
         queryKey: ["documentByUser"],
         predicate: query => !assignmentId || query.queryKey[2] === assignmentId,
       }),
-      queryClient.invalidateQueries({queryKey: assignmentId ? ["analysisResults", assignmentId] : ["analysisResults"]}),
+      queryClient.invalidateQueries({queryKey: assignmentId ? ["assignmentGrades", assignmentId] : ["assignmentGrades"]}),
       queryClient.invalidateQueries({queryKey: ["grades"]}),
       ...(deletedId ? [
         queryClient.invalidateQueries({queryKey: ["document", deletedId]}),
         queryClient.invalidateQueries({queryKey: ["documentContent", deletedId]}),
-        queryClient.invalidateQueries({queryKey: ["analysisResults", deletedId]}),
       ] : []),
     ]);
   }

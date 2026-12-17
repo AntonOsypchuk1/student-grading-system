@@ -547,10 +547,6 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         Assert.Equal(44, grade.EditedGrade);
         Assert.True(grade.IsFinalized);
         Assert.Equal(grade.Id, review.GradeId);
-        var compatibility = await _db.AnalysisResults.SingleAsync();
-        Assert.Equal(grade.Id, compatibility.GradeId);
-        Assert.True(compatibility.IsApproved);
-        Assert.Empty(compatibility.Criterias);
         _db.ChangeTracker.Clear();
         var stored = await _db.AtomicEvaluationJobs.AsNoTracking().SingleAsync();
         Assert.Equal(AtomicEvaluationStatus.Finalized, stored.Status);
@@ -565,10 +561,6 @@ public sealed class AtomicEvaluationJobTests : IAsyncLifetime
         Assert.Equal("Finalized", (await Service.CancelAsync(_teacherId, job.Id, default))!.Status);
         Assert.Single(await _db.Grades.ToListAsync());
         Assert.Single(await _db.AtomicGradeReviews.ToListAsync());
-        var guard = new LegacyGradingGuard(_db);
-        Assert.True(await guard.IsAtomicGradeAsync(grade.Id, default));
-        Assert.Null(await guard.RunAnalysisAsync<string>(job.DocumentId,
-            () => throw new InvalidOperationException("Legacy analysis must not run"), default));
         _documents.VerifyNoOtherCalls();
         _semantic.VerifyNoOtherCalls();
     }

@@ -1,4 +1,7 @@
 import {useForm} from 'react-hook-form';
+import {useQuery} from '@tanstack/react-query';
+import {getRegistrationGroups} from '../../api/apiEndpoints/StudentsGroupApi';
+import {ErrorText} from '../assignments/setup/SetupStyles';
 import {FormInput} from '../../components/form/FormInput';
 import {FormSelect} from '../../components/form/FormSelect';
 import {FormSubmitButton} from '../../components/form/FormSubmitButton';
@@ -19,15 +22,24 @@ export function RegisterPage() {
   const {
     register,
     getValues,
+    watch,
     handleSubmit,
     formState: {errors, isSubmitting},
-  } = useForm<RegisterForm>();
+  } = useForm<RegisterForm>({shouldUnregister: true});
 
+  const isStudent = watch('role') === 'Student';
+  const groups = useQuery({
+    queryKey: ['registrationGroups'],
+    queryFn: getRegistrationGroups,
+    enabled: isStudent,
+  });
+  const groupsUnavailable = isStudent && (!groups.isSuccess || !groups.data.length);
 
-  const onSubmit = async ({fullName, email, password, role}: RegisterForm) => {
+  const onSubmit = async ({fullName, email, password, role, groupId}: RegisterForm) => {
+    if (groupsUnavailable) return;
     setError(null);
     try {
-      await registerUser({fullName, email, password, role});
+      await registerUser({fullName, email, password, role, groupId: role === 'Student' ? groupId : undefined});
       window.location.replace("/login");
     } catch {
       setError("Реєстрація не вдалася. Будь ласка, спробуйте ще раз.");
@@ -105,10 +117,31 @@ export function RegisterPage() {
             errors={errors}
           />
 
-          {error && <p role="alert">{error}</p>}
+          {isStudent && (groups.isPending ? (
+            <p role="status">Завантаження груп…</p>
+          ) : groups.isError ? (
+            <ErrorText role="alert">Не вдалося завантажити групи.</ErrorText>
+          ) : groups.data.length === 0 ? (
+            <ErrorText role="alert">Груп ще немає. Попросіть викладача створити групу перед реєстрацією.</ErrorText>
+          ) : (
+            <FormSelect
+              label="Навчальна група"
+              name="groupId"
+              placeholder="Оберіть групу"
+              options={groups.data.map(group => ({value: group.id, label: group.name}))}
+              register={register}
+              rules={{required: 'Оберіть групу'}}
+              errors={errors}
+            />
+          ))}
+          {groupsUnavailable && !groups.isFetching && (
+            <button type="button" onClick={() => groups.refetch()}>Оновити список груп</button>
+          )}
+          {error && <ErrorText role="alert">{error}</ErrorText>}
 
           <FormSubmitButton
             isSubmitting={isSubmitting}
+            disabled={groupsUnavailable}
             text="Створити акаунт"
             loadingText="Створюємо акаунт..."
           />

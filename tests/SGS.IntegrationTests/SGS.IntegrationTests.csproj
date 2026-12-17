@@ -28,5 +28,9 @@
         <ProjectReference Include="..\..\src\Academic\SGS.Academic.Api\SGS.Academic.Api.csproj"/>
         <ProjectReference Include="..\..\src\Academic\SGS.Academic.Application\SGS.Academic.Application.csproj"/>
     </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="TestResults\" />
+    </ItemGroup>
     
 </Project>

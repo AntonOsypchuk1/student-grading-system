@@ -394,7 +394,7 @@ export function ReviewDiagnostics({result}: {result: AtomicEvaluationResult}) {
           <thead><tr><th scope="col">Етап</th><th scope="col">Модель</th><th scope="col">Токени</th><th scope="col">Вартість</th><th scope="col">Час</th></tr></thead>
           <tbody>
             {modelCalls.map((call,index)=><tr key={index}>
-              <td>{call.prompt==='EvaluateAtomicRubric' ? 'E1' : 'Верифікатор'}</td>
+              <td>{call.prompt==='EvaluateAtomicRubric' ? 'E1 / Первинне оцінювання' : 'E2 / Додаткова перевірка'}</td>
               <td>{call.model || call.requestedModel || '—'}{call.provider && <Hint>{call.provider}</Hint>}</td>
               <td>{numberOrDash(call.totalTokens)}</td>
               <td>{call.costUsd===null ? '—' : `${formatPoints(call.costUsd)} USD`}</td>

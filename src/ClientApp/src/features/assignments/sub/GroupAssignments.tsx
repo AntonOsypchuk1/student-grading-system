@@ -1,7 +1,7 @@
 import styled from 'styled-components';
 import {useAssignments} from '../../../hooks/useAssignments.ts';
 import {useStudentSubmissions} from '../../../hooks/useStudentSubmissions.ts';
-import {latestByAssignment} from '../student/studentSubmissionState.ts';
+import {latestByAssignment, latestPublishedByAssignment} from '../student/studentSubmissionState.ts';
 import {AssignmentsList} from './AssignmentsList.tsx';
 
 const GroupContainer = styled.div`
@@ -28,6 +28,7 @@ export function GroupAssignments({groupId, groupName, courseId, showTeacherStatu
   const submissions = useStudentSubmissions(studentId);
   const student = studentId ? {
     latest: submissions.data ? latestByAssignment(submissions.data) : undefined,
+    published: latestPublishedByAssignment(submissions.data ?? []),
     statusUnavailable: submissions.isError,
   } : undefined;
 

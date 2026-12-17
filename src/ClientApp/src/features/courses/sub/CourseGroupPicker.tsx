@@ -3,6 +3,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useForm} from 'react-hook-form';
 import styled from 'styled-components';
 import {Modal} from '../../../components/shared/Modal.tsx';
+import {GroupCreateForm} from '../../groups/GroupCreate.tsx';
 import {FormSelect} from '../../../components/form/FormSelect.tsx';
 import {getAllGroups, getGroupsByCourseId} from '../../../api/apiEndpoints/StudentsGroupApi.ts';
 import {assignGroupToCourse} from '../../../api/apiEndpoints/AssignmentAndCourseApi.ts';
@@ -35,7 +36,8 @@ export function CourseGroupPicker(props: GroupPickerProps) {
 }
 
 function GroupPickerForm({courseId, linkedIds, onClose}: GroupPickerProps & {onClose: () => void}) {
-  const {register, handleSubmit, watch, formState: {errors}} = useForm<{groupId: string}>({
+  const [creating, setCreating] = useState(false);
+  const {register, handleSubmit, watch, reset, formState: {errors}} = useForm<{groupId: string}>({
     defaultValues: {groupId: ''},
   });
   const selected = watch('groupId');
@@ -78,6 +80,16 @@ function GroupPickerForm({courseId, linkedIds, onClose}: GroupPickerProps & {onC
 
   const close = () => { if (!busy) onClose(); };
 
+  if (creating) {
+    return <GroupCreateForm picker={{
+      onBack: () => setCreating(false),
+      onCreated: group => {
+        reset({groupId: group.id});
+        setCreating(false);
+      },
+    }}/>;
+  }
+
   return (
     <Modal title="Додати групу до курсу" onCancel={close}>
       <Panel as="form" onSubmit={handleSubmit(add)}>
@@ -99,6 +111,10 @@ function GroupPickerForm({courseId, linkedIds, onClose}: GroupPickerProps & {onC
         ) : <Hint>Немає груп, доступних для додавання.</Hint>}
         {error && <ErrorText role="alert">{error}</ErrorText>}
         <Row>
+          <Action type="button" $secondary disabled={busy} onClick={() => {
+            setError('');
+            setCreating(true);
+          }}>Створити групу</Action>
           <Action type="button" $secondary disabled={busy} onClick={close}>Скасувати</Action>
           <Action type="submit" disabled={busy || !canAdd || !query.isSuccess}>
             {busy ? 'Додавання…' : 'Додати'}

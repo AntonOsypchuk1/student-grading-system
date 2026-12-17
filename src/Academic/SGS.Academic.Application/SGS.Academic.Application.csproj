@@ -30,19 +30,4 @@
     </ItemGroup>
 
 
-    <ItemGroup>
-      <EmbeddedResource Update="Resources\EvaluationFormatter.en.resx">
-        <Generator>ResXFileCodeGenerator</Generator>
-        <LastGenOutput>EvaluationFormatter.en.Designer.cs</LastGenOutput>
-      </EmbeddedResource>
-    </ItemGroup>
-
-    <ItemGroup>
-      <Compile Update="Resources\EvaluationFormatter.en.Designer.cs">
-        <DesignTime>True</DesignTime>
-        <AutoGen>True</AutoGen>
-        <DependentUpon>EvaluationFormatter.en.resx</DependentUpon>
-      </Compile>
-    </ItemGroup>
-
 </Project>

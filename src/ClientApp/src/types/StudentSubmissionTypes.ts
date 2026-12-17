@@ -7,12 +7,14 @@ export interface StudentSubmission {
   uploadedAt: string;
   status: StudentSubmissionStatus;
   publishedGrade: number | null;
+  publishedAtUtc?: string | null;
 }
 export interface StudentRequirementResult {
   id: string;
   requirement: string;
   approvedPoints: number;
   maxPoints: number;
+  teacherComment?: string | null;
 }
 export interface StudentCriterionResult {
   id: string;
@@ -30,6 +32,7 @@ export interface StudentPublishedAssessment {
   rubricVersionId: string | null;
   rubricPublishedAtUtc: string | null;
   criteria: StudentCriterionResult[];
+  teacherComment?: string | null;
 }
 export interface StudentSubmissionResult {
   submission: StudentSubmission;

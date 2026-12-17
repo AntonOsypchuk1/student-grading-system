@@ -9,12 +9,10 @@ public class UnitOfWork(AppDbContext context) : IUnitOfWork
     private IDbContextTransaction? _transaction;
     private bool _disposed;
 
-    public IAnalysisResultsRepository AnalysisResults { get; } = new AnalysisResultsRepository(context);
     public IAssignmentRepository Assignments { get; } = new AssignmentRepository(context);
     public ICourseRepository Courses { get; } = new CourseRepository(context);
     public IDocumentRepository Documents { get; } = new DocumentRepository(context);
     public IGradeRepository Grades { get; } = new GradeRepository(context);
-    public IGradingCriteriaRepository GradingCriteria { get; } = new GradingCriteriaRepository(context);
     public IRefreshTokenRepository RefreshTokens { get; } = new RefreshTokenRepository(context);
     public IStudentsGroupRepository StudentsGroups { get; } = new StudentsGroupRepository(context);
     public IUserRepository Users { get; } = new UserRepository(context);

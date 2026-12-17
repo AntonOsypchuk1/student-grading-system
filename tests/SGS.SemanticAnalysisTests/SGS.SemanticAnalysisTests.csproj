@@ -28,4 +28,7 @@
     <ProjectReference Include="../../src/Shared/SGS.Evidence/SGS.Evidence.csproj" />
     <ProjectReference Include="../../src/Shared/SGS.Grading/SGS.Grading.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Folder Include="TestResults\" />
+  </ItemGroup>
 </Project>

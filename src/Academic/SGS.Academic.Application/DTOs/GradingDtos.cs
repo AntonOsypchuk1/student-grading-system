@@ -1,19 +1,5 @@
 namespace SGS.Application.DTOs;
 
-public class AnalysisResultDto
-{
-    public Guid Id { get; set; }
-    public Guid DocumentId { get; set; }
-    public Guid CriteriaId { get; set; }
-    public Guid GradeId { get; set; }
-    public bool IsApproved { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public string GeneratedSummary { get; set; } = string.Empty;
-    public List<string> Strengths { get; set; } = [];
-    public List<string> AreasForImprovement { get; set; } = [];
-    public GradeDto? Grade { get; set; } = new();
-}
-
 public class GradingResultDto
 {
     public Guid Id { get; set; }
@@ -44,21 +30,4 @@ public class AssignmentResultsDto
     public Guid Id { get; set; }
     public string Title { get; set; } = string.Empty;
     public List<GradingResultDto> Results { get; set; } = [];
-}
-
-public class GradeDto
-{
-    public Guid Id { get; set; }
-    public Guid DocumentId { get; set; }
-    public Guid AssignmentId { get; set; }
-    public int? GeneratedGrade { get; set; }
-    public int? EditedGrade { get; set; }
-    public bool IsFinalized { get; set; }
-}
-
-public class EditGradeCommand
-{
-    public Guid GradeId { get; set; }
-    public int EditedGrade { get; set; }
-    public bool IsFinalized { get; set; }
 }

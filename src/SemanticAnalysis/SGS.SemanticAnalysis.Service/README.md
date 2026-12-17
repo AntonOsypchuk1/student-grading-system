@@ -1,59 +1,14 @@
-# Standalone document evaluation
+# Semantic evaluation service
 
-Scope: extracted text → rubric evidence + literal concept coverage → adaptive fusion → review indicator. Existing `EvaluateCriteria` and `GenerateSummary` RPCs remain compatibility adapters.
+The service supports two evaluation RPCs:
 
-```mermaid
-flowchart TD
-    G["gRPC adapter"] --> P["Pipeline dispatcher"]
-    P --> L["LLM rubric evidence"]
-    P --> C["Concept mention evidence"]
-    L --> F["Adaptive fusion"]
-    C --> F
-    F --> R["Risk and review policy"]
-```
+- `EvaluateAtomicDocument`: E1 (atomic evidence and deterministic scoring), optionally followed by E2 (adaptive verification and risk assessment). This is the application grading path.
+- `EvaluateDocument`: the E0 page-evidence research baseline, `llm-page-evidence-v1`, with either page-tagged text or a native PDF. This always requires review and is not used for live grading.
 
-## Component boundaries
+The three atomic prompt templates in `Prompts/` are packaged with the service. E0 uses the versioned `PageInputContract` prompt, not a YAML template.
 
-- `SGS.SemanticAnalysis.Core` owns evaluation, verification, scoring, risk, internal validators, prompt runners and model integrations.
-- `SGS.SemanticAnalysis.Service` owns hosting, RPC authentication, mappings, transport validation and configuration. It registers validators from both assemblies.
-- `SGS.SemanticAnalysis.Contracts` owns protobuf generation; Core still uses its model-call diagnostics types for compatibility.
-- `SGS.SemanticAnalysis.Client` exposes `ISemanticAnalysisClient` with typed methods for all four RPCs. It depends on Contracts, not Academic or the host. Academic Application owns its legacy request/response mappings and continues using the compatibility RPCs until the atomic workflow is integrated.
-- Academic API registers the client through `AddSemanticAnalysisClient`, using the existing endpoint and API-key configuration. The research CLI retains its explicit endpoint validation, deadlines and authentication policy.
-- The seven YAML prompt files remain in the service's `Prompts/` directory and are copied to output and publish as before. The Core loader uses the host-provided `IHostEnvironment.ContentRootPath`.
+Historical rubric, lexical and hybrid implementations and compatibility RPCs have been removed. Their original sources and experiment results remain available in Git history, including revision `039a24ffc8f3aadef8c138c9610f4cd5477a29d1` immediately before removal. No configuration flag can re-enable them in this version.
 
-Run from the repository root:
+## Validation
 
-```sh
-dotnet test tests/SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj
-dotnet run --project src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SGS.SemanticAnalysis.Service.csproj
-```
-
-Configure `Auth__ApiKey`, the provider pools, and optionally `SemanticKernelSettings__Language=ua`. Select a provider with `SemanticKernelSettings__Provider=AzureOpenAI`, `OpenAI`, or `OpenRouter`. Configure the selected provider's `Model`, `Endpoint`, and `ApiKey` under `SemanticKernelSettings__AzureOpenAI__*`, `SemanticKernelSettings__OpenAI__*`, or `SemanticKernelSettings__OpenRouter__*`. Authenticate gRPC calls with `x-api-key`. The existing launch profile supplies the local ports; use TLS for remote hosting.
-
-Import `src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/Protos/semantic_analysis.proto` in Postman and invoke `EvaluateDocument`:
-
-```json
-{
-  "documentText": "Independent encoding enables fast vector similarity retrieval.",
-  "question": "Explain how a bi-encoder retrieves documents.",
-  "maxScore": 10,
-  "criteria": [{
-    "id": "mechanism", "description": "Explain independent encoding and vector similarity.",
-    "maxScore": 10, "weight": 1,
-    "concepts": [
-      {"id": "encoding", "alternatives": ["independent encoding", "encoded independently"], "required": true},
-      {"id": "similarity", "alternatives": ["vector similarity"]}
-    ]
-  }]
-}
-```
-
-Each criterion has its own scale; provider scores normalize to [0,1]. Relative criterion weights normalize by their sum. Fusion uses `alpha = 0.8 - 0.3 * abs(LLM - coverage)` and `H = alpha * LLM + (1-alpha) * coverage`. Total grade scales the weighted mean to request `maxScore` (default 100).
-
-Risk is `0.6 * mean(disagreement) + 0.4 * anyMissingRequiredConcept`. Missing required concepts, a prompt retry, risk ≥ 0.3 or any criterion disagreement ≥ 0.5 force review. Provider failure returns risk 1, review required and an **absent score**, never a fabricated zero grade.
-
-This is a rule baseline: concept mentions do not prove correctness, detect negation or establish semantic equivalence. Quotes establish provenance, not factual accuracy. Risk and thresholds are uncalibrated; no probability or grading-quality improvement is claimed. Live-model validation remains pending.
-
-Extension: implement/register another `IEvaluationPipeline` with a unique name and its own providers/strategies; select it through request `pipeline`. Add providers through `IGradingEvidenceProvider`; replace `IGradeFusionStrategy` and `IRiskEstimator` independently. Required sources and fusion are specific to `open-answer-v1`; new work types should define their own composition.
-
-Verified: 32 deterministic tests (including gRPC transport and the real connector with a fake HTTP model), existing client build, and publish-time prompt inclusion. No live-model quality experiment has been run.
+Run `dotnet test tests/SGS.SemanticAnalysisTests/SGS.SemanticAnalysisTests.csproj` from the repository root. `PageInputGrpcTests` and `AtomicGrpcIntegrationTests` cover the retained endpoints with fake HTTP model responses. The `compare-atomic` and `compare-input` commands in SGS.Experiments.Cli reproduce the retained experiments using explicit model routing and prepared evidence.

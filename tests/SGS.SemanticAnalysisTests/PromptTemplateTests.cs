@@ -7,10 +7,9 @@ namespace SGS.SemanticAnalysisTests;
 public sealed class PromptTemplateTests
 {
     [Theory]
-    [InlineData("EvaluateRubric")]
-    [InlineData("RepairRubricEvidence")]
-    [InlineData("EvaluateGroundedRubric")]
-    [InlineData("GenerateSummary")]
+    [InlineData("EvaluateAtomicRubric")]
+    [InlineData("VerifyAtomicRubric")]
+    [InlineData("VerifyAtomicRubricCompact")]
     public async Task PackagedYamlRendersSerializedInputAndLanguage(string prompt)
     {
         string yaml = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Prompts", prompt + ".prompt.yaml"));

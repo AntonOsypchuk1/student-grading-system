@@ -15,7 +15,7 @@ COPY src/SemanticAnalysis/SGS.SemanticAnalysis.Core/ src/SemanticAnalysis/SGS.Se
 COPY src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/ src/SemanticAnalysis/SGS.SemanticAnalysis.Contracts/
 RUN dotnet publish src/SemanticAnalysis/SGS.SemanticAnalysis.Service/SGS.SemanticAnalysis.Service.csproj \
     -c Release --no-restore -o /app/publish /p:UseAppHost=false \
-    && test "$(find /app/publish/Prompts -name '*.prompt.yaml' | wc -l)" -eq 7
+    && test "$(find /app/publish/Prompts -name '*.prompt.yaml' | wc -l)" -eq 3
 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
 USER root

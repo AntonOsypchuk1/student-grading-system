@@ -8,6 +8,7 @@ using OpenAI.Chat;
 using SemanticAnalysis.Service.Prompts.Abstractions;
 using SemanticAnalysis.Service.Prompts.Models;
 using SemanticAnalysis.Service.Prompts.Transport;
+using SGS.Grading;
 
 namespace SemanticAnalysis.Service.Prompts;
 
@@ -26,7 +27,7 @@ public sealed partial class SemanticKernelPromptRunner(
     public async Task<PromptOutput<T>> RunAsync<T>(string prompt, object input, CancellationToken cancellationToken)
     {
         var definition = PromptDefinition.Resolve(prompt);
-        using var invocation = definition.IsAtomic ? atomicCalls?.Begin(prompt) : null;
+        using var invocation = atomicCalls?.Begin(prompt);
         var runtime = kernels.Create();
         var template = await PromptTemplateLoader.LoadAsync(environment.ContentRootPath, definition, cancellationToken);
         if (invocation is not null && atomicCalls?.Current is { } call)
@@ -35,83 +36,52 @@ public sealed partial class SemanticKernelPromptRunner(
         }
 
         var function = runtime.Kernel.CreateFunctionFromPromptYaml(template.Yaml, new HandlebarsPromptTemplateFactory());
-
         var arguments = new KernelArguments(runtime.ExecutionSettings)
         {
             ["InputJson"] = JsonSerializer.Serialize(input, JsonOptions),
-            ["Language"] = kernels.Language is "ua" or "uk" ? "Ukrainian" : "English"
+            ["Language"] = EvaluationLanguage.Normalize(kernels.Language) == "uk" ? "Ukrainian" : "English"
         };
 
-        return await ExecuteAsync<T>(definition, runtime, function, arguments, cancellationToken);
-    }
-
-    private async Task<PromptOutput<T>> ExecuteAsync<T>(PromptDefinition definition, SemanticKernelRuntime runtime,
-        KernelFunction function, KernelArguments arguments, CancellationToken cancellationToken)
-    {
-        string prompt = definition.Name;
-        for (int attempt = 0; attempt < definition.MaxAttempts; attempt++)
+        // Atomic evaluation has exactly one application-level invocation per prompt.
+        cancellationToken.ThrowIfCancellationRequested();
+        string? rawResponse = null;
+        string? finishReason = null;
+        string? responseId = null;
+        var watch = Stopwatch.StartNew();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            var response = await function.InvokeAsync(runtime.Kernel, arguments, cancellationToken);
+            rawResponse = response.GetValue<string>();
+            var metadata = response.Metadata;
+            var usage = metadata?.GetValueOrDefault("Usage") as ChatTokenUsage;
+            finishReason = metadata?.GetValueOrDefault("FinishReason")?.ToString();
+            responseId = metadata?.GetValueOrDefault("Id")?.ToString();
+            LogModelResponse(logger, prompt, 1, responseId, finishReason,
+                usage?.InputTokenCount, usage?.OutputTokenCount, usage?.OutputTokenDetails?.ReasoningTokenCount,
+                rawResponse?.Length ?? 0, watch.ElapsedMilliseconds);
 
-            string? rawResponse = null;
-            string? finishReason = null;
-            string? responseId = null;
-            var watch = Stopwatch.StartNew();
-
-            try
+            if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
             {
-                var response = await function.InvokeAsync(
-                    runtime.Kernel,
-                    arguments,
-                    cancellationToken);
-
-                rawResponse = response.GetValue<string>();
-                var metadata = response.Metadata;
-                var usage = metadata?.GetValueOrDefault("Usage") as ChatTokenUsage;
-                finishReason = metadata?.GetValueOrDefault("FinishReason")?.ToString();
-                responseId = metadata?.GetValueOrDefault("Id")?.ToString();
-                LogModelResponse(logger, prompt, attempt + 1, responseId, finishReason,
-                    usage?.InputTokenCount, usage?.OutputTokenCount, usage?.OutputTokenDetails?.ReasoningTokenCount,
-                    rawResponse?.Length ?? 0, watch.ElapsedMilliseconds);
-
-                // Optional local debugging; output can include student evidence.
-                if (environment.IsDevelopment() && logger.IsEnabled(LogLevel.Debug))
-                {
-                    LogModelOutput(logger, responseId, rawResponse);
-                }
-
-                if (definition.IsAtomic &&
-                    string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new PromptOutputLimitException(prompt);
-                }
-
-                var value = JsonSerializer.Deserialize<T>(
-                                rawResponse ?? string.Empty,
-                                JsonOptions)
-                            ?? throw new JsonException("The model returned null.");
-
-                return new(value, attempt > 0);
+                LogModelOutput(logger, responseId, rawResponse);
             }
-            catch (JsonException ex)
+            if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
             {
-                LogInvalidJson(logger, prompt, attempt + 1, responseId, finishReason,
-                    rawResponse?.Length ?? 0, ex.Path, ex.LineNumber, ex.BytePositionInLine);
-
-                // Repeating the same request does not resolve an exhausted output budget.
-                if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new PromptOutputLimitException(prompt);
-                }
-
-                if (attempt + 1 == definition.MaxAttempts)
-                {
-                    throw;
-                }
+                throw new PromptOutputLimitException(prompt);
             }
+
+            var value = JsonSerializer.Deserialize<T>(rawResponse ?? string.Empty, JsonOptions)
+                ?? throw new JsonException("The model returned null.");
+            return new(value, false);
         }
-
-        throw new InvalidOperationException(
-            "Prompt execution completed without a result.");
+        catch (JsonException ex)
+        {
+            LogInvalidJson(logger, prompt, 1, responseId, finishReason,
+                rawResponse?.Length ?? 0, ex.Path, ex.LineNumber, ex.BytePositionInLine);
+            if (string.Equals(finishReason, "Length", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new PromptOutputLimitException(prompt);
+            }
+            throw;
+        }
     }
 }

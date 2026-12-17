@@ -120,10 +120,11 @@ public static class AtomicGradingComparison
             manifestSha256 = prepared.ManifestSha256, preparedSha256 = DatasetPreparer.Sha256(preparedBytes),
             atomicRubricFileSha256 = DatasetPreparer.Sha256(rubricsBytes),
             model = settings.ModelLabel, provider = settings.ModelProvider,
+            language = settings.Language,
             maxTokens = settings.ModelMaxTokens, temperature = ControlledModelParameters.GetTemperature(settings.ModelLabel),
             settings.Repetitions, settings.TimeoutSeconds,
             settings.DelayBetweenRequestsMs, plannedMaximumHttpRequests = planned, authorizedMaximumHttpRequests = settings.MaxModelRequests,
-            baselinePromptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.StructuredPrompt)),
+            baselinePromptSha256 = DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(PageInputContract.LocalizePrompt(PageInputContract.StructuredPrompt, settings.Language))),
             evidenceFormat = StructuredEvidenceFormat.Profile,
             methods = new[] { GradingStrategies.PageEvidence, InitialMethod, verifiedMethod },
             settings.CompactVerificationContext,
@@ -135,7 +136,7 @@ public static class AtomicGradingComparison
                 items = i.Rubric.Criteria.Sum(c => c.Items.Count) })
         }, token, createDirectory: false);
 
-        using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds);
+        using var client = new ExperimentGrpcClient(uri, settings.ApiKey!, settings.TimeoutSeconds, settings.Language);
         var baselineRunner = new ExperimentRunner((request, cancellationToken) =>
         {
             request.ExpectedModel = settings.ModelLabel;

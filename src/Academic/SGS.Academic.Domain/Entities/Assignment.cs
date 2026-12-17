@@ -26,6 +26,4 @@ public class Assignment : BaseEntity
 
     public ICollection<AssignmentGroup> AssignmentGroups { get; set; } = [];
     public ICollection<Document> Documents { get; set; } = [];
-    
-    public ICollection<GradingCriteria> GradingCriteria { get; set; } = [];
 }

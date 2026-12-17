@@ -41,6 +41,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       SemanticKernelSettings__Provider: !reset null
+      SemanticKernelSettings__Language: !reset null
       SemanticKernelSettings__OpenRouter__Model: !reset null
       SemanticKernelSettings__OpenRouter__MaxTokens: !reset null
       SemanticKernelSettings__OpenRouter__ApiKey: !reset null

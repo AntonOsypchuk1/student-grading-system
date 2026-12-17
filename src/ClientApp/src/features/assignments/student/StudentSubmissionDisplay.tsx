@@ -31,6 +31,7 @@ const Criterion = styled.details`
   summary { cursor: pointer; }
   p { margin: .5rem 0; overflow-wrap: anywhere; }
 `;
+const TeacherComment = styled.p`white-space: pre-wrap; overflow-wrap: anywhere;`;
 const Progress = styled.progress`display:block; width:100%; height:.4rem; accent-color:${p=>p.theme.colors.primary}; margin:.5rem 0;`;
 const Requirement = styled(Row)`align-items: flex-start; justify-content: space-between; flex-wrap: nowrap; margin-top:.75rem;
   > :first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
@@ -57,12 +58,13 @@ export function StudentAssessment({assessment}: {assessment:StudentPublishedAsse
     {assessment.rubricPublishedAtUtc && <Hint>Версія рубрики: {formatSubmissionDate(assessment.rubricPublishedAtUtc)} · {assessment.rubricVersionId?.slice(0,8)}</Hint>}
     {assessment.kind==='legacy' ? <Hint>Для попереднього оцінювання деталізація за вимогами недоступна.</Hint> : <>
       <h3>Критерії оцінювання</h3>
-      {assessment.criteria.map(c=><Criterion key={c.id}>
+      {assessment.criteria.map(c=><Criterion key={c.id} open={c.requirements.some(i => !!i.teacherComment?.trim())}>
         <summary><strong>{c.title}</strong> · {formatStudentPoints(c.approvedPoints)} / {formatStudentPoints(c.maxPoints)}</summary>
         <Progress value={c.approvedPoints} max={c.maxPoints} aria-label={c.title}/>
-        {c.requirements.map(i=><Requirement key={i.id}><span>{i.requirement}</span><strong>{formatStudentPoints(i.approvedPoints)} / {formatStudentPoints(i.maxPoints)}</strong></Requirement>)}
+        {c.requirements.map(i=><Requirement key={i.id}><div>{i.requirement}{i.teacherComment?.trim() && <TeacherComment><strong>Коментар викладача</strong><br/>{i.teacherComment}</TeacherComment>}</div><strong>{formatStudentPoints(i.approvedPoints)} / {formatStudentPoints(i.maxPoints)}</strong></Requirement>)}
       </Criterion>)}
       <Hint>Бали за вимоги наведено з урахуванням ваги критеріїв.</Hint>
     </>}
+    {assessment.teacherComment?.trim() && <section><h3>Підсумковий коментар викладача</h3><TeacherComment>{assessment.teacherComment}</TeacherComment></section>}
   </Panel>;
 }

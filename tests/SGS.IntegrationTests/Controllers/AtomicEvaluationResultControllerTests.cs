@@ -64,7 +64,7 @@ public sealed class AtomicEvaluationResultControllerTests(CustomWebApplicationFa
     }
 
     [Fact]
-    public async Task PublicationRequiresCourseTeacherAndReviewableJobAndBlocksLegacyAnalysis()
+    public async Task PublicationRequiresCourseTeacherAndReviewableJobAndLegacyAnalysisIsRetired()
     {
         using var client = factory.CreateClient();
         var (owned, unrelated) = await SeedJobsAsync();
@@ -88,84 +88,10 @@ public sealed class AtomicEvaluationResultControllerTests(CustomWebApplicationFa
         using var unpublished = await client.GetAsync(review);
         Assert.Equal(HttpStatusCode.NotFound, unpublished.StatusCode);
         using var legacy = await client.PostAsync($"/api/grading/analyze/{owned.DocumentId}", null);
-        Assert.Equal(HttpStatusCode.Conflict, legacy.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, legacy.StatusCode);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.False(await db.Grades.AnyAsync(g => g.DocumentId == owned.DocumentId));
-    }
-
-    [Fact]
-    public async Task TeacherPublishesOnceAndLegacyEndpointsCannotChangeApprovedAtomicGrade()
-    {
-        using var client = factory.CreateClient();
-        var (owned, _) = await SeedJobsAsync();
-        using (var scope = factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var job = await db.AtomicEvaluationJobs.SingleAsync(j => j.Id == owned.Id);
-            job.Start();
-            const string text = "[SGS evidence v2]\n\n[PDF page 1]\n\nModel evidence.";
-            string contextHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
-            var snapshot = new ExtractionSnapshot
-            {
-                SnapshotId = new string('b', 64), StorageId = job.StorageId, SourceSha256 = new string('c', 64),
-                ExtractionProfile = "test-local-ocr-v1", EvidenceFormat = "sgs-structured-v2",
-                Mode = DocumentExtractionMode.Ocr, Format = DocumentFormat.Pdf,
-                Status = DocumentExtractionStatus.Partial, PageCount = 1, CanonicalText = text, ContextSha256 = contextHash
-            };
-            AtomicPassResult Pass(string method) => new()
-            {
-                MethodVersion = method, MaxScore = 100, CandidateScore = 100, ConditionalUpperScore = 100,
-                RiskIndicator = 0.4, RequiresTeacherReview = true,
-                Criteria = { new AtomicCriterionResult { Id = "c1", MaxScore = 10, ConfirmedPoints = 10,
-                    Items = { new AtomicItemResult { Judgment = new AtomicItemJudgment { ItemId = "i1", State = "Supported",
-                        Explanation = "Model demonstrated", EvidenceIds = { "E0001" } },
-                        EffectiveState = "Supported", EffectiveCredit = 100 } } } }
-            };
-            var response = new AtomicDocumentResponse
-            {
-                RubricSha256 = new string('d', 64), ContextSha256 = contextHash,
-                Initial = Pass("llm-atomic-v2"), Verified = Pass("adaptive-verified-compact-v1"),
-                VerificationStatus = "skipped", ModelCalls = { new AtomicPromptCall { Prompt = "EvaluateAtomicRubric",
-                    Diagnostics = new ModelCallDiagnostics { Model = job.Model, Provider = job.Provider, Requests = 1,
-                        HttpStatus = 200, FinishReason = "stop", TransportComparable = true } } },
-                Fragments = { new AtomicFragment { Id = "E0001", Text = "Model evidence.",
-                    StartOffset = text.IndexOf("Model evidence.", StringComparison.Ordinal) } }
-            };
-            job.RecordExtraction(snapshot.SnapshotId, snapshot.ToByteArray());
-            job.Finish(AtomicEvaluationStatus.ReviewRequired, null, response.ToByteArray());
-            await db.SaveChangesAsync();
-        }
-
-        await AuthenticateAsTeacher(client);
-        var command = new FinalizeAtomicEvaluationCommand([new("i1", false, "Missing the required proof.")]);
-        string url = $"/api/atomic-evaluations/{owned.Id}/finalize";
-        using var published = await client.PostAsJsonAsync(url, command);
-        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
-        var review = (await published.Content.ReadFromJsonAsync<AtomicGradeReviewDto>())!;
-        Assert.Equal(0, review.PublishedGrade);
-        Assert.Equal(100d, review.CandidateScore);
-        using var duplicate = await client.PostAsJsonAsync(url, command);
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        using var stored = await client.GetAsync($"/api/atomic-evaluations/{owned.Id}/review");
-        Assert.True(stored.Headers.CacheControl?.NoStore == true);
-        Assert.Equal(review.Id, (await stored.Content.ReadFromJsonAsync<AtomicGradeReviewDto>())!.Id);
-        var result = await client.GetFromJsonAsync<AtomicEvaluationResultDto>($"/api/atomic-evaluations/{owned.Id}/result");
-        Assert.Equal("Finalized", result!.Job.Status);
-        Assert.Equal(100d, result.Verified!.CandidateScore);
-        using var edit = await client.PutAsJsonAsync("/api/grading/edit", new EditGradeCommand
-        {
-            GradeId = review.GradeId, EditedGrade = 100, IsFinalized = false
-        });
-        Assert.Equal(HttpStatusCode.Conflict, edit.StatusCode);
-        using var finalize = await client.PutAsync($"/api/grading/finalize/{review.GradeId}", null);
-        Assert.Equal(HttpStatusCode.Conflict, finalize.StatusCode);
-        using var readScope = factory.Services.CreateScope();
-        var readDb = readScope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var grade = await readDb.Grades.SingleAsync(g => g.DocumentId == owned.DocumentId);
-        Assert.True(grade.IsFinalized);
-        Assert.Equal(0, grade.EditedGrade);
-        Assert.Equal(100, grade.GeneratedGrade);
     }
 
     private async Task<(AtomicEvaluationJob Owned, AtomicEvaluationJob Unrelated)> SeedJobsAsync()

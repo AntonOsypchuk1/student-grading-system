@@ -1,5 +1,4 @@
 using SemanticAnalysis.Service.Protos;
-using SGS.Evidence;
 using SGS.Grading;
 using SGS.Experiments.Models;
 
@@ -7,27 +6,19 @@ namespace SGS.Experiments.Execution;
 
 internal static class CriterionResponseValidator
 {
-    public static bool IsValidResponse(BenchmarkCase rubric, string pipeline, EvaluateDocumentResponse response,
-        string documentText)
+    public static bool IsValidResponse(BenchmarkCase rubric, EvaluateDocumentResponse response)
     {
-        if (response.MethodVersion != pipeline || response.Criteria.Count != rubric.Criteria.Count)
+        if (response.MethodVersion != GradingStrategies.PageEvidence || response.Criteria.Count != rubric.Criteria.Count)
         {
             return false;
         }
-        string expectedSource = GradingStrategies.RequiredSources(pipeline).Single();
         var expectedCriteria = rubric.Criteria.ToDictionary(criterion => criterion.Id, StringComparer.Ordinal);
-        var fragments = pipeline == GradingStrategies.EvidenceGrounded
-            ? EvidenceFragmentCatalog.Create(documentText).ToDictionary(fragment => fragment.Id, fragment => fragment.Text, StringComparer.Ordinal)
-            : null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         double weightedScore = 0;
         foreach (var result in response.Criteria)
         {
-            if (!seen.Add(result.Id) || !expectedCriteria.TryGetValue(result.Id, out var criterion))
-            {
-                return false;
-            }
-            if (!IsValidCriterion(result, expectedSource, fragments))
+            if (!seen.Add(result.Id) || !expectedCriteria.TryGetValue(result.Id, out var criterion) ||
+                !IsValidCriterion(result))
             {
                 return false;
             }
@@ -37,38 +28,16 @@ internal static class CriterionResponseValidator
         return Math.Abs(response.Score - calculatedScore) <= 1e-8 * rubric.MaxScore;
     }
 
-    private static bool IsValidCriterion(HybridCriterionResult result, string expectedSource,
-        IReadOnlyDictionary<string, string>? fragments)
+    private static bool IsValidCriterion(HybridCriterionResult result)
     {
         if (!IsNormalized(result.NormalizedScore) || result.Evidence.Count != 1)
         {
             return false;
         }
         var evidence = result.Evidence[0];
-        if (evidence.Source != expectedSource || !IsNormalized(evidence.NormalizedScore) ||
-            Math.Abs(result.NormalizedScore - evidence.NormalizedScore) > 1e-8)
-        {
-            return false;
-        }
-        if (fragments is not null)
-        {
-            if (evidence.EvidenceIds.Count != evidence.Quotes.Count ||
-                evidence.EvidenceIds.Distinct(StringComparer.Ordinal).Count() != evidence.EvidenceIds.Count)
-            {
-                return false;
-            }
-
-            for (int index = 0; index < evidence.EvidenceIds.Count; index++)
-            {
-                if (!fragments.TryGetValue(evidence.EvidenceIds[index], out string? text) || text != evidence.Quotes[index])
-                {
-                    return false;
-                }
-            }
-        }
-        return expectedSource == GradingStrategies.PageSource || evidence.NormalizedScore == 0 || evidence.Quotes.Count > 0;
+        return evidence.Source == GradingStrategies.PageSource && IsNormalized(evidence.NormalizedScore) &&
+            Math.Abs(result.NormalizedScore - evidence.NormalizedScore) <= 1e-8;
     }
 
     private static bool IsNormalized(double score) => double.IsFinite(score) && score is >= 0 and <= 1;
-
 }

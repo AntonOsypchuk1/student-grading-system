@@ -77,8 +77,7 @@ public class ApplicationMapperTests
             Title = "Task",
             Description = "Description",
             MaxAttempts = 2,
-            DueDate = new DateTime(2026, 12, 12),
-            GradingCriteria = [new CreateGradingCriteriaCommand()]
+            DueDate = new DateTime(2026, 12, 12)
         };
 
         var assignment = command.ToEntity();
@@ -89,32 +88,6 @@ public class ApplicationMapperTests
         Assert.Equal(command.DueDate, dto.DueDate);
         Assert.Null(dto.Course);
         Assert.Null(dto.Group);
-        Assert.Empty(assignment.GradingCriteria);
-        Assert.Empty(dto.GradingCriteria);
-    }
-
-    [Fact]
-    public void Criterion_mapping_preserves_weights_and_default_values()
-    {
-        var command = new CreateGradingCriteriaCommand
-        {
-            AssignmentId = Guid.NewGuid(),
-            Title = "Correctness",
-            Description = "Correct answer",
-            Weight = 0.6,
-            MaxGrade = 10
-        };
-        var dto = command.ToEntity().ToDto();
-        Assert.Equal(command.AssignmentId, dto.AssignmentId);
-        Assert.Equal(command.Title, dto.Title);
-        Assert.Equal(command.Weight, dto.Weight);
-        Assert.Equal(command.MaxGrade, dto.MaxGrade);
-
-        var update = new UpdateGradingCriteriaCommand { Id = Guid.NewGuid() };
-        var criterion = update.ToEntity();
-        Assert.Equal(update.Id, criterion.Id);
-        Assert.Equal(0d, criterion.Weight);
-        Assert.Equal(0d, criterion.MaxGrade);
     }
 
     [Fact]
@@ -141,21 +114,4 @@ public class ApplicationMapperTests
         Assert.Null(dto.IsFinalized);
     }
 
-    [Fact]
-    public void Analysis_mapping_preserves_optional_grade_and_copies_feedback()
-    {
-        var analysis = new AnalysisResults { Strengths = ["Good"], AreasForImprovement = ["Improve"] };
-        var dto = analysis.ToDto();
-        Assert.Null(dto.Grade);
-        Assert.Equal(analysis.Strengths, dto.Strengths);
-        Assert.NotSame(analysis.Strengths, dto.Strengths);
-
-        analysis.Grade = new Grade { Id = Guid.NewGuid(), GeneratedGrade = 85, EditedGrade = 90, IsFinalized = true };
-        analysis.GradeId = analysis.Grade.Id;
-        dto = analysis.ToDto();
-        Assert.Equal(analysis.GradeId, dto.GradeId);
-        Assert.Equal(85, dto.Grade!.GeneratedGrade);
-        Assert.Equal(90, dto.Grade.EditedGrade);
-        Assert.True(dto.Grade.IsFinalized);
-    }
 }

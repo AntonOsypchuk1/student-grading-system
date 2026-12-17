@@ -15,7 +15,7 @@ namespace SGS.IntegrationTests.Controllers;
 public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory<Program> factory) : BaseControllerTests
 {
     [Fact]
-    public async Task StudentCannotReadAnotherUsersSubmissionOrLegacyGradeEndpoints()
+    public async Task StudentCannotReadAnotherUsersSubmissionOrTeacherGrades()
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -34,7 +34,6 @@ public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/documents/{foreign.Id}")).StatusCode);
         var legacy = await client.GetFromJsonAsync<DocumentDto[]>($"/api/documents/assignment/{assignment.Id}");
         Assert.Equal(own.Id, Assert.Single(legacy!).Id);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/grading/by-document/{own.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/grading/assignments/{assignment.Id}")).StatusCode);
         using var upload = new MultipartFormDataContent();
         upload.Add(new StringContent(TestDataSeeder.GuidTeacher.ToString()), "UserId");
@@ -44,10 +43,12 @@ public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory
         await AuthenticateAsTeacher(client);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/student/submissions")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/documents/{own.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/grading/by-document/{own.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/grading/{Guid.NewGuid()}")).StatusCode);
     }
 
     [Fact]
-    public async Task PublishedPartialCreditUsesFrozenRubricAndHidesAuditFields()
+    public async Task PublishedPartialCreditUsesFrozenRubricAndShowsTeacherFeedback()
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -71,11 +72,11 @@ public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory
         var grade = new Grade { Id = Guid.NewGuid(), DocumentId = document.Id, AssignmentId = assignment.Id, GeneratedGrade = 100, EditedGrade = 5, IsFinalized = true };
         db.Grades.Add(grade);
         var decisions = new AtomicReviewedItemDto[] {
-            new("c1", "i1", "Supported", true, 5, 5, "private audit note"),
-            new("c1", "i2", "Supported", false, 5, 0, "private audit note"),
-            new("c2", "i3", "Supported", false, 10, 0, "private audit note") };
+            new("c1", "i1", "Supported", true, 5, 5, "Teacher requirement feedback"),
+            new("c1", "i2", "Supported", false, 5, 0, "Teacher requirement feedback"),
+            new("c2", "i3", "Supported", false, 10, 0, "Teacher requirement feedback") };
         db.AtomicGradeReviews.Add(new AtomicGradeReview(job.Id, grade.Id, TestDataSeeder.GuidTeacher, 100, 5, 100, 5,
-            JsonSerializer.Serialize(decisions, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "private audit note"));
+            JsonSerializer.Serialize(decisions, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "Teacher final feedback"));
         db.Grades.Add(new Grade { DocumentId = pending.Id, AssignmentId = assignment.Id, GeneratedGrade = 99, IsFinalized = false });
         var newerVersion = AtomicRubricDefinitionCodec.CreateVersion(assignment.Id, TestDataSeeder.GuidTeacher,
             new AtomicRubricDefinition("New question", 100, [new AtomicCriterionDefinition("new", "New criterion", 10, 1,
@@ -91,7 +92,6 @@ public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory
         var response = await client.GetAsync($"/api/student/submissions/{document.Id}/result");
         response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("private audit note", json);
         Assert.DoesNotContain("private-model", json);
         Assert.DoesNotContain("Internal evidence rule", json);
         Assert.DoesNotContain("candidateScore", json);
@@ -101,10 +101,13 @@ public sealed class StudentSubmissionControllerTests(CustomWebApplicationFactory
         Assert.Equal(5, result.Submission.PublishedGrade);
         Assert.Equal(version.Id, result.Assessment!.RubricVersionId);
         Assert.Equal(5d, result.Assessment.ApprovedScore);
+        Assert.NotNull(result.Submission.PublishedAtUtc);
+        Assert.Equal("Teacher final feedback", result.Assessment.TeacherComment);
         var criterion = result.Assessment.Criteria[0];
         Assert.Equal("Frozen criterion", criterion.Title);
         Assert.Equal(25d, criterion.MaxPoints);
         Assert.Equal(5d, criterion.Requirements[0].ApprovedPoints);
+        Assert.Equal("Teacher requirement feedback", criterion.Requirements[0].TeacherComment);
         Assert.Equal(12.5d, criterion.Requirements[0].MaxPoints);
         Assert.Equal(0d, criterion.Requirements[1].ApprovedPoints);
         // The old student metadata API cannot disclose the provisional grade either.

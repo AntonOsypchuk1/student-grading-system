@@ -5,7 +5,6 @@ using SGS.Domain.Enums;
 
 namespace SGS.Application.Services.Grading;
 
-// Legacy endpoints still exist for teacher workflows and backwards compatibility.
 // Always derive the actor from authentication, never from the submitted user ID.
 public sealed class SubmissionAccess(AppDbContext db, TeacherAssignmentAccess teachers, StudentSubmissionService students)
 {
@@ -22,14 +21,6 @@ public sealed class SubmissionAccess(AppDbContext db, TeacherAssignmentAccess te
     public Task<bool> CanManageDocumentAsync(Guid userId, Guid documentId, CancellationToken token) =>
         db.Documents.AnyAsync(d => d.Id == documentId &&
             d.Assignment.Course.Teachers.Any(t => t.UserId == userId && t.User.Role == UserRole.Teacher), token);
-
-    public Task<bool> CanManageGradeAsync(Guid userId, Guid gradeId, CancellationToken token) =>
-        db.Grades.AnyAsync(g => g.Id == gradeId &&
-            g.Assignment.Course.Teachers.Any(t => t.UserId == userId && t.User.Role == UserRole.Teacher), token);
-
-    public Task<bool> CanManageAnalysisAsync(Guid userId, Guid analysisId, CancellationToken token) =>
-        db.AnalysisResults.AnyAsync(a => a.Id == analysisId &&
-            a.Document.Assignment.Course.Teachers.Any(t => t.UserId == userId && t.User.Role == UserRole.Teacher), token);
 
     public Task<bool> CanReadStudentAssignmentAsync(Guid userId, Guid assignmentId, CancellationToken token) =>
         students.CanReadAssignmentAsync(userId, assignmentId, token);

@@ -57,6 +57,7 @@ services:
       DocumentOcr__Languages: ${SGS_DOCUMENT_OCR_LANGUAGES:-eng}
       DocumentDiagramRecognition__Enabled: ${SGS_DOCUMENT_DIAGRAM_RECOGNITION_ENABLED:-false}
       DocumentVisualEvidence__Enabled: ${SGS_DOCUMENT_VISUAL_RECOGNITION_ENABLED:-false}
+      DocumentVisualEvidence__Language: ${SGS_DOCUMENT_VISUAL_RECOGNITION_LANGUAGE:-en}
       DocumentVisualEvidence__Model: ${SGS_DOCUMENT_VISUAL_RECOGNITION_MODEL:-openai/gpt-4.1-mini}
       DocumentVisualEvidence__Provider: ${SGS_DOCUMENT_VISUAL_RECOGNITION_PROVIDER:-openai}
       DocumentVisualEvidence__MaxRequestsPerDocument: ${SGS_DOCUMENT_VISUAL_RECOGNITION_MAX_REQUESTS:-8}
@@ -90,6 +91,7 @@ services:
       Kestrel__Endpoints__Health__Protocols: Http1
       Auth__ApiKey: ${SGS_SEMANTIC_API_KEY:?Semantic service key is required}
       SemanticKernelSettings__Provider: ${SGS_MODEL_PROVIDER:-OpenRouter}
+      SemanticKernelSettings__Language: ${SGS_MODEL_LANGUAGE:-en}
       SemanticKernelSettings__OpenRouter__Model: ${SGS_OPENROUTER_MODEL:-}
       SemanticKernelSettings__OpenRouter__MaxTokens: ${SGS_OPENROUTER_MAX_TOKENS:-8000}
       SemanticKernelSettings__OpenRouter__ApiKey: ${SGS_OPENROUTER_API_KEY:-}

@@ -128,9 +128,10 @@ internal static class AttachVisualCommand
             ValidateRun(inventoryBytes, run);
             ValidateEquivalentInventories(finalInventory, inventory);
             first ??= run;
-            if (run.Model != first.Model || !string.Equals(run.Provider, first.Provider, StringComparison.OrdinalIgnoreCase))
+            if (run.Model != first.Model || !string.Equals(run.Provider, first.Provider, StringComparison.OrdinalIgnoreCase) ||
+                SGS.Grading.EvaluationLanguage.Normalize(run.Language) != SGS.Grading.EvaluationLanguage.Normalize(first.Language))
             {
-                throw new InvalidDataException("All frozen runs must use the same model and provider.");
+                throw new InvalidDataException("All frozen runs must use the same model, provider and language.");
             }
 
             foreach (var (hash, result) in ReadResults(resultsBytes, inventory, run))
@@ -184,7 +185,7 @@ internal static class AttachVisualCommand
     private static void ValidateRun(byte[] inventoryBytes, VisualRun run)
     {
         if (run.InventorySha256 != DatasetPreparer.Sha256(inventoryBytes) || run.Profile != VisualRecognitionClient.PrecisionProfile ||
-            run.PromptSha256 != DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(VisualRecognitionClient.PrecisionPrompt)) ||
+            run.PromptSha256 != DatasetPreparer.Sha256(Encoding.UTF8.GetBytes(VisualRecognitionClient.PromptForLanguage(run.Language))) ||
             run.Temperature != 0 || run.MaxOutputTokens != VisualRecognitionClient.MaxOutputTokens ||
             run.PlannedRequests < 1 || run.PlannedRequests > run.AuthorizedMaximumRequests ||
             run.Assets.Count != run.PlannedRequests || run.Assets.Distinct(StringComparer.Ordinal).Count() != run.Assets.Count ||
@@ -230,7 +231,7 @@ internal static class AttachVisualCommand
 
     private sealed record VisualRun(string Profile, string Model, string Provider, int Temperature, int MaxOutputTokens,
         int AuthorizedMaximumRequests, int PlannedRequests, string InventorySha256, string ApprovalSha256,
-        string PromptSha256, IReadOnlyList<string> Assets, DateTimeOffset StartedUtc);
+        string PromptSha256, IReadOnlyList<string> Assets, DateTimeOffset StartedUtc, string? Language = null);
 
     private sealed record VisualRunRow(string Sha256, IReadOnlyList<VisualOccurrence> Occurrences, double LatencyMs,
         VisualRecognitionResult Result);
